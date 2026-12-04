@@ -302,6 +302,19 @@ defmodule BeamJQ.Evaluator do
     subexpression(source, current, [binding | pipeline], state)
   end
 
+  defp evaluate({:destructure, binding, source, body}, current, pipeline, state) do
+    next = {:destructure_input, binding, body, current}
+    subexpression(source, current, [next | pipeline], state)
+  end
+
+  defp evaluate({:pattern_match, matcher, slots, next}, item, pipeline, state) do
+    subexpression(matcher, item, [{:pattern_values, slots, next} | pipeline], state)
+  end
+
+  defp evaluate({:pattern_fallback, item, binding, next}, _error, pipeline, state) do
+    match_pattern(item, binding, next, pipeline, state)
+  end
+
   defp evaluate({:fold, source, slot, initial, update, :reduce}, current, pipeline, state) do
     id = make_ref()
     initialize = {:fold_initial, source, slot, update, :reduce, id}
@@ -552,6 +565,15 @@ defmodule BeamJQ.Evaluator do
     in_scope(body, current, pipeline, scope, state)
   end
 
+  defp emit(item, [{:destructure_input, binding, body, current} | pipeline], state) do
+    match_pattern(item, binding, {:body, body, current}, pipeline, state)
+  end
+
+  defp emit({:array, values}, [{:pattern_values, slots, next} | pipeline], state) do
+    vars = Enum.zip_reduce(slots, values, state.scope.variables, &Map.put(&3, &1, {&2, nil}))
+    run_pattern_body(next, %{state.scope | variables: vars}, pipeline, state)
+  end
+
   defp emit(initial, [{:fold_initial, source, slot, update, mode, input} | pipeline], state) do
     {current, state} = fold_input(mode, input, state)
     id = make_ref()
@@ -563,12 +585,14 @@ defmodule BeamJQ.Evaluator do
     })
   end
 
-  defp emit(item, [{:fold_item, id, slot, update, mode} | pipeline], state) do
-    # jq moves the accumulator into UPDATE. An empty update leaves it null.
-    {accumulator, state} = replace_accumulator(state, id, nil)
+  defp emit(item, [{:fold_item, id, slot, update, mode} | pipeline], state)
+       when is_reference(slot) do
     scope = put_in(state.scope, [:variables, slot], {item, path_origin(state.path, item)})
-    continuation = [{:fold_update, id, mode} | restore_scope(pipeline, state.scope)]
-    evaluate(update, accumulator, continuation, %{state | scope: scope})
+    run_pattern_body({:fold, id, update, mode}, scope, pipeline, state)
+  end
+
+  defp emit(item, [{:fold_item, id, binding, update, mode} | pipeline], state) do
+    match_pattern(item, binding, {:fold, id, update, mode}, pipeline, state)
   end
 
   defp emit(value, [{:fold_update, id, :reduce} | _pipeline], state) do
@@ -920,6 +944,26 @@ defmodule BeamJQ.Evaluator do
 
   defp subexpression(filter, current, pipeline, state) do
     evaluate(filter, current, [{:restore_path, state.path} | pipeline], %{state | path: nil})
+  end
+
+  defp match_pattern(item, {[matcher], slots}, next, pipeline, state) do
+    evaluate({:pattern_match, matcher, slots, next}, item, pipeline, state)
+  end
+
+  defp match_pattern(item, {[matcher | rest], slots}, next, pipeline, state) do
+    body = {:pattern_match, matcher, slots, next}
+    handler = {:pattern_fallback, item, {rest, slots}, next}
+    evaluate({:try, body, handler}, item, pipeline, state)
+  end
+
+  defp run_pattern_body({:body, body, current}, scope, pipeline, state),
+    do: in_scope(body, current, pipeline, scope, state)
+
+  defp run_pattern_body({:fold, id, update, mode}, scope, pipeline, state) do
+    # jq moves the accumulator into UPDATE. An empty update leaves it null.
+    {accumulator, state} = replace_accumulator(state, id, nil)
+    continuation = [{:fold_update, id, mode} | restore_scope(pipeline, state.scope)]
+    evaluate(update, accumulator, continuation, %{state | scope: scope})
   end
 
   defp emit_changed(value, pipeline, %{path: {keys, expected, mode}} = state)

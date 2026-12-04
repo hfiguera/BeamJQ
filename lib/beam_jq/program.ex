@@ -30,6 +30,7 @@ defmodule BeamJQ.Program do
           | :gte
   @type assignment_operator ::
           :assign | :update | {:compound, arithmetic_operator() | :alternative}
+  @type pattern_binding :: {[filter()], [reference()]}
 
   @type filter ::
           :identity
@@ -90,7 +91,9 @@ defmodule BeamJQ.Program do
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}
-          | {:fold, filter(), reference(), filter(), filter(), :reduce | {:foreach, filter()}}
+          | {:destructure, pattern_binding(), filter(), filter()}
+          | {:fold, filter(), reference() | pattern_binding(), filter(), filter(),
+             :reduce | {:foreach, filter()}}
           | {:define, reference(), [reference()], filter(), filter()}
           | {:call, reference(), [filter()]}
           | {:index, filter(), filter(), boolean()}

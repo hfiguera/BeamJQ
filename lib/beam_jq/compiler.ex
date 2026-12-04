@@ -102,12 +102,98 @@ defmodule BeamJQ.Compiler do
   end
 
   defp read_binding_body(filter, source) do
-    with {:ok, name, rest} <- read_variable(source),
+    with {:ok, patterns, rest} <- read_patterns(source, []),
          {:ok, rest} <- close(skip_whitespace(rest), "|"),
          {:ok, body, rest} <- parse_pipe(skip_whitespace(rest)) do
-      {:ok, {:bind, name, filter, body}, rest}
+      {:ok, binding(patterns, filter, body), rest}
     end
   end
+
+  defp binding([{[name], []}], filter, body), do: {:bind, name, filter, body}
+  defp binding(patterns, filter, body), do: {:destructure, patterns, filter, body}
+
+  defp read_patterns(source, patterns) do
+    with {:ok, pattern, rest} <- read_pattern(source) do
+      case skip_whitespace(rest) do
+        <<"?//", rest::binary>> -> read_patterns(skip_whitespace(rest), [pattern | patterns])
+        rest -> {:ok, Enum.reverse([pattern | patterns]), rest}
+      end
+    end
+  end
+
+  defp read_pattern(<<"[", rest::binary>>) do
+    with {:ok, children, rest} <- pattern_items(rest, "]", &read_pattern/1, []) do
+      # jq indexes array patterns from right to left.
+      children =
+        children
+        |> Enum.with_index()
+        |> Enum.reverse()
+        |> Enum.map(fn {pattern, index} -> {{:literal, index}, pattern} end)
+
+      {:ok, {[], children}, rest}
+    end
+  end
+
+  defp read_pattern(<<"{", rest::binary>>) do
+    with {:ok, children, rest} <- pattern_items(rest, "}", &read_pattern_member/1, []) do
+      {:ok, {[], children}, rest}
+    end
+  end
+
+  defp read_pattern(source) do
+    with {:ok, name, rest} <- read_variable(source), do: {:ok, {[name], []}, rest}
+  end
+
+  defp pattern_items(source, terminator, read, items) do
+    with {:ok, item, rest} <- read.(skip_whitespace(source)) do
+      pattern_tail(skip_whitespace(rest), terminator, read, [item | items])
+    end
+  end
+
+  defp pattern_tail(<<",", rest::binary>>, terminator, read, items),
+    do: pattern_items(rest, terminator, read, items)
+
+  defp pattern_tail(rest, terminator, _read, items) do
+    with {:ok, rest} <- close(rest, terminator), do: {:ok, Enum.reverse(items), rest}
+  end
+
+  defp read_pattern_member(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source) do
+      read_pattern_alias(name, skip_whitespace(rest))
+    end
+  end
+
+  defp read_pattern_member(source) do
+    with {:ok, key, rest} <- read_pattern_key(source),
+         {:ok, rest} <- close(skip_whitespace(rest), ":"),
+         {:ok, pattern, rest} <- read_pattern(skip_whitespace(rest)) do
+      {:ok, {key, pattern}, rest}
+    end
+  end
+
+  defp read_pattern_alias(name, <<":", rest::binary>>) do
+    with {:ok, {names, children}, rest} <- read_pattern(skip_whitespace(rest)),
+         do: {:ok, {{:literal, name}, {[name | names], children}}, rest}
+  end
+
+  defp read_pattern_alias(name, rest), do: {:ok, {{:literal, name}, {[name], []}}, rest}
+
+  defp read_pattern_key(<<"(", inner::binary>>) do
+    with {:ok, key, rest} <- read_group(inner),
+         :ok <- validate_pattern_key(key, skip_whitespace(inner)) do
+      {:ok, key, rest}
+    end
+  end
+
+  defp read_pattern_key(<<start, _::binary>> = source) when start in [?", ?@],
+    do: read_quoted(source)
+
+  defp read_pattern_key(source) do
+    with {:ok, key, rest} <- read_static_key(source), do: {:ok, {:literal, key}, rest}
+  end
+
+  defp validate_pattern_key(_key, <<"-", _::binary>>), do: :ok
+  defp validate_pattern_key(key, _source), do: validate_key(key)
 
   defp read_definition(source) do
     with {:ok, name, rest} <- read_function_name(source),
@@ -346,13 +432,16 @@ defmodule BeamJQ.Compiler do
   defp read_fold(kind, source) do
     with {:ok, generator, rest} <- parse_alternative(skip_whitespace(source)),
          {:ok, rest} <- require_keyword(rest, "as"),
-         {:ok, name, rest} <- read_variable(rest),
+         {:ok, patterns, rest} <- read_patterns(rest, []),
          {:ok, rest} <- close(skip_whitespace(rest), "("),
          {:ok, clauses, rest} <- read_arguments(rest, &parse_pipe/1, []),
          {:ok, initial, update, mode} <- fold_clauses(kind, clauses) do
-      {:ok, {:fold, generator, name, initial, update, mode}, rest}
+      {:ok, {:fold, generator, fold_binding(patterns), initial, update, mode}, rest}
     end
   end
+
+  defp fold_binding([{[name], []}]), do: name
+  defp fold_binding(patterns), do: patterns
 
   defp fold_clauses(:reduce, [initial, update]), do: {:ok, initial, update, :reduce}
 

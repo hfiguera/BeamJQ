@@ -17,6 +17,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
         alternative_cases() ++
         error_cases() ++
         binding_cases() ++
+        destructuring_cases() ++
         definition_cases() ++
         reduce_cases() ++
         foreach_cases() ++
@@ -63,6 +64,38 @@ defmodule BeamJQ.Compatibility.Supplemental do
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp destructuring_cases do
+    [
+      test(
+        "object patterns accept computed keys and bind a field and its nested components",
+        ~S'"items" as $key | {items:[8], nested:{pair:[3,4]}} as {$nested: {$pair: [$a,$b]}, ($key): $items} | [$a,$b,$pair,$items,$nested]',
+        [[3, 4, [3, 4], [8], %{"pair" => [3, 4]}]]
+      ),
+      test(
+        "destructuring alternatives try a different shape and fill missing variables",
+        ~S'.[] as [$a,$b] ?// {$c} | [$a,$b,$c]',
+        [[1, nil, nil], [nil, nil, 2], [3, 4, nil]],
+        inputs: [[[1], %{"c" => 2}, [3, 4]]]
+      ),
+      test(
+        "a failed alternative keeps earlier results and retries with the same input",
+        ~S'42 | [3] as [$a] ?// [$b] | if $a != null then ., error("reuse") else [.,$a,$b] end',
+        [42, [42, nil, 3]]
+      ),
+      test(
+        "reduce and foreach unpack every generated value",
+        ~S'[(reduce .[] as [$a,$b] (0; .+$a+$b)), [foreach .[] as [$a,$b] (0; .+$a; [.,$b])]]',
+        [[10, [[1, 2], [4, 4]]]],
+        inputs: [[[1, 2], [3, 4]]]
+      ),
+      test(
+        "foreach exposes the selected alternative to update and extraction",
+        ~S'foreach ([1,4],{b:2},[3,5]) as [$a,$c] ?// {$b} (0; . + ($a // $b); [.,$a,$b,$c])',
+        [[1, 1, nil, 4], [3, nil, 2, nil], [6, 3, nil, 5]]
+      )
+    ]
   end
 
   defp label_cases do

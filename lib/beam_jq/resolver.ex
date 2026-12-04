@@ -1,7 +1,7 @@
 defmodule BeamJQ.Resolver do
   @moduledoc false
 
-  alias BeamJQ.{Builtins, Compiler}
+  alias BeamJQ.{Builtins, Compiler, Pattern}
 
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
@@ -71,14 +71,20 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp resolve({:fold, source, name, initial, update, mode}, scope) do
-    slot = make_ref()
-    iteration_scope = put_in(scope.variables[name], slot)
+  defp resolve({:destructure, patterns, source, body}, scope) do
+    with {:ok, source} <- resolve(source, scope),
+         {:ok, binding, body_scope} <- resolve_patterns(patterns, scope),
+         {:ok, body} <- resolve(body, body_scope) do
+      {:ok, {:destructure, binding, source, body}}
+    end
+  end
 
+  defp resolve({:fold, source, binding, initial, update, mode}, scope) do
     with {:ok, [source, initial]} <- resolve_list([source, initial], scope),
+         {:ok, binding, iteration_scope} <- resolve_binding(binding, scope),
          {:ok, update} <- resolve(update, iteration_scope),
          {:ok, mode} <- resolve_fold_mode(mode, iteration_scope) do
-      {:ok, {:fold, source, slot, initial, update, mode}}
+      {:ok, {:fold, source, binding, initial, update, mode}}
     end
   end
 
@@ -155,6 +161,21 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve(filter, _scope), do: {:ok, filter}
+
+  defp resolve_binding(name, scope) when is_binary(name) do
+    slot = make_ref()
+    {:ok, slot, put_in(scope.variables[name], slot)}
+  end
+
+  defp resolve_binding(patterns, scope), do: resolve_patterns(patterns, scope)
+
+  defp resolve_patterns(patterns, scope) do
+    with {:ok, matchers, names} <- Pattern.compile(patterns, &resolve(&1, scope)) do
+      slots = Enum.map(names, fn _name -> make_ref() end)
+      variables = Map.merge(scope.variables, Map.new(Enum.zip(names, slots)))
+      {:ok, {matchers, slots}, %{scope | variables: variables}}
+    end
+  end
 
   defp resolve_fold_mode(:reduce, _scope), do: {:ok, :reduce}
 

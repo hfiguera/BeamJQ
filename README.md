@@ -68,6 +68,10 @@ Enum.to_list(BeamJQ.stream(program, [%{"count" => 0}]))
 
 Use `source as $name | body` to bind each result of `source` to `$name`. Each evaluation of `body` receives the original input. A binding can also supply a string key or numeric index, as in `.key as $key | .data[$key]`.
 
+Bindings can destructure arrays and objects, as in `. as [$first, $second]` or `. as {name: $name}`. The `?//` operator tries another pattern if matching or the body raises. Variables absent from the selected pattern are `null`. These patterns also work in `reduce` and `foreach`.
+
+Use `label $name | filter` with `break $name` to stop a lexically enclosing filter early.
+
 Use `def name: filter;` for a filter with no arguments. Separate parameters and call arguments with semicolons. A filter parameter runs against the input where it is used. A parameter written as `$name` evaluates its argument against the input at the call site and binds each result as a value. Definitions and variables are lexically scoped, and filters can call themselves recursively.
 
 ```elixir
