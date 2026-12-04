@@ -16,7 +16,16 @@ Enum.to_list(BeamJQ.stream(program, ["first", "second"]))
 # => ["first", 1, 2, "second", 1, 2]
 ```
 
-The evaluator currently supports `.`, `empty`, `null`, `[]`, integer literals, comma expressions, and `inputs`. The `inputs` builtin consumes the values after the current input. Pass `null_input: true` to start with `nil` and make the entire input enumerable available to `inputs`.
+The evaluator supports `.`, `empty`, `null`, `[]`, integer literals, comma expressions, `inputs`, and pipes. Object fields support `.name`, `.user.name`, and `.["display-name"]`. Array indexing accepts integer literals such as `.[0]` and `.[-1]`. Indices are zero-based, with negative indices counting from the end. Missing keys and out-of-range indices emit `nil`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(".team | .[-1].name")
+input = %{"team" => [%{"name" => "Ada"}, %{"name" => "Grace"}]}
+Enum.to_list(BeamJQ.stream(program, [input]))
+# => ["Grace"]
+```
+
+The `inputs` builtin consumes the values after the current input. Pass `null_input: true` to start with `nil` and make the entire input enumerable available to `inputs`.
 
 ```elixir
 {:ok, program} = BeamJQ.compile("inputs")
@@ -24,11 +33,13 @@ Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
 # => [1, 2, 3]
 ```
 
+An invalid access raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.
 
-The runner also compares BeamJQ’s ordered outputs directly with the pinned jq executable for the supported filter cases. It reports those comparisons in a separate suite.
+The runner also compares BeamJQ’s ordered outputs and runtime error messages directly with the pinned jq executable for the supported filter cases. It reports those comparisons in a separate suite.
 
 ### Run locally
 

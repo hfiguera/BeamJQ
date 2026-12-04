@@ -1,9 +1,16 @@
 defmodule BeamJQ.Program do
   @moduledoc "An immutable filter compiled by BeamJQ.compile/1."
 
-  @enforce_keys [:filters]
-  defstruct [:filters, :after_inputs]
+  @enforce_keys [:filter]
+  defstruct [:filter]
 
-  @type filter :: :identity | :empty | {:literal, integer() | nil | []}
-  @opaque t :: %__MODULE__{filters: [filter()], after_inputs: [filter()] | nil}
+  @type filter ::
+          :identity
+          | :empty
+          | :inputs
+          | {:literal, integer() | nil | []}
+          | {:access, String.t() | integer()}
+          | {:comma, [filter()]}
+          | {:pipe, filter(), filter()}
+  @opaque t :: %__MODULE__{filter: filter()}
 end

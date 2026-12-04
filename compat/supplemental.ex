@@ -1,8 +1,10 @@
 defmodule BeamJQ.Compatibility.Supplemental do
   @moduledoc false
 
+  alias BeamJQ.RuntimeError
+
   def cases do
-    Enum.map(evaluator_cases(), &%{&1 | evaluator?: true}) ++
+    Enum.map(evaluator_cases() ++ navigation_cases(), &%{&1 | evaluator?: true}) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1]),
@@ -16,14 +18,34 @@ defmodule BeamJQ.Compatibility.Supplemental do
   def evaluator_result(test, expected) do
     case BeamJQ.compile(test.filter) do
       {:ok, program} ->
-        outputs =
-          program |> BeamJQ.stream(test.inputs, null_input: test.null_input) |> Enum.to_list()
+        {errors, outputs} =
+          program
+          |> BeamJQ.stream(test.inputs, null_input: test.null_input, on_error: :emit)
+          |> Enum.split_with(&match?({:error, %RuntimeError{}}, &1))
 
-        result(expected, %{outputs: outputs, status: 0, stderr: ""})
+        compare_evaluation(
+          expected,
+          outputs,
+          Enum.map(errors, fn {:error, error} -> error.message end)
+        )
 
       {:error, message} ->
         {:fail, "BeamJQ did not compile #{inspect(test.filter)}: #{message}"}
     end
+  end
+
+  defp compare_evaluation(reference, outputs, errors) do
+    expected_errors =
+      reference.stderr
+      |> String.split("\n", trim: true)
+      |> Enum.map(&String.replace(&1, ~r/\Ajq: error \(at [^)]+\): /, ""))
+
+    expected = %{outputs: reference.outputs, errors: expected_errors}
+    actual = %{outputs: outputs, errors: errors}
+
+    if actual == expected,
+      do: :pass,
+      else: {:fail, "expected #{inspect(expected)}\ngot      #{inspect(actual)}"}
   end
 
   defp evaluator_cases do
@@ -58,6 +80,106 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("identity resumes after inputs exhausts the source", "inputs, .", [nil],
         inputs: [],
         null_input: true
+      )
+    ]
+  end
+
+  defp navigation_cases do
+    object = %{
+      "left" => %{"x" => 1, "y" => 2},
+      "right" => %{"x" => 3, "y" => 4},
+      "y" => 5,
+      "team" => [%{"name" => "Ada"}, %{"name" => "Grace"}],
+      "a.b" => %{"0" => "quoted"},
+      "" => "empty key"
+    }
+
+    [
+      test("field access and chained fields", ".left.x", [1], inputs: [object]),
+      test("identifier fields accept underscores and digits", "._a1", [false],
+        inputs: [%{"_a1" => false}]
+      ),
+      test("missing object fields and null inputs produce null", ".missing.name", [nil, nil],
+        inputs: [object, nil]
+      ),
+      test("quoted fields and bracket keys", ~S'."a.b"["0"], .[""]', ["quoted", "empty key"],
+        inputs: [object]
+      ),
+      test("quoted keys decode JSON escapes", ~S'.["a\"b\u263a"]', ["escaped"],
+        inputs: [%{"a\"b☺" => "escaped"}]
+      ),
+      test("zero-based and negative indices", ".[0], .[2], .[-1], .[-3]", [10, 30, 30, 10],
+        inputs: [[10, 20, 30]]
+      ),
+      test(
+        "out-of-range indices and null arrays produce null",
+        ".[3], .[-4]",
+        List.duplicate(nil, 6),
+        inputs: [[1, 2, 3], [], nil]
+      ),
+      test("mix field access with array indexing", ".team[1].name", ["Grace"], inputs: [object]),
+      test("chained indices", ".[0][1]", [2], inputs: [[[1, 2]]]),
+      test("pipe passes values to later stages", ".team | .[0] | .name", ["Ada"],
+        inputs: [object]
+      ),
+      test("comma binds tighter than pipe on both sides", ".left, .right | .x, .y", [1, 2, 3, 4],
+        inputs: [object]
+      ),
+      test("groups can change pipe and comma precedence", "(.left | .x), .y", [1, 5],
+        inputs: [object]
+      ),
+      test(
+        "indexing applies to every result of a group",
+        "(.team[0], .team[1])[\"name\"]",
+        ["Ada", "Grace"],
+        inputs: [object]
+      ),
+      test("pipe skips its right side when the left side emits nothing", "empty | .name", [],
+        inputs: [1]
+      ),
+      test("pipe outputs each downstream result in order", "(1, 2) | ., 3", [1, 3, 2, 3]),
+      test("pipe maps future inputs", "inputs | .name", [nil, "Ada"],
+        inputs: [0, %{}, %{"name" => "Ada"}]
+      ),
+      test("inputs at two pipe stages share the same source", "inputs | inputs", [2, 3],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "a pipe branch consuming inputs leaves the next branch its current value",
+        "(.left.x, .right.x) | ., inputs",
+        [1, 7, 8, 3],
+        inputs: [object, 7, 8]
+      ),
+      test("a field lookup on an array reports a runtime error", ".name", [],
+        inputs: [[1]],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index array with string ("name")\n'
+      ),
+      test("an array index on an object reports a runtime error", ".[-1]", [],
+        inputs: [object],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index object with number (-1)\n'
+      ),
+      test("invalid lookup keeps the quoted key escaped", ~S'.["\u001f\u007f"]', [],
+        inputs: [1],
+        status: 5,
+        stderr:
+          ~S'jq: error (at <stdin>:1): Cannot index number with string ("\u001f\u007f")' <> "\n"
+      ),
+      test(
+        "invalid lookup truncates long Unicode keys at a character boundary",
+        ~S'.["你好é🙂名字你好é🙂名字你好"]',
+        [],
+        inputs: [1],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index number with string ("你好é🙂名字你好...")\n'
+      ),
+      test(
+        "runtime errors preserve earlier results and allow later inputs",
+        "., .name, 7",
+        [1, %{"name" => 2}, 2, 7],
+        inputs: [1, %{"name" => 2}],
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index number with string ("name")\n'
       )
     ]
   end

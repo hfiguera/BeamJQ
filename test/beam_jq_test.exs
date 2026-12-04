@@ -39,7 +39,10 @@ defmodule BeamJQTest do
 
   test "null input mode only opens the source if the filter consumes it" do
     assert {:ok, identity} = BeamJQ.compile(".")
-    source = Stream.map([1], fn _ -> flunk("input was read") end)
+
+    source =
+      Stream.resource(fn -> flunk("input was opened") end, fn _ -> :unused end, fn _ -> :ok end)
+
     assert Enum.to_list(BeamJQ.stream(identity, source, null_input: true)) == [nil]
 
     assert {:ok, program} = BeamJQ.compile("., inputs, .")
@@ -54,9 +57,57 @@ defmodule BeamJQTest do
   end
 
   test "compile reports unsupported syntax before a stream is created" do
-    for source <- ["", ",1", "1,", "1 2", "1.0", ".name", "[1]", "inputs()"] do
+    for source <- ["", ",1", "1,", "1 2", "1.0", "[1]", "inputs()", ".a[", "(.a", ".a |"] do
       assert {:error, message} = BeamJQ.compile(source)
       assert is_binary(message) and message != ""
     end
+  end
+
+  test "pipeline results are lazy across comma branches" do
+    assert {:ok, program} = BeamJQ.compile("(.valid, .invalid) | .name")
+    input = %{"valid" => %{"name" => "Ada"}, "invalid" => []}
+    results = BeamJQ.stream(program, [input])
+
+    assert Enum.take(results, 1) == ["Ada"]
+
+    assert_raise BeamJQ.RuntimeError, ~s'Cannot index array with string ("name")', fn ->
+      Enum.to_list(results)
+    end
+  end
+
+  test "emitted errors end the current invocation and leave the source available" do
+    assert {:ok, program} = BeamJQ.compile("., .name, 7")
+
+    input = %{"name" => "Ada"}
+
+    assert [
+             1,
+             {:error,
+              %BeamJQ.RuntimeError{message: ~s'Cannot index number with string ("name")'}},
+             ^input,
+             "Ada",
+             7
+           ] = Enum.to_list(BeamJQ.stream(program, [1, input], on_error: :emit))
+  end
+
+  test "a source failure during a pipe releases the source once" do
+    assert {:ok, program} = BeamJQ.compile(". | inputs | .name")
+
+    source =
+      Stream.resource(
+        fn -> :initial end,
+        fn
+          :initial -> {[0], :started}
+          :started -> raise "source failed"
+        end,
+        fn _ -> send(self(), :closed) end
+      )
+
+    assert_raise RuntimeError, "source failed", fn ->
+      program |> BeamJQ.stream(source) |> Enum.to_list()
+    end
+
+    assert_received :closed
+    refute_received :closed
   end
 end

@@ -2,11 +2,12 @@ defmodule BeamJQ do
   @moduledoc """
   Compile jq filters and stream their results over Elixir values.
 
-  The first evaluator slice supports identity, empty output, null, the empty
-  array, integer literals, comma expressions, and the inputs builtin.
+  Supports identity, empty output, null, the empty array, integer literals,
+  object fields, array indexing, comma and pipe expressions, and the inputs
+  builtin.
   """
 
-  alias BeamJQ.{Compiler, Evaluator, Program}
+  alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
 
   @type value ::
           nil
@@ -34,15 +35,26 @@ defmodule BeamJQ do
 
   Pass the null_input option to evaluate once with nil as the current input.
   The supplied values are then available to the inputs builtin.
-  """
-  @spec stream(Program.t(), Enumerable.t(value()), keyword()) :: Enumerable.t(value())
-  def stream(%Program{} = program, values, options \\ []) do
-    case Keyword.validate!(options, null_input: false) do
-      [null_input: null_input] when is_boolean(null_input) ->
-        Evaluator.stream(program, values, null_input)
 
-      [null_input: value] ->
-        raise ArgumentError, "expected :null_input to be a boolean, got: #{inspect(value)}"
+  Evaluation errors raise BeamJQ.RuntimeError as the stream is consumed. With
+  on_error: :emit, errors are emitted as {:error, exception} and evaluation
+  continues with the next input value.
+  """
+  @spec stream(Program.t(), Enumerable.t(value()), keyword()) ::
+          Enumerable.t(value() | {:error, RuntimeError.t()})
+  def stream(%Program{} = program, values, options \\ []) do
+    options = Keyword.validate!(options, null_input: false, on_error: :raise)
+    null_input = options[:null_input]
+    on_error = options[:on_error]
+
+    unless is_boolean(null_input) do
+      raise ArgumentError, "expected :null_input to be a boolean, got: #{inspect(null_input)}"
     end
+
+    unless on_error in [:raise, :emit] do
+      raise ArgumentError, "expected :on_error to be :raise or :emit, got: #{inspect(on_error)}"
+    end
+
+    Evaluator.stream(program, values, null_input, on_error)
   end
 end
