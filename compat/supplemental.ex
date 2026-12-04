@@ -2288,6 +2288,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "{z:[1,[2]],a:{b:[3]},y:4} | flatten",
         [[1, 2, %{"b" => [3]}, 4]]
       ),
+      test(
+        "flatten preserves object values across mixed depths and empty arrays",
+        "{z:[[[1]],[]],a:{keep:[2]},y:[3,[]]} | [flatten,flatten(1),flatten(2)]",
+        [
+          [
+            [1, %{"keep" => [2]}, 3],
+            [[[1]], [], %{"keep" => [2]}, 3, []],
+            [[1], %{"keep" => [2]}, 3]
+          ]
+        ]
+      ),
       test("flatten yields an empty array for empty containers", "flatten", [[], []],
         inputs: [[], %{}]
       ),

@@ -375,6 +375,8 @@ The `reduce` and `foreach` proofs cover accumulator updates and their pending co
 
 The `limit` proof verifies the pending queue once the count comparison is available. A positive remaining count updates only the matching frame. At exhaustion the search discards the generator's pending work through that frame and retains the caller's suffix, including enclosing limits. Lynx 0.2.0 reaches the `Enum.reduce/3` dependency cycle through `Enum.drop_while/2`. The evaluator now scans its pending list directly, and pinned jq checks cover the count arithmetic and nested reads.
 
+The `flatten` proof verifies the worklist's depth-first traversal. It collects the leaves of each opened array in order before moving to the next sibling, skips opened empty arrays, and keeps a nested array intact when the depth policy says to stop. The first error aborts the traversal and discards partial output. Unbounded traversal opens arrays without calling the numeric depth policy. Bounded depth arithmetic and the object entry point are exercised against pinned jq.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.
@@ -385,7 +387,7 @@ When testing a future Lynx release, retry these entry points with the identity f
 2. Pass `%BeamJQ.Program{filter: :identity}` directly to `BeamJQ.Evaluator.events/4` with one input and check for the corresponding value event.
 3. Pass the compiled program and one input to `BeamJQ.stream/3` and check that it emits the input once.
 
-These checks establish whether Lynx can translate each entry point. The full filter-language correctness proof requires composing the parser, resolver, evaluator, and stream semantics. The resolved-filter component laws and pinned jq checks can run while that proof is pending.
+These checks establish whether Lynx can translate each entry point. The full filter-language correctness proof requires composing the parser, resolver, evaluator, and stream semantics. That proof can claim agreement for the supported behavior described in this README. The [known compatibility limits](#known-compatibility-limits) include concrete differences from jq, so exact equivalence over all filters is outside that claim. The resolved-filter component laws and pinned jq checks can run while the end-to-end proof is pending.
 
 #### Object and path laws
 
