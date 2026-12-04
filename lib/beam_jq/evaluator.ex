@@ -25,7 +25,16 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Fold, Limit, Search}
+  alias BeamJQ.Evaluator.{
+    ArrayCollector,
+    Assignment,
+    Bindings,
+    Core,
+    ErrorHandler,
+    Fold,
+    Limit,
+    Search
+  }
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -1230,35 +1239,18 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp assign_path(root, path, {:assign, value}, deletions, state) do
-    set_assignment(root, path, value, deletions, state.source)
+    Assignment.write(root, path, value, deletions, state.source, &Path.set/3)
   end
 
   defp assign_path(root, path, {:update, update, context}, deletions, state) do
     case Path.get(root, path) do
       {:ok, current} ->
         # Take the first update result and keep the shared cursor for the next path.
-        update
-        |> isolate(current, [], state, context)
-        |> advance()
-        |> finish_update(root, path, deletions)
+        scan = isolate(update, current, [], state, context)
+        Assignment.update(scan, root, path, deletions, &advance/1, &Path.set/3)
 
       {:error, _} = error ->
         {error, state.source}
-    end
-  end
-
-  defp finish_update({:halt, state}, root, path, deletions),
-    do: {{:ok, root, [path | deletions]}, state.source}
-
-  defp finish_update({[{:value, value}], state}, root, path, deletions),
-    do: set_assignment(root, path, value, deletions, state.source)
-
-  defp finish_update({[error], state}, _root, _path, _deletions), do: {error, state.source}
-
-  defp set_assignment(root, path, value, deletions, source) do
-    case Path.set(root, path, value) do
-      {:ok, root} -> {{:ok, root, deletions}, source}
-      {:error, _} = error -> {error, source}
     end
   end
 

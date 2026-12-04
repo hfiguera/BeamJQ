@@ -1,0 +1,27 @@
+defmodule BeamJQ.Evaluator.Assignment do
+  @moduledoc false
+
+  alias BeamJQ.Evaluator.Search
+
+  def update(scan, root, path, deletions, advance, put) do
+    advance
+    |> Search.first(scan)
+    |> finish_update(root, path, deletions, put)
+  end
+
+  def write(root, path, value, deletions, source, put) do
+    case put.(root, path, value) do
+      {:ok, updated} -> {{:ok, updated, deletions}, source}
+      {:error, _} = error -> {error, source}
+    end
+  end
+
+  defp finish_update({:halt, %{source: source}}, root, path, deletions, _put),
+    do: {{:ok, root, [path | deletions]}, source}
+
+  defp finish_update({[{:value, value}], %{source: source}}, root, path, deletions, put),
+    do: write(root, path, value, deletions, source, put)
+
+  defp finish_update({[error], %{source: source}}, _root, _path, _deletions, _put),
+    do: {error, source}
+end

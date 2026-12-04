@@ -3680,6 +3680,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         null_input: true
       ),
       test(
+        "map_values defers deletion and keeps false and null first results",
+        ~S'map_values(if . == "drop" then empty else (input, error("skipped")) end), [inputs]',
+        [[false, nil], [9]],
+        inputs: [["keep", "drop", "keep"], false, nil, 9]
+      ),
+      test(
         "map_values is rejected as a path expression like update assignment",
         "try path(.a | map_values(.)) catch .",
         ["Invalid path expression near attempt to access element 0 of [[1,2],[]]"],

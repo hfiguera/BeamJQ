@@ -377,6 +377,8 @@ The `limit` proof verifies the pending queue once the count comparison is availa
 
 The `flatten` proof verifies the worklist's depth-first traversal. It collects the leaves of each opened array in order before moving to the next sibling, skips opened empty arrays, and keeps a nested array intact when the depth policy says to stop. The first error aborts the traversal and discards partial output. Unbounded traversal opens arrays without calling the numeric depth policy. Bounded depth arithmetic and the object entry point are exercised against pinned jq.
 
+The update assignment proof covers the per-path step used by `|=` and `map_values`. It calls the update once, writes its first value through the path writer, or queues the original path for deletion if the update emits nothing. It passes the resulting source state to the next path and propagates update or write errors. Translating the unrestricted production path writer reaches the `Enum.reduce/3` cycle in Lynx 0.2.0. The per-path step is proved with a writer callback, alongside the path laws for the supported read and write cases.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.
