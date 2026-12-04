@@ -23,36 +23,38 @@ private def posInf : Term := .atom "positive_infinity"
 private def negFinite : Term := .float ⟨true, 1022, 0⟩
 private def posFinite : Term := .float ⟨false, 1023, 2251799813685248⟩
 
-private theorem before_wrappers (x y : Term) (xs ys : List Term) (o : Term)
-    (numeric : Elixir.BeamJQ.Number.«compare/2» (wrapper x) (wrapper y) = .ok o)
+theorem before_distinct_heads (x y : Term) (xs ys : List Term) (o : Term)
+    (heads : Elixir.BeamJQ.Comparison.«compare/4» x y (.integer 1) (.atom "unbounded") = .ok o)
     (different : o ≠ .atom "eq") :
-    «before?/2» (entry x xs) (entry y ys) = «/=/2» o (.atom "gt") := by
+    «before?/2» (Term.list (x :: xs)) (Term.list (y :: ys)) = «/=/2» o (.atom "gt") := by
   open Elixir.BeamJQ.Comparison in
-  have rank_path (head : Term) (tail : List Term) : «rank/1» (entry head tail) = .ok (.integer 5) := by
-    rfl
-  open Elixir.BeamJQ.Comparison in
-  have rank_number (value : Term) : «rank/1» (wrapper value) = .ok (.integer 3) := by
-    rfl
+  have rank_path (head : Term) (tail : List Term) :
+      «rank/1» (Term.list (head :: tail)) = .ok (.integer 5) := by rfl
   unfold «before?/2» Elixir.BeamJQ.Comparison.«compare/2»
   open Elixir.BeamJQ.Comparison in
-  have numeric_at_depth :
-      «compare/4» (wrapper x) (wrapper y) (.integer 1) (.atom "unbounded") = .ok o := by
-    unfold «compare/4»
-    simp [rank_number, «/=/2», Term.true, Term.false]
-    simpa [«same_type/5»] using numeric
-  open Elixir.BeamJQ.Comparison in
   have paths :
-      «compare/4» (entry x xs) (entry y ys) (.integer 0) (.atom "unbounded") = .ok o := by
+      «compare/4» (Term.list (x :: xs)) (Term.list (y :: ys)) (.integer 0) (.atom "unbounded") = .ok o := by
     unfold «compare/4»
     simp [rank_path, «/=/2», Term.true, Term.false]
     unfold «same_type/5»
-    simp [«shared_container?/3», «items/1», «+/2_integers», entry, Term.list]
+    simp [«shared_container?/3», «items/1», «+/2_integers», Term.list]
     unfold «compare_arrays/4»
-    rw [numeric_at_depth, Lynx.Except.ok_bind]
+    rw [heads, Lynx.Except.ok_bind]
     split
     · contradiction
     · rfl
   rw [paths, Lynx.Except.ok_bind]
+
+private theorem before_wrappers (x y : Term) (xs ys : List Term) (o : Term)
+    (numeric : Elixir.BeamJQ.Number.«compare/2» (wrapper x) (wrapper y) = .ok o)
+    (different : o ≠ .atom "eq") :
+    «before?/2» (entry x xs) (entry y ys) = «/=/2» o (.atom "gt") := by
+  apply before_distinct_heads _ _ _ _ o _ different
+  open Elixir.BeamJQ.Comparison in
+  have rank_number (value : Term) : «rank/1» (wrapper value) = .ok (.integer 3) := by rfl
+  unfold Elixir.BeamJQ.Comparison.«compare/4»
+  simp [rank_number, «/=/2», Term.true, Term.false]
+  simpa [Elixir.BeamJQ.Comparison.«same_type/5»] using numeric
 
 private theorem fallback (depth : Nat) (x : Term) (xs : List Term) (rest : Term)
     (wrapped : «ordered_value?/1» (wrapper x) = .ok Term.false) :

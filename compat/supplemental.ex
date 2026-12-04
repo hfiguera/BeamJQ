@@ -4086,6 +4086,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2, 3]]
       ),
       test(
+        "delpaths writes an IEEE slice edit back before applying terminal selectors",
+        "delpaths([[{start:nan,end:infinite},1],[2],[nan]])",
+        [[0, 2]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
         "an empty path array keeps the root and a root path deletes it",
         "delpaths([]), delpaths([[]])",
         [6, nil],

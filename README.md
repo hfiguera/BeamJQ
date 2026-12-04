@@ -347,7 +347,9 @@ The test suite includes Lynx proofs for ordered object writes and for `getpath` 
 
 The `delpaths` laws verify removal of requested object fields and preservation of unrelated values along mixed paths. The sorter proofs establish ordering, preservation of every path, and stability for a total preorder. The integer-path laws verify the actual comparator and follow an unsorted alias batch through grouping, recursive writes, and deferred terminal removal.
 
-For batches that use the IEEE-wrapper fallback, Lynx verifies that every successful sort preserves each path's multiplicity. It also proves the exact order of a batch mixing NaN, both infinities, and finite numbers, with arbitrary trailing keys on the NaN paths. Pinned jq checks cover that ordering, nested aliases with IEEE selectors, and slices with NaN and infinite bounds.
+For batches that use the IEEE-wrapper fallback, Lynx verifies that every successful sort preserves each path's multiplicity. It also proves the exact order of a batch mixing NaN, both infinities, and finite numbers, with arbitrary trailing keys on the NaN paths.
+
+The end-to-end IEEE deletion laws start at the same path deletion entry point as `delpaths`. With arbitrary array elements in the checked layouts, they verify sequential edits through negative and positive aliases, full-range deletion with a negative-infinite start and NaN end, and a nested NaN-to-positive-infinity slice edit that writes back before terminal selectors are applied. The pinned jq suite checks those cases through the filter.
 
 The array laws verify clipping, fractional rounding, removal of the union of spans, and preservation of survivor order. They also verify that negative fractional bounds add the current array length before clipping and rounding. A proof computes the binary64 shifts for `-2.5` and `-1.5` and traces the resulting edit through slice read, recursive deletion, and write-back. Pinned jq checks cover other numeric inputs, including tiny negative bounds and null endpoints. Array searches and high-precision decimal rounding remain outside the proofs.
 

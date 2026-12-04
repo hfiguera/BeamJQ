@@ -2,16 +2,39 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Comparison, Decimal, Number, PathOrder}
+  alias BeamJQ.{
+    ArrayDeletion,
+    Comparison,
+    Decimal,
+    Number,
+    Object,
+    ObjectDeletion,
+    Path,
+    PathOrder,
+    RuntimeError
+  }
 
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
 
-    # The concrete comparisons end at the IEEE keys. The preservation proof works for any comparator.
+    # These batches use scalar comparisons, array traversal, and the planning fallback.
     cutoff(&Comparison.compare_objects/4)
     cutoff(&Decimal.compare/2)
     cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&:erts_debug.same/2)
+    cutoff(&Path.error/1)
+    cutoff(&Path.array_indexes/4)
+    cutoff(&ObjectDeletion.delete/2)
+    cutoff(&Enum.slice/3)
+    cutoff(&Enum.find/3)
+    cutoff(&Enum.reduce/3)
+    cutoff(&Object.drop/2)
+    cutoff(&List.to_string/1)
+    cutoff(&String.to_charlist/1)
+    cutoff(&RuntimeError.invalid_index/2)
+    cutoff(&RuntimeError.invalid_path_update/2)
+    cutoff(&RuntimeError.invalid_path_delete/2)
+    cutoff(&RuntimeError.invalid_deletion_path/1)
 
     termination_suffix(&PathOrder.ordered_values?/1, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&PathOrder.singletons/1, ~LEAN"partial_fixpoint")
@@ -25,6 +48,23 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&:lists.fmergel/4, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fmerge2_1/5, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.rfmerge2_1/5, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&Path.take_deletion_group/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.traverse_deletion/2, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&Path.validate_paths/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.deletion_spans/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.delete_keys/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.access/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.put/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.array_at_position/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.duplicate/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.do_replace_at/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&ObjectDeletion.prepare/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&ObjectDeletion.normalize_path/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&ObjectDeletion.normalize_keys/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&ObjectDeletion.insert/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.collect/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.mark/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
 
     law(orders_ieee_paths(first_nan_tail, second_nan_tail),
       expects:
@@ -45,6 +85,55 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
         ],
       proof: ~LEAN"""
       exact ⟨0, fun depth _ => orders_ieee_paths depth _ _⟩
+      """
+    )
+
+    law(deletes_ieee_aliases(unrelated, first, second, third, fourth),
+      expects:
+        Path.delete(
+          {:array, [unrelated, {:array, [first, second, third, fourth]}]},
+          {:array,
+           [
+             [1, 1],
+             [{:number, :nan}],
+             [0],
+             [{:number, :positive_infinity}],
+             [-1, 0],
+             [{:number, :negative_infinity}]
+           ]}
+        ) === {:ok, {:array, [{:array, [second, fourth]}]}, true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_ieee_aliases depth _ _ _ _ _⟩
+      """
+    )
+
+    law(deletes_inside_ieee_slice(first, second, third, fourth),
+      expects:
+        Path.delete(
+          {:array, [first, second, third, fourth]},
+          {:array,
+           [
+             [Path.slice_key({:number, :nan}, {:number, :positive_infinity}), 1],
+             [2],
+             [{:number, :nan}]
+           ]}
+        ) === {:ok, {:array, [first, third]}, true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_inside_ieee_slice depth _ _ _ _⟩
+      """
+    )
+
+    law(deletes_full_ieee_slice(first, second, third, fourth),
+      expects:
+        Path.delete(
+          {:array, [first, second, third, fourth]},
+          {:array,
+           [
+             [Path.slice_key({:number, :negative_infinity}, {:number, :nan})]
+           ]}
+        ) === {:ok, {:array, []}, true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_full_ieee_slice depth _ _ _ _⟩
       """
     )
   end
