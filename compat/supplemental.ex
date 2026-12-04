@@ -95,6 +95,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "[bsearch(1,2,3,4,5,6)]",
         [[-1, 0, -2, 1, -3, 2]],
         inputs: [[2, 4, 6]]
+      ),
+      test(
+        "bsearch handles duplicate keys and insertions at both ends",
+        "[bsearch(-6,-5,-1,0,4,5,8,9)]",
+        [[-1, 0, 2, -4, 3, -5, 4, -6]],
+        inputs: [[-5, -1, -1, 4, 8]]
       )
     ]
   end

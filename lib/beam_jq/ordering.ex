@@ -2,6 +2,7 @@ defmodule BeamJQ.Ordering do
   @moduledoc false
 
   alias BeamJQ.{Comparison, RuntimeError}
+  alias BeamJQ.Evaluator.ArraySearch
 
   @extrema [:min, :max]
 
@@ -36,25 +37,14 @@ defmodule BeamJQ.Ordering do
   def search({:array, items}, target), do: search(items, target)
 
   def search(items, target) when is_list(items) do
-    items = List.to_tuple(items)
-    search(items, target, 0, tuple_size(items))
+    case ArraySearch.search(List.to_tuple(items), target, &Comparison.compare_bounded/2) do
+      :too_deep -> {:error, RuntimeError.comparison_too_deep()}
+      {:ok, _index} = found -> found
+    end
   end
 
   def search(value, _target),
     do: {:error, RuntimeError.invalid_type(value, "cannot be searched from")}
-
-  defp search(_items, _target, start, start), do: {:ok, {:number, -1 - start}}
-
-  defp search(items, target, start, stop) do
-    middle = div(start + stop, 2)
-
-    case Comparison.compare_bounded(target, elem(items, middle)) do
-      :eq -> {:ok, {:number, middle}}
-      :lt -> search(items, target, start, middle)
-      :gt -> search(items, target, middle + 1, stop)
-      :too_deep -> {:error, RuntimeError.comparison_too_deep()}
-    end
-  end
 
   defp extremum(_mode, [], []), do: {:ok, nil}
 
