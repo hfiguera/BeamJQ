@@ -4012,6 +4012,32 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[1, 2, 3, 4]]
       ),
       test(
+        "delpaths unions overlapping slices and aliased indices",
+        "delpaths([[{start:1,end:4}],[{start:3,end:-1}],[-1],[6]])",
+        [[0]],
+        inputs: [[0, 1, 2, 3, 4, 5, 6]]
+      ),
+      test(
+        "delpaths clips, rounds, and defaults slice bounds",
+        "delpaths([[{start:-100,end:2.2}],[{start:1.5,end:-2.5}]]), " <>
+          "delpaths([[{start:null,end:0}],[{start:3,end:2}]]), " <>
+          "delpaths([[{start:null,end:-4}],[{start:-2,end:null}]])",
+        [[5, 6], [0, 1, 2, 3, 4, 5, 6], [3, 4]],
+        inputs: [[0, 1, 2, 3, 4, 5, 6]]
+      ),
+      test(
+        "delpaths applies nested slice edits before removing terminal array slots",
+        "delpaths([[{start:2,end:5},1],[-1],[5]])",
+        [[0, 1, 2, 4, 5]],
+        inputs: [[0, 1, 2, 3, 4, 5, 6]]
+      ),
+      test(
+        "delpaths sorts alias groups and resolves child indices after each group",
+        "delpaths([[2,1],[-1,0]]), delpaths([[-1,0],[2,0]]), delpaths([[2],[-1,0]])",
+        [[[0, 1, 2], [3, 4, 5], [7]], [[0, 1, 2], [3, 4, 5], [8]], [[0, 1, 2], [3, 4, 5]]],
+        inputs: [[[0, 1, 2], [3, 4, 5], [6, 7, 8]]]
+      ),
+      test(
         "an empty path array keeps the root and a root path deletes it",
         "delpaths([]), delpaths([[]])",
         [6, nil],

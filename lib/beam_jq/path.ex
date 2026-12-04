@@ -2,7 +2,7 @@ defmodule BeamJQ.Path do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Comparison, Number, Object, ObjectDeletion, RuntimeError}
+  alias BeamJQ.{ArrayDeletion, Comparison, Number, Object, ObjectDeletion, RuntimeError}
 
   @min_index -2_147_483_648
   @max_index 2_147_483_647
@@ -35,16 +35,16 @@ defmodule BeamJQ.Path do
   end
 
   def access(items, key) when is_list(items) and is_map(key) do
-    with {:ok, start, count} <- slice_range(length(items), key) do
-      {:ok, {:array, Enum.slice(items, start, count)}}
+    with {:ok, start, stop} <- slice_range(length(items), key) do
+      {:ok, {:array, Enum.slice(items, start, stop - start)}}
     end
   end
 
   def access(string, key) when is_binary(string) and is_map(key) do
     codepoints = String.to_charlist(string)
 
-    with {:ok, start, count} <- slice_range(length(codepoints), key) do
-      {:ok, codepoints |> Enum.slice(start, count) |> List.to_string()}
+    with {:ok, start, stop} <- slice_range(length(codepoints), key) do
+      {:ok, codepoints |> Enum.slice(start, stop - start) |> List.to_string()}
     end
   end
 
@@ -83,6 +83,11 @@ defmodule BeamJQ.Path do
   end
 
   def delete(_root, _paths), do: error("Paths must be specified as an array")
+
+  def same_deletion_group?(left, right) when is_integer(left) and is_integer(right),
+    do: left === right
+
+  def same_deletion_group?(left, right), do: Comparison.compare(left, right) == :eq
 
   defp delete_mixed(root, paths) do
     paths = Enum.sort(paths, &(Comparison.compare(&1, &2) != :gt))
@@ -136,7 +141,7 @@ defmodule BeamJQ.Path do
   defp delete_groups(root, [[key | path] | pending], keys, changed?) do
     {matching, rest} =
       Enum.split_while(pending, fn [other | _] ->
-        Comparison.compare(key, other) == :eq
+        same_deletion_group?(key, other)
       end)
 
     case path do
@@ -172,10 +177,10 @@ defmodule BeamJQ.Path do
     do: put_index(items, key, value)
 
   defp put(items, key, value) when is_list(items) and is_map(key) do
-    with {:ok, start, count} <- slice_range(length(items), key) do
+    with {:ok, start, stop} <- slice_range(length(items), key) do
       if is_array(value) do
         {before, rest} = Enum.split(items, start)
-        {:ok, {:array, before ++ items(value) ++ Enum.drop(rest, count)}}
+        {:ok, {:array, before ++ items(value) ++ Enum.drop(rest, stop - start)}}
       else
         error("A slice of an array can only be assigned another array")
       end
@@ -234,44 +239,40 @@ defmodule BeamJQ.Path do
   end
 
   defp delete_keys(items, keys) when is_list(items) do
-    with {:ok, positions} <- deleted_positions(keys, items) do
-      remaining =
-        for {item, index} <- Enum.with_index(items),
-            not MapSet.member?(positions, index),
-            do: item
-
-      {:ok, {:array, remaining}}
+    with {:ok, spans} <- deletion_spans(keys, items) do
+      {:ok, {:array, ArrayDeletion.discard(items, spans)}}
     end
   end
 
   defp delete_keys(value, [key | _]), do: {:error, RuntimeError.invalid_path_delete(value, key)}
 
-  defp deleted_positions(keys, items) do
+  defp deletion_spans(keys, items) do
     size = length(items)
 
-    Enum.reduce_while(keys, {:ok, MapSet.new()}, fn key, {:ok, positions} ->
-      case delete_positions(positions, key, items, size) do
-        {:ok, positions} -> {:cont, {:ok, positions}}
+    Enum.reduce_while(keys, {:ok, []}, fn key, {:ok, spans} ->
+      case deletion_span(key, items, size) do
+        {:ok, span} -> {:cont, {:ok, [span | spans]}}
+        :skip -> {:cont, {:ok, spans}}
         {:error, _} = error -> {:halt, error}
       end
     end)
   end
 
-  defp delete_positions(positions, key, _items, size) when is_map(key) do
-    with {:ok, start, count} <- slice_range(size, key) do
-      {:ok, Enum.into(Range.new(start, start + count - 1, 1), positions)}
+  defp deletion_span(key, _items, size) when is_map(key) do
+    with {:ok, start, stop} <- slice_range(size, key) do
+      {:ok, {start, stop}}
     end
   end
 
-  defp delete_positions(positions, key, _items, size) when is_numeric(key) do
+  defp deletion_span(key, _items, size) when is_numeric(key) do
     case Number.double(key) do
-      number when number < 0 -> {:ok, MapSet.put(positions, size + trunc(number))}
-      number when is_number(number) -> {:ok, MapSet.put(positions, trunc(number))}
-      _special -> {:ok, positions}
+      number when number < 0 -> {:ok, ArrayDeletion.index_span(trunc(number), size)}
+      number when is_number(number) -> {:ok, ArrayDeletion.index_span(trunc(number), 0)}
+      _special -> :skip
     end
   end
 
-  defp delete_positions(_positions, key, items, _size),
+  defp deletion_span(key, items, _size),
     do: {:error, RuntimeError.invalid_path_delete(items, key)}
 
   defp array_at(items, index) when index < 0 do
@@ -285,15 +286,14 @@ defmodule BeamJQ.Path do
   defp array_at_position([value | _rest], 0), do: value
   defp array_at_position([_value | rest], position), do: array_at_position(rest, position - 1)
 
-  defp normalize_index(index, size) when index < 0, do: size + index
-  defp normalize_index(index, _size), do: index
+  defp normalize_index(index, size), do: ArrayDeletion.position(index, size)
 
   defp slice_range(size, key) do
     with %{"start" => first, "end" => last} <- Object.fields(key),
          {:ok, first} <- slice_bound(first, size, 0),
          {:ok, last} <- slice_bound(last, size, size) do
-      start = floor(first)
-      {:ok, start, max(ceil(last) - start, 0)}
+      {start, stop} = ArrayDeletion.slice_span(first, last)
+      {:ok, start, stop}
     else
       _ -> error("Array/string slice indices must be integers")
     end
@@ -307,7 +307,7 @@ defmodule BeamJQ.Path do
         :nan -> default
         :negative_infinity -> 0
         :positive_infinity -> size
-        number -> number |> normalize_index(size) |> max(0) |> min(size)
+        number -> ArrayDeletion.clip_bound(number, size)
       end
 
     {:ok, bound}

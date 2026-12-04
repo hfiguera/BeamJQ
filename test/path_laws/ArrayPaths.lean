@@ -101,7 +101,7 @@ theorem modeled_slot (index size : Int) :
 private theorem normalize_slot (index size : Int) :
     «normalize_index/2» (.integer index) (.integer size) = .ok (.integer (arraySlot index size)) := by
   by_cases negative : index < 0 <;>
-    simp [«normalize_index/2», negative, arraySlot, Term.true, Term.false]
+    simp [«normalize_index/2», Elixir.BeamJQ.ArrayDeletion.«position/2», negative, arraySlot, Term.true, Term.false]
 
 private theorem write_index_value {key : Term} {index size : Int}
     (keyIndex : «index/1» key = .ok (.integer index))

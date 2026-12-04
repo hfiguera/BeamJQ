@@ -112,7 +112,7 @@ The compound operators `+=`, `-=`, `*=`, `/=`, and `%=` apply arithmetic to the 
 
 Use `path(filter)` to emit the path to each value selected by the filter. Paths are arrays of object keys, array indices, and slice objects. The empty array represents the root. An exact path such as `path(.a[0].b)` can describe a location that is still missing.
 
-Use `getpath(p)` to read an explicit path, `setpath(p; value)` to replace it and create missing containers, and `delpaths([p1, p2])` to remove several paths in one pass. Array deletions refer to the original indices. For example, `delpaths([path(.items[] | if . == null then . else empty end)])` removes the null elements of `.items`.
+Use `getpath(p)` to read an explicit path, `setpath(p; value)` to replace it and create missing containers, and `delpaths([p1, p2])` to remove several paths. At each array level, jq applies descendant edits first, then removes terminal indices and slices together from the resulting array. Within that final pass, indices do not shift between removals. For example, `delpaths([path(.items[] | if . == null then . else empty end)])` removes the null elements of `.items`.
 
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
@@ -345,7 +345,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on paths through objects and arrays. The read and write laws cover mixed paths, creation from missing or null values, negative indices, and array growth with null padding. Sibling preservation compares distinct slots and covers negative sibling indices when the array length stays fixed.
 
-The `delpaths` laws verify removal of requested object fields, deletion at original array indices, and preservation of unrelated values along mixed paths after surviving array elements shift. They cover successful deletions with duplicate and overlapping paths and support positive and negative integer selectors. Batches that use both a positive index and its negative alias at the same array slot fall outside the proofs, along with slices, array searches, and the high-precision decimal rounding branch.
+The `delpaths` laws verify removal of requested object fields and preservation of unrelated values along mixed paths. The array laws verify integer slice clipping, removal of the union of normalized spans, and preservation of survivor order. Positive and negative aliases normalize to the same slot and remove it only once when both are terminal. The laws also verify that distinct signed integer keys stay separate for grouping. Pinned jq fixtures check the full sorted traversal, including sequential nested alias edits and slices with fractional or null bounds. Array searches and high-precision decimal rounding remain outside the proofs.
 
 Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test --only laws` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
 

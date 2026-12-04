@@ -2,14 +2,15 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Object, ObjectDeletion, Path}
+  alias BeamJQ.{ArrayDeletion, Comparison, Object, ObjectDeletion, Path}
 
   laws "object and array deletions" do
     postlude("object_deletion_laws")
 
-    # Slices, fractional indices, and aliased index groups use the sorted fallback.
+    # The trie and the sorted fallback's array primitives have separate laws.
     cutoff(&Path.delete_mixed/2)
     cutoff(&Path.error/1)
+    cutoff(&Comparison.compare/2)
 
     termination_suffix(&ObjectDeletion.prepare/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ObjectDeletion.normalize_path/2, ~LEAN"partial_fixpoint")
@@ -27,6 +28,12 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     termination_suffix(&__MODULE__.remap/3, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&__MODULE__.locate/5, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&__MODULE__.slots_match?/5, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.collect/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.mark/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.span_list?/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.covered?/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.slice_survivors/3, ~LEAN"partial_fixpoint")
 
     law(removes_requested(root, paths, key, rest),
       requires:
@@ -65,7 +72,81 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       exact uses_original_indices_law items paths original_length requires
       """
     )
+
+    law(keeps_slots_outside_slices(items, spans, size),
+      requires: length(items) === size and span_list?(spans),
+      expects: ArrayDeletion.discard(items, spans) === slice_survivors(items, spans, 0),
+      proof: ~LEAN"""
+      exact slice_survivor_law items spans size requires
+      """
+    )
+
+    law(deletes_aliased_slot_once(items, spans, index, size),
+      requires: length(items) === size and valid_alias?(index, size) and span_list?(spans),
+      expects:
+        discard_aliases(items, spans, index, size) ===
+          slice_survivors(items, [{index, index + 1} | spans], 0),
+      proof: ~LEAN"""
+      exact aliased_slot_law items spans index size requires
+      """
+    )
+
+    law(keeps_alias_groups_distinct(index, size),
+      requires: valid_alias?(index, size),
+      expects:
+        not Path.same_deletion_group?(index - size, index) and
+          ArrayDeletion.position(index - size, size) === ArrayDeletion.position(index, size),
+      proof: ~LEAN"""
+      exact distinct_alias_groups_law index size requires
+      """
+    )
+
+    law(clips_integral_slice(items, first, last, size),
+      requires: length(items) === size and is_integer(first) and is_integer(last),
+      expects:
+        discard_integral_slice(items, first, last, size) ===
+          slice_survivors(items, [{relative_bound(first, size), relative_bound(last, size)}], 0),
+      proof: ~LEAN"""
+      exact clips_integral_slice_law items first last size requires
+      """
+    )
   end
+
+  defp valid_alias?(index, size),
+    do: is_integer(index) and is_integer(size) and 0 <= index and index < size
+
+  defp discard_integral_slice(items, first, last, size) do
+    first = ArrayDeletion.clip_bound(first, size)
+    last = ArrayDeletion.clip_bound(last, size)
+    ArrayDeletion.discard(items, [ArrayDeletion.slice_span(first, last)])
+  end
+
+  defp relative_bound(bound, size), do: if(bound < 0, do: bound + size, else: bound)
+
+  defp discard_aliases(items, spans, index, size) do
+    positive = ArrayDeletion.index_span(index, 0)
+    negative = ArrayDeletion.index_span(index - size, size)
+    ArrayDeletion.discard(items, [positive, negative | spans])
+  end
+
+  defp span_list?([]), do: true
+
+  defp span_list?([{first, last} | rest]) when is_integer(first) and is_integer(last),
+    do: span_list?(rest)
+
+  defp span_list?(_other), do: false
+
+  defp slice_survivors([], _spans, _position), do: []
+
+  defp slice_survivors([item | rest], spans, position) do
+    tail = slice_survivors(rest, spans, position + 1)
+    if covered?(spans, position), do: tail, else: [item | tail]
+  end
+
+  defp covered?([], _position), do: false
+
+  defp covered?([{first, last} | rest], position),
+    do: (first <= position and position < last) or covered?(rest, position)
 
   test "object deletion laws cover overlapping requests and null-valued fields" do
     person = %Object{} |> Object.put("name", "Ada") |> Object.put("note", nil)
@@ -118,6 +199,20 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     assert {:ok, {:array, [{:array, [7]}]}, true} =
              Path.delete(input, [[-1, 0], [0, 1]])
+  end
+
+  test "slice and alias laws cover overlapping and empty spans" do
+    items = [:a, :b, :c, :d, :e, :f, :g]
+    spans = [{1, 4}, {3, 6}, {0, 0}, {5, 2}]
+
+    assert keeps_slots_outside_slices(items, spans, 7)
+    assert deletes_aliased_slot_once(items, spans, 6, 7)
+    assert keeps_alias_groups_distinct(6, 7)
+    assert clips_integral_slice(items, -100, -4, 7)
+    assert clips_integral_slice(items, 5, 2, 7)
+
+    paths = [[Path.slice_key(1, 4)], [Path.slice_key(3, -1)], [-1], [6]]
+    assert {:ok, {:array, [:a]}, true} = Path.delete({:array, items}, paths)
   end
 
   defp surviving_path?(root, paths, observed_path) do
