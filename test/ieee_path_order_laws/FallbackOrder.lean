@@ -193,9 +193,8 @@ private theorem weight_counts [BEq Term] (value : Term) (items : List Term) :
   | cons head tail ih =>
     simp [weightOf, List.count_cons, ih, Nat.add_comm]
 
-private theorem sorted_permutation (d : Dispatcher) (input output : List Term)
-    (fallback : Elixir.BeamJQ.PathOrder.«ordered_values?/1» (Term.list input) = .ok Term.false)
-    (evaluated : Elixir.BeamJQ.PathOrder.«sort/1» d (Term.list input) = .ok (Term.list output)) :
+theorem otp_sort_permutation (d : Dispatcher) (cmp : Term) (input output : List Term)
+    (evaluated : «sort/2» d cmp (Term.list input) = .ok (Term.list output)) :
     output.Perm input := by
   classical
   letI : BEq Term := ⟨fun a b => decide (a = b)⟩
@@ -204,9 +203,19 @@ private theorem sorted_permutation (d : Dispatcher) (input output : List Term)
     rfl := by intro a; exact of_decide_eq_self_eq_true a }
   apply List.perm_iff_count.mpr
   intro item
-  have conserved := fallback_preserves_paths (fun entry => if entry == item then 1 else 0)
-    d _ _ fallback evaluated
+  have conserved := list_sort_weight (fun entry => if entry == item then 1 else 0) d cmp _ _ evaluated
   simpa only [weight_counts] using conserved
+
+theorem otp_sort_orders_and_preserves (d : Dispatcher) (cmp : Term) (input : List Term)
+    (output : Term) (valid : Term → Prop) (r : Relation) (items : ∀ item ∈ input, valid item)
+    (trans : ∀ a b c, r a b → r b c → r a c)
+    (compares : respects d cmp valid r)
+    (evaluated : «sort/2» d cmp (Term.list input) = .ok output) :
+    ∃ sorted : List Term, output = Term.list sorted ∧ sorted.Perm input ∧ sorted.Pairwise r := by
+  obtain ⟨sorted, shape, ordered, _⟩ :=
+    list_of_run valid r trans output (orders_successful_sort d cmp _ output valid r compares
+      (run_of_list valid input items) evaluated)
+  exact ⟨sorted, shape, otp_sort_permutation d cmp input sorted (shape ▸ evaluated), ordered⟩
 
 theorem fallback_orders_paths (d : Dispatcher) (input : List Term) (output : Term)
     (valid : Term → Prop) (r : Relation) (items : ∀ item ∈ input, valid item)
@@ -220,8 +229,6 @@ theorem fallback_orders_paths (d : Dispatcher) (input : List Term) (output : Ter
   rw [fallback] at selected
   let cmp := Term.function false "Elixir.BeamJQ.PathOrder" "before?" 2 #[]
   change «sort/2» d cmp (Term.list input) = .ok output at selected
-  have runs := orders_successful_sort d cmp _ output valid r compares (run_of_list valid input items) selected
-  obtain ⟨sorted, rfl, ordered, _⟩ := list_of_run valid r trans output runs
-  exact ⟨sorted, rfl, sorted_permutation d input sorted fallback evaluated, ordered⟩
+  exact otp_sort_orders_and_preserves d cmp input output valid r items trans compares selected
 
 end Elixir.BeamJQ.IEEEPathOrderLawsTest.Fallback

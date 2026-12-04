@@ -72,6 +72,29 @@ theorem object_cursor_respects_key_order (keys : List Term) (lookup : Term → T
       apply ObjectVisits.more _ (ih (fun candidate member => present candidate (List.mem_cons_of_mem _ member)))
       simp [«object_item/5», Term.list, objectResume, entry]
 
+private theorem reverse_over (keys tail : List Term) :
+    Erlang.lists.«reverse/2» (Term.list keys) (Term.list tail) = .ok (Term.list (keys.reverse ++ tail)) := by
+  induction keys generalizing tail with
+  | nil => rfl
+  | cons key rest ih =>
+    simpa [Term.list, Erlang.lists.«reverse/2», List.reverse_cons, List.append_assoc] using ih (key :: tail)
+
+def constructedObject (reverseKeys : List Term) (fields : Term) : Term :=
+  .map [(.atom "__struct__", .atom "Elixir.BeamJQ.Object"),
+    (.atom "reverse_keys", Term.list reverseKeys), (.atom "fields", fields)]
+
+theorem constructed_cursor_uses_insertion_order (reverseKeys : List Term) (lookup : Term → Term)
+    (fields pipeline pending context : Term)
+    (present : ∀ key ∈ reverseKeys, «map_get/2» key fields = .ok (lookup key)) :
+    Elixir.BeamJQ.Object.«keys/1» (constructedObject reverseKeys fields) = .ok (Term.list reverseKeys.reverse) ∧
+      ObjectVisits fields pipeline pending context reverseKeys.reverse
+        (reverseKeys.reverse.map fun key => (key, lookup key)) := by
+  constructor
+  · unfold Elixir.BeamJQ.Object.«keys/1»
+    change Erlang.lists.«reverse/2» (Term.list reverseKeys) (Term.list []) = _
+    simpa using reverse_over reverseKeys []
+  · exact object_cursor_respects_key_order _ _ _ _ _ _ (by simpa using present)
+
 def elementTrace : List Term → Trace
   | [] => .done
   | value :: rest => .yield value (elementTrace rest)

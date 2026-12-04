@@ -67,6 +67,13 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.without_at/2, ~LEAN"partial_fixpoint")
 
+    law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
+      expects:
+        :lists.sort(&key_before?/2, [{2, first}, {1, second}, {2, third}, {1, fourth}]) ===
+          [{1, second}, {1, fourth}, {2, first}, {2, third}],
+      proof: ~LEAN"exact ⟨0, fun depth _ => otp_interleaved_ties_law depth _ _ _ _⟩"
+    )
+
     law(orders_ieee_paths(first_nan_tail, second_nan_tail),
       expects:
         PathOrder.sort([
@@ -192,4 +199,5 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
   defp without_at([], _index), do: []
   defp without_at([_ | tail], 0), do: tail
   defp without_at([head | tail], index), do: [head | without_at(tail, index - 1)]
+  defp key_before?({key, _}, {other, _}), do: key <= other
 end

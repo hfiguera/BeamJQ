@@ -2,7 +2,7 @@ defmodule BeamJQ.AssignmentLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator.Assignment
+  alias BeamJQ.Evaluator.{Assignment, Core}
 
   laws "assignment update effects" do
     postlude("assignment_laws")
@@ -35,7 +35,7 @@ defmodule BeamJQ.AssignmentLawsTest do
                &record_write/3
              ) do
           {{:ok, {:array, [_ | tail]}, [[0]]}, _} ->
-            BeamJQ.Evaluator.Core.array_item(tail, 1, pipeline, pending, context)
+            Core.array_item(tail, 1, pipeline, pending, context)
         end ===
           {:emit, second, [{:array_items, {[third | rest], 2}, pipeline, context} | pending]},
       proof: ~LEAN"exact ⟨0, fun depth _ => next_index_law depth _ _ _ _ _ _ _ _⟩"

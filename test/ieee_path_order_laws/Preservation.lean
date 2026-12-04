@@ -202,7 +202,7 @@ private theorem descending_split_weight (weight : Term → Nat) (dispatch : Disp
   · split_step weight dispatch
   · split_step weight dispatch pending
 
-private theorem list_sort_weight (weight : Term → Nat) (dispatch : Dispatcher)
+theorem list_sort_weight (weight : Term → Nat) (dispatch : Dispatcher)
     (cmp input output : Term) (evaluated : «sort/2» dispatch cmp input = .ok output) :
     weightOf weight output = weightOf weight input := by
   cases input

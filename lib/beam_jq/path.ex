@@ -13,6 +13,8 @@ defmodule BeamJQ.Path do
     RuntimeError
   }
 
+  alias BeamJQ.Evaluator.Matching
+
   @min_index -2_147_483_648
   @max_index 2_147_483_647
   @max_array_index 536_870_911
@@ -348,7 +350,7 @@ defmodule BeamJQ.Path do
   defp slice_bound(_value, _size, _default), do: :invalid
 
   defp array_indexes(items, pattern, index, matches) do
-    case BeamJQ.Evaluator.Matching.indices(
+    case Matching.indices(
            items,
            pattern,
            index,
