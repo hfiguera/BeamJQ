@@ -125,6 +125,25 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       """
     )
 
+    law(deletes_two_unsorted_signed_aliases(left, sibling, right, left_length, right_length),
+      requires: length(left) === left_length and length(right) === right_length,
+      expects:
+        Path.delete(
+          {:array, [{:array, left}, sibling, {:array, right}]},
+          {:array, [[-3, {:number, 0.5}], [2, 1], [-1, 0], [0, 1]]}
+        ) ===
+          {:ok,
+           {:array,
+            [
+              {:array, without_at(without_at(left, 0), 1)},
+              sibling,
+              {:array, without_at(without_at(right, 0), 1)}
+            ]}, true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_two_unsorted_signed_aliases depth _ _ _ _ _ requires⟩
+      """
+    )
+
     law(deletes_ieee_fractional_aliases(inner, siblings, inner_length, sibling_count),
       requires: length(inner) === inner_length and length(siblings) === sibling_count,
       expects:

@@ -2,6 +2,7 @@ module
 
 public import Order
 public import SignedBatches
+public import FourPathSort
 import all Lynx.Term.FiniteFloat
 
 @[expose] public section
@@ -322,6 +323,36 @@ private theorem quoted_keys_differ {x y : Term}
   change (Elixir.BeamJQ.Comparison.«compare/2» x y >>= _) = _
   rcases compared with order | order <;> rw [order] <;> rfl
 
+private theorem ordered_integer_heads {a b : Int} (left right : List Term) (before : a < b) :
+    Elixir.BeamJQ.PathOrder.«before?/2» (Term.list (.integer a :: left)) (Term.list (.integer b :: right)) =
+      .ok Term.true := by
+  apply before_lt
+  have unequal : a ≠ b := by omega
+  simpa [unequal, before] using numeric_ints a b (.integer 1)
+
+private theorem reversed_integer_heads {a b : Int} (left right : List Term) (after : b < a) :
+    Elixir.BeamJQ.PathOrder.«before?/2» (Term.list (.integer a :: left)) (Term.list (.integer b :: right)) =
+      .ok Term.false := by
+  apply before_gt
+  have unequal : a ≠ b := by omega
+  have notBefore : ¬ a < b := by omega
+  simpa [unequal, notBefore] using numeric_ints a b (.integer 1)
+
+private theorem sorts_four_signed_paths (depth : Nat) (input : List (List Term))
+    (a b c d : Int) (as bs cs ds : List Term)
+    (ab : a < b) (bc : b < c) (cd : c < d)
+    (permuted : input.Perm [.integer a :: as, .integer b :: bs, .integer c :: cs, .integer d :: ds])
+    (fallback : Elixir.BeamJQ.PathOrder.«ordered_values?/1» (paths input) = .ok Term.false) :
+    Elixir.BeamJQ.PathOrder.«sort/1» (Dispatcher.ofTable Erlang.program.fun_table depth) (paths input) =
+      .ok (paths [.integer a :: as, .integer b :: bs, .integer c :: cs, .integer d :: ds]) := by
+  unfold Elixir.BeamJQ.PathOrder.«sort/1»
+  rw [fallback]
+  change Erlang.lists.«sort/2» (Dispatcher.ofTable Erlang.program.fun_table depth)
+    (.function false "Elixir.BeamJQ.PathOrder" "before?" 2 #[]) (paths input) = _
+  apply sorts_four_distinct_paths (permuted := permuted.map Term.list)
+  all_goals rw [Erlang.program.«Elixir.BeamJQ.PathOrder:before?/2».pure]
+  all_goals first | exact ordered_integer_heads _ _ (by omega) | exact reversed_integer_heads _ _ (by omega)
+
 private theorem alias_batch_sort (dispatch : Dispatcher) (depth : Nat)
     (known : dispatch = Dispatcher.ofTable Erlang.program.fun_table depth) :
     Elixir.BeamJQ.PathOrder.«sort/1» dispatch
@@ -483,6 +514,121 @@ private theorem deletes_slot (items : List Term) (index : Nat)
   · simp [«deletion_spans/4», selection, ok]
   · exact discard_index items index
   · simp
+
+private def positiveHalf : Term.FiniteFloat := ⟨false, 1022, 0⟩
+private def wrappedHalf : Term := .tuple #[.atom "number", .float positiveHalf]
+
+private theorem removes_wrapped_zero (items : List Term) :
+    «traverse_deletion/2» (arr items) (paths [[wrappedHalf]]) =
+      .ok (deleted (arr (items.eraseIdx 0))) := by
+  apply removes_terminal
+  have converted : Elixir.BeamJQ.Number.«double/1» wrappedHalf = .ok (.float positiveHalf) := by
+    unfold Elixir.BeamJQ.Number.«double/1» wrappedHalf
+    rfl
+  have nonnegative : «</2» (.float positiveHalf) (.integer 0) = .ok Term.false := by
+    have greater : Term.compare (Term.fuel (.float positiveHalf) (.integer 0))
+        (.float positiveHalf) (.integer 0) = .gt := by rw [Term.compare_step]; decide +kernel
+    simp [«</2», greater]
+  have truncated : «trunc/1» (.float positiveHalf) = .ok (.integer 0) := by
+    have value : positiveHalf.toRat = (1/2 : Rat) := by decide +kernel
+    simp [«trunc/1», value]
+    decide +kernel
+  have picked : «deletion_span/3» wrappedHalf (Term.list items) (.integer items.length) =
+      .ok (ok (span 0 1)) := by
+    unfold wrappedHalf at converted
+    unfold «deletion_span/3»
+    simp [converted, nonnegative, truncated, wrappedHalf, «is_number/1», «is_tuple/1», «tuple_size/1»,
+      «element/2», «==/2», Term.true, Term.false, Elixir.BeamJQ.ArrayDeletion.«index_span/2», span, ok]
+  apply deletes_from_array items _ [wrappedHalf] (Term.list [span 0 1])
+  · simp [«deletion_spans/4», picked, ok]
+  · exact discard_index items 0
+  · simp
+
+theorem deletes_two_unsorted_signed_aliases (depth : Nat) (left sibling right leftLength rightLength : Term)
+    (required : «deletes_two_unsorted_signed_aliases:requires/5» left sibling right leftLength rightLength =
+      .ok Term.true) :
+    Lynx.apply «deletes_two_unsorted_signed_aliases:ensures/5» Erlang.program.fun_table depth
+      left sibling right leftLength rightLength = .ok Term.true := by
+  unfold «deletes_two_unsorted_signed_aliases:requires/5» at required
+  obtain ⟨_, measuredLeft, accepted⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp required
+  simp only [Term.true, Lynx.Except.andAlso_eq_true] at accepted
+  obtain ⟨_, checkedRight⟩ := accepted
+  obtain ⟨_, measuredRight, _⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp checkedRight
+  obtain ⟨leftItems, rfl, rfl⟩ := decoded_array measuredLeft
+  obtain ⟨rightItems, rfl, rfl⟩ := decoded_array measuredRight
+  let dispatch := Dispatcher.ofTable Erlang.program.fun_table depth
+  let zero := Term.integer 0
+  let one := Term.integer 1
+  let leftNegative := [Term.integer (-3), wrappedHalf]
+  let rightNegative := [Term.integer (-1), zero]
+  let leftPositive := [zero, one]
+  let rightPositive := [Term.integer 2, one]
+  let input := [leftNegative, rightPositive, rightNegative, leftPositive]
+  let sorted := [leftNegative, rightNegative, leftPositive, rightPositive]
+  let root := arr [arr leftItems, sibling, arr rightItems]
+  let leftShift := leftItems.eraseIdx 0
+  let rightShift := rightItems.eraseIdx 0
+  let output := deleted (arr [arr (leftShift.eraseIdx 1), sibling, arr (rightShift.eraseIdx 1)])
+  let singleton (key : Term) : SignedBatches.Descendants := ⟨⟨key, []⟩, []⟩
+  let slots : List SignedBatches.Slot :=
+    [.edit (arr leftItems) (arr leftShift) (arr (leftShift.eraseIdx 1))
+       (singleton wrappedHalf) (singleton one) true true,
+     .keep sibling,
+     .edit (arr rightItems) (arr rightShift) (arr (rightShift.eraseIdx 1))
+       (singleton zero) (singleton one) true true]
+  have secondEdit (items : List Term) :
+      SignedBatches.LocalEdit (arr items) (singleton one) (arr (items.eraseIdx 1)) true := by
+    refine .write (changed := true) (by simp [arr, array]) ?_
+    change «traverse_deletion/2» (arr items) (paths [[one]]) = .ok (deleted (arr (items.eraseIdx 1)))
+    exact removes_terminal (Term.list items) one _ (deletes_slot items 1 (span_one _ _))
+  have firstLeft : SignedBatches.LocalEdit (arr leftItems) (singleton wrappedHalf) (arr leftShift) true := by
+    refine .write (changed := true) (by simp [arr, array]) ?_
+    change «traverse_deletion/2» (arr leftItems) (paths [[wrappedHalf]]) = .ok (deleted (arr leftShift))
+    exact removes_wrapped_zero leftItems
+  have firstRight : SignedBatches.LocalEdit (arr rightItems) (singleton zero) (arr rightShift) true := by
+    refine .write (changed := true) (by simp [arr, array]) ?_
+    change «traverse_deletion/2» (arr rightItems) (paths [[zero]]) = .ok (deleted (arr rightShift))
+    exact removes_terminal (Term.list rightItems) zero _ (deletes_slot rightItems 0 (span_zero _ _))
+  have valid : SignedBatches.ValidSlots 0 slots :=
+    .cons (.edit (by simp) (by simp) firstLeft (secondEdit leftShift))
+      (.cons (.keep sibling) (.cons (.edit (by simp) (by simp) firstRight (secondEdit rightShift)) (.nil _)))
+  have within : ∀ path ∈ SignedBatches.batchPaths (SignedBatches.signedGroups slots), path.length ≤ 10000 := by
+    change ∀ path ∈ sorted, path.length ≤ 10000
+    intro path member
+    simp only [sorted, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl <;> decide
+  have removed : «delete_sorted/2» root (paths sorted) = .ok output :=
+    SignedBatches.deletes_signed_batch slots valid within
+  have everyOrder (batch : List (List Term)) (permuted : batch.Perm sorted) :
+      «delete/2» dispatch root (array (paths batch)) = .ok output := by
+    have explicitPermutation : batch.Perm [leftNegative, rightNegative, leftPositive, rightPositive] := permuted
+    have prepared : Elixir.BeamJQ.ObjectDeletion.«prepare/2» (paths batch) (.integer 10000) =
+        .ok (.atom "fallback") := by
+      open Elixir.BeamJQ.ObjectDeletion in
+      cases_four_permutation batch using explicitPermutation <;>
+        simp [leftNegative, rightNegative, leftPositive, rightPositive, zero, one, paths, Term.list,
+          «prepare/2», «prepare/3», «normalize_path/2», «normalize_keys/1», «selector/1», «integer_selector/1»,
+          «is_list/1», «length/1», «=</2_integers», «>=/2_integers», «is_integer/1», Term.true, Term.false,
+          wrappedHalf, «insert/2», Elixir.Map.«get/3», Erlang.maps.«put/3», Term.getMapKeys] <;> rfl
+    have unordered : Elixir.BeamJQ.PathOrder.«ordered_values?/1» (paths batch) = .ok Term.false := by
+      open Elixir.BeamJQ.PathOrder in
+      cases_four_permutation batch using explicitPermutation <;>
+        simp [leftNegative, rightNegative, leftPositive, rightPositive, zero, one, paths, Term.list,
+          «ordered_values?/1», «ordered_value?/1», «is_list/1», «is_number/1», «is_binary/1», «is_boolean/1»,
+          «==/2», Term.true, Term.false, wrappedHalf]
+    have ordered : Elixir.BeamJQ.PathOrder.«sort/1» dispatch (paths batch) = .ok (paths sorted) :=
+      sorts_four_signed_paths depth batch (-3) (-1) 0 2 [wrappedHalf] [zero] [one] [one]
+        (by decide) (by decide) (by decide) permuted unordered
+    exact delete_via_fallback dispatch root (paths batch) _ output prepared ordered removed
+  have permuted : input.Perm sorted := by
+    exact ((List.Perm.swap rightNegative rightPositive [leftPositive]).trans
+      ((List.Perm.swap leftPositive rightPositive []).cons rightNegative)).cons leftNegative
+  have actual := everyOrder input permuted
+  unfold Lynx.apply «deletes_two_unsorted_signed_aliases:ensures/5»
+  change («delete/2» dispatch root (array (paths input)) >>= _) = _
+  rw [actual, Lynx.Except.ok_bind, without_zero, Lynx.Except.ok_bind, without_one, Lynx.Except.ok_bind,
+    without_zero, Lynx.Except.ok_bind, without_one, Lynx.Except.ok_bind]
+  simp [«=:=/2», output, deleted, arr, array, leftShift, rightShift, Term.true]
 
 private theorem access_alias_last (unrelated old : Term) (index : Int)
     (isAlias : index = 1 ∨ index = -1) :

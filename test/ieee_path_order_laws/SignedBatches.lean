@@ -250,6 +250,24 @@ private theorem negative_before_nonnegative (slots : List Slot) :
   have posBounds := phase_group_range .nonnegative 0 slots pos posMember
   omega
 
+private theorem phase_groups_ordered (phase : Phase) (position : Nat) (slots : List Slot) :
+    (phaseGroups phase position slots).Pairwise (fun a b => a.selector < b.selector) := by
+  induction slots generalizing position with
+  | nil => exact .nil
+  | cons slot rest ih =>
+    cases slot with
+    | keep => exact ih (position + 1)
+    | edit =>
+      apply List.Pairwise.cons
+      · exact phase_tail_is_later phase position rest
+      · exact ih (position + 1)
+
+theorem signed_groups_ordered (slots : List Slot) :
+    (signedGroups slots).Pairwise (fun a b => a.selector < b.selector) := by
+  exact List.pairwise_append.mpr
+    ⟨phase_groups_ordered .negative 0 slots, phase_groups_ordered .nonnegative 0 slots,
+      negative_before_nonnegative slots⟩
+
 def phaseChanged (phase : Phase) (slots : List Slot) : Bool := slots.any (Slot.wrote phase)
 
 private theorem run_phase (phase : Phase) (slots : List Slot) (left : List Term)

@@ -4172,6 +4172,25 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "delpaths applies both signed aliases in every ordering of an IEEE batch",
+        ~S"""
+        def permutations:
+          if length == 0 then []
+          else
+            . as $items
+            | range(length) as $i
+            | ($items[:$i] + $items[$i+1:] | permutations) as $rest
+            | [$items[$i]] + $rest
+          end;
+        . as $array
+        | [[-3,(1/2)],[2,1],[-1,0],[0,1]]
+        | permutations as $paths
+        | $array | delpaths($paths)
+        """,
+        List.duplicate([[1, 3], %{"keep" => true}, [11, 13]], 24),
+        inputs: [[[0, 1, 2, 3], %{"keep" => true}, [10, 11, 12, 13]]]
+      ),
+      test(
         "delpaths applies fractional alias edits while preserving the remaining parent slots",
         "delpaths([[0,1],[-1/2,0],[nan,0]])",
         [[[7, 9], [10], 11], [[], 5], [[7, 9, 10]]],

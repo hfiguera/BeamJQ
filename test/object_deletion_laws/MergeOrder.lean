@@ -1,6 +1,6 @@
 module
 
-public import Observation
+public import Elixir.BeamJQ.PathOrder
 import all Init.Data.List.Sort.Basic
 public import Init.Data.List.Sort.Lemmas
 
@@ -230,10 +230,9 @@ private theorem singletons_model (input : List α) :
     rw [ih]
     rfl
 
-theorem sort_paths_correct (input : List α)
-    (eligible : «ordered_values?/1» (encoded encode input) = .ok Term.true)
+theorem sort_ordered_correct (input : List α)
     (compare : ∀ a ∈ input, ∀ b ∈ input, «before?/2» (encode a) (encode b) = .ok (sortFlag (le a b))) :
-    ∃ output, «sort/1» (encoded encode input) = .ok (encoded encode output) ∧
+    ∃ output, «sort_ordered/1» (encoded encode input) = .ok (encoded encode output) ∧
       output.Perm input ∧ output.Pairwise le ∧
       (∀ pivot, equivalents le pivot output = equivalents le pivot input) ∧
         output = mergeAll le (input.map fun item => [item]) := by
@@ -251,8 +250,8 @@ theorem sort_paths_correct (input : List α)
   obtain ⟨output, evaluated, perm, ordered, stable, model⟩ :=
     runs_correct encode le trans total runs sorted (by simpa only [flattened] using compare)
   refine ⟨output, ?_, by simpa only [flattened] using perm, ordered, by simpa only [flattened] using stable, model⟩
-  unfold «sort/1» «sort_ordered/1»
-  simp [eligible, Term.true, singletons_model, evaluated, runs]
+  unfold «sort_ordered/1»
+  simp [singletons_model, evaluated, runs]
 
 end
 
