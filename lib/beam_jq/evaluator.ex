@@ -1,6 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
+  import BeamJQ.Evaluator.Bindings, only: [restore_scope: 2]
   import BeamJQ.Evaluator.Core, only: [truthy?: 1]
   import BeamJQ.Number, only: [is_numeric: 1]
 
@@ -25,7 +26,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Core, ErrorHandler}
+  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -338,7 +339,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
-    {value, origin} = Map.fetch!(state.scope.variables, slot)
+    {value, origin} = Bindings.fetch(state.scope.variables, slot)
     emit_binding_value(value, origin, pipeline, state)
   end
 
@@ -358,8 +359,12 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:bind, slot, source, body}, current, pipeline, state) do
-    binding = {:binding_result, slot, body, current, :ordinary}
-    subexpression(source, current, [binding | pipeline], state)
+    subexpression(
+      source,
+      current,
+      Bindings.source_continuation(slot, body, current, pipeline),
+      state
+    )
   end
 
   defp evaluate({:destructure, binding, source, body}, current, pipeline, state) do
@@ -640,8 +645,8 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:binding_result, slot, body, current, binding} | pipeline], state) do
     {origin, state} = finish_binding(binding, value, state)
-    scope = put_in(state.scope, [:variables, slot], {value, origin})
-    in_scope(body, current, pipeline, scope, state)
+    variables = Bindings.store(state.scope.variables, slot, value, origin)
+    in_scope(body, current, pipeline, %{state.scope | variables: variables}, state)
   end
 
   defp emit(item, [{:destructure_input, binding, body, current} | pipeline], state) do
@@ -1272,10 +1277,6 @@ defmodule BeamJQ.Evaluator do
   defp in_scope(filter, current, pipeline, scope, state) do
     evaluate(filter, current, restore_scope(pipeline, state.scope), %{state | scope: scope})
   end
-
-  # In a tail position the existing restoration already points to the caller.
-  defp restore_scope([{:restore_scope, _} | _] = pipeline, _scope), do: pipeline
-  defp restore_scope(pipeline, scope), do: [{:restore_scope, scope} | pipeline]
 
   defp call({:argument, filter, scope}, _id, [], current, pipeline, state) do
     in_scope(filter, current, pipeline, scope, state)

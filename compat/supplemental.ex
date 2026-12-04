@@ -4914,6 +4914,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [0, 1, 2]
       ),
       test(
+        "nested binding bodies restore outer scope after consuming inputs",
+        ~S'. as $x | (inputs as $x | ("inner" as $y | [$x, $y, .])), [$x, .]',
+        [[1, "inner", "root"], [2, "inner", "root"], ["root", "root"]],
+        inputs: ["root", 1, 2]
+      ),
+      test(
         "variables can supply keys, object shorthand and array positions",
         ~S'.key as $key | .index as $index | .obj[$key] as $x | {$x, $key: .items[$index]}',
         [%{"x" => 5, "y" => 8}],
