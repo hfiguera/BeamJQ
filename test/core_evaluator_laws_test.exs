@@ -81,5 +81,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       exact resumes_array_iteration_law _ _ _ _ _ _ _ requires
       """
     )
+
+    law(defers_recursion_until_after_current(step, value, pipeline, pending, context),
+      expects:
+        Core.schedule_recursion(step, value, pipeline, pending, context) ===
+          {value, [{step, value, [{:recurse, step} | pipeline], context} | pending]},
+      proof: ~LEAN"""
+      exact defers_recursion_until_after_current_law _ _ _ _ _
+      """
+    )
   end
 end

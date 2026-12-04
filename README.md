@@ -357,6 +357,8 @@ The resolved variable-binding laws verify that writes retain the value and its o
 
 The array iteration cursor proof covers finite arrays of any length. It yields each element at its original index, resumes with the same continuation and context, and preserves the caller's pending work.
 
+The recursion scheduling proof verifies that a node is emitted before the step filter runs. Given a finite model of the step filter's ordered children, the traversal visits each subtree before the next sibling and preserves the caller's pending work.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.

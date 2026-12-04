@@ -457,9 +457,11 @@ defmodule BeamJQ.Evaluator do
     subexpression(paths, current, [{:delpaths_result, current} | pipeline], state)
   end
 
-  defp evaluate({:recurse, step} = recurse, current, pipeline, state) do
-    # Visit the current value before evaluating its children.
-    emit(current, pipeline, defer(step, current, [recurse | pipeline], state))
+  defp evaluate({:recurse, step}, current, pipeline, state) do
+    {value, pending} =
+      Core.schedule_recursion(step, current, pipeline, state.pending, context(state))
+
+    emit(value, pipeline, %{state | pending: pending})
   end
 
   defp evaluate({:array, filter}, current, pipeline, state) do

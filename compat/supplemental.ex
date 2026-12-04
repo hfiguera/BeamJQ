@@ -3716,6 +3716,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
       ),
       test("an empty step leaves only the root", "recurse(empty)", [0], inputs: [0]),
       test(
+        "taking the recursion root leaves the step's input unread",
+        "first(recurse(input)), [inputs]",
+        [0, [1, 2]],
+        inputs: [0, 1, 2]
+      ),
+      test(
         "recurse checks a condition on each generated value",
         "[recurse(. * .; . < 20)]",
         [[2, 4, 16]],

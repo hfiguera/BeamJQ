@@ -49,6 +49,11 @@ defmodule BeamJQ.Evaluator.Core do
     {:emit, value, [resume | pending]}
   end
 
+  def schedule_recursion(step, current, pipeline, pending, context) do
+    explore = {step, current, [{:recurse, step} | pipeline], context}
+    {current, [explore | pending]}
+  end
+
   def schedule_alternative(id, right, current, pipeline, pending, context) do
     fallback = {id, :alternative_fallback, right, current, pipeline, context}
     {[{:alternative_result, id} | pipeline], [fallback | pending]}
