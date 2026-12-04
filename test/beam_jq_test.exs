@@ -125,6 +125,28 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "recursive descent and recurse reject malformed expressions" do
+    for source <- ["..name", "recurse()", "recurse(.; true; false)", "recurse(.;)"] do
+      assert {:error, _message} = BeamJQ.compile(source)
+    end
+  end
+
+  test "recursive descent reaches a deeply nested leaf" do
+    assert {:ok, program} = BeamJQ.compile(".. | if . == 0 then . else empty end")
+    input = Enum.reduce(1..20_000, 0, fn _, value -> %{"child" => [value]} end)
+    assert Enum.to_list(BeamJQ.stream(program, [input])) == [0]
+  end
+
+  test "recurse visits the root without running the step and streams long linear traversals" do
+    assert {:ok, fails} = BeamJQ.compile(~S'recurse(error("step"))')
+    output = BeamJQ.stream(fails, [1])
+    assert Enum.take(output, 1) == [1]
+    assert_raise BeamJQ.RuntimeError, "step", fn -> Enum.take(output, 2) end
+
+    assert {:ok, increments} = BeamJQ.compile("recurse(.+1)")
+    assert BeamJQ.stream(increments, [0]) |> Stream.drop(100_000) |> Enum.take(1) == [100_000]
+  end
+
   test "path streams generated indices without capturing the rest of the input" do
     assert {:ok, program} = BeamJQ.compile("path(.[inputs])")
 

@@ -107,6 +107,18 @@ Use `getpath(p)` to read an explicit path, `setpath(p; value)` to replace it and
 
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
+Use `..` or `recurse` to emit the input and then visit its descendants in depth-first order. Use `recurse(step)` to supply a custom child filter, or `recurse(step; condition)` to keep and visit only the generated children whose condition yields a truthy result. The root is emitted first.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[path(..)]")
+Enum.to_list(BeamJQ.stream(program, [%{"a" => [1]}]))
+# => [[[], ["a"], ["a", 0]]]
+
+{:ok, program} = BeamJQ.compile("recurse(. * .; . < 20)")
+Enum.to_list(BeamJQ.stream(program, [2]))
+# => [2, 4.0, 16.0]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

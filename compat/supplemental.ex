@@ -22,13 +22,168 @@ defmodule BeamJQ.Compatibility.Supplemental do
         assignment_cases() ++
         update_assignment_cases() ++
         compound_assignment_cases() ++
-        path_cases() ++ getpath_cases() ++ setpath_cases() ++ delpaths_cases(),
+        path_cases() ++
+        getpath_cases() ++ setpath_cases() ++ delpaths_cases() ++ recursion_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp recursion_cases do
+    [
+      test(
+        "recursive descent visits parents before their children in depth-first order",
+        "[..]",
+        [[%{"a" => [1, %{"b" => 2}], "z" => 3}, [1, %{"b" => 2}], 1, %{"b" => 2}, 2, 3]],
+        inputs: [%{"a" => [1, %{"b" => 2}], "z" => 3}]
+      ),
+      test(
+        "recurse without arguments visits scalar roots and empty containers",
+        "[recurse]",
+        [[nil], [false], ["a"], [[]], [%{}]],
+        inputs: [nil, false, "a", [], %{}]
+      ),
+      test(
+        "recursive descent preserves the order of constructed object fields",
+        "{z: [1], a: {y: 2, b: 3}} | [..]",
+        [[%{"z" => [1], "a" => %{"y" => 2, "b" => 3}}, [1], 1, %{"y" => 2, "b" => 3}, 2, 3]]
+      ),
+      test(
+        "recursive descent works alongside decimals and quoted dot keys",
+        ~S'[(..), .5, .[".."]]',
+        [[%{".." => 1}, 1, 0.5, 1]],
+        inputs: [%{".." => 1}]
+      ),
+      test(
+        "recursive descent can take a field accessor for each value",
+        "[...name?]",
+        [["root", "child"]],
+        inputs: [%{"name" => "root", "a" => [%{"name" => "child"}]}]
+      ),
+      test(
+        "recursive descent reports the path of each node",
+        "[path(..)]",
+        [[[], ["a"], ["a", 0], ["a", 0, "b"], ["a", 1]]],
+        inputs: [%{"a" => [%{"b" => 1}, []]}]
+      ),
+      test(
+        "recursive descent can supply targets to update assignment",
+        "(.. | if . == 2 then . else empty end) |= . * 10",
+        [[1, [20, %{"n" => 20}]]],
+        inputs: [[1, [2, %{"n" => 2}]]]
+      ),
+      test(
+        "recursive descent paths can supply targets to delpaths",
+        "delpaths([path(.. | if . == null then . else empty end)])",
+        [[%{"keep" => [1]}, 2]],
+        inputs: [[nil, %{"drop" => nil, "keep" => [1, nil]}, 2]]
+      ),
+      test(
+        "a zero-argument recurse definition shadows the recursive descent token",
+        "def recurse: 99; [.., recurse]",
+        [[99, 99]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a one-argument recurse definition leaves zero-argument descent available",
+        "def recurse(f): 99; [.., recurse(empty)]",
+        [[[1, 2], 1, 2, 99]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "recurse follows the branches produced by its step filter",
+        "[recurse(.children[]) | .name]",
+        [["root", "a", "a1", "b"]],
+        inputs: [
+          %{
+            "name" => "root",
+            "children" => [
+              %{"name" => "a", "children" => [%{"name" => "a1", "children" => []}]},
+              %{"name" => "b", "children" => []}
+            ]
+          }
+        ]
+      ),
+      test(
+        "custom recursion exhausts a child's subtree before its next sibling",
+        "[recurse(if . < 2 then .+1, .+2 else empty end)]",
+        [[0, 1, 2, 3, 2]],
+        inputs: [0]
+      ),
+      test("an empty step leaves only the root", "recurse(empty)", [0], inputs: [0]),
+      test(
+        "recurse checks a condition on each generated value",
+        "[recurse(. * .; . < 20)]",
+        [[2, 4, 16]],
+        inputs: [2]
+      ),
+      test(
+        "a false or empty condition on children still leaves the root",
+        "[recurse(.[]?; false)], [recurse(.[]?; empty)]",
+        [[[1, 2]], [[1, 2]]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a condition can emit more than one truthy result for the same child",
+        "[recurse(.[]?; (false, 0, true))]",
+        [[[1, 2], 1, 1, 2, 2]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a child rejected by the condition has no recursive descendants",
+        "[recurse(if . < 5 then .+1, .+3 else empty end; . != 2 and . < 5)]",
+        [[0, 1, 4, 3, 4]],
+        inputs: [0]
+      ),
+      test(
+        "step and condition filters can use caller variables and parameters",
+        "2 as $step | def visit(f; cond): recurse(f; cond); [visit(.+$step; .<7)]",
+        [[1, 3, 5]],
+        inputs: [1]
+      ),
+      test(
+        "path tracks the chosen children through a recurse condition",
+        "[path(recurse(.children[]; .value != 2))]",
+        [[[], ["children", 1]]],
+        inputs: [
+          %{"children" => [%{"value" => 2, "children" => []}, %{"value" => 3, "children" => []}]}
+        ]
+      ),
+      test(
+        "transformed recursion results are rejected as paths",
+        "try path(recurse(.+1; .<3)) catch .",
+        [[], "Invalid path expression with result 2"],
+        inputs: [1]
+      ),
+      test(
+        "a step error is raised after previously visited nodes",
+        ~S'try recurse(if . < 2 then .+1 else error("step") end) catch .',
+        [1, 2, "step"],
+        inputs: [1]
+      ),
+      test(
+        "a condition error is raised after previously visited nodes",
+        ~S'try recurse(.[]?; if . == 2 then error("condition") else true end) catch .',
+        [[1, 2], 1, "condition"],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "optional recurse preserves values emitted before a step error",
+        ~S'(recurse(if . < 2 then .+1 else error("step") end))?, 9',
+        [1, 2, 9],
+        inputs: [1]
+      ),
+      test(
+        "recurse steps and conditions consume the same cursor",
+        "recurse(inputs; . < inputs)",
+        [nil, 2, 4],
+        inputs: [2, 3, 4, 5, 6, 4],
+        null_input: true
+      )
+    ]
   end
 
   defp path_cases do

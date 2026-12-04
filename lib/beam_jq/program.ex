@@ -52,6 +52,7 @@ defmodule BeamJQ.Program do
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}
           | {:delpaths, filter()}
+          | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}
           | {:fold, filter(), reference(), filter(), filter(), :reduce | {:foreach, filter()}}

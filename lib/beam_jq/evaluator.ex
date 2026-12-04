@@ -76,6 +76,11 @@ defmodule BeamJQ.Evaluator do
   defp resume(state, pending, {scope, path}),
     do: %{state | pending: pending, scope: scope, path: path}
 
+  defp defer(filter, current, pipeline, state) do
+    frame = {filter, current, pipeline, context(state)}
+    %{state | pending: [frame | state.pending]}
+  end
+
   defp evaluate(:identity, current, pipeline, state), do: emit(current, pipeline, state)
   defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
 
@@ -185,6 +190,11 @@ defmodule BeamJQ.Evaluator do
     subexpression(paths, current, [{:delpaths_result, current} | pipeline], state)
   end
 
+  defp evaluate({:recurse, step} = recurse, current, pipeline, state) do
+    # Visit the current value before evaluating its children.
+    emit(current, pipeline, defer(step, current, [recurse | pipeline], state))
+  end
+
   defp evaluate({:array, filter}, current, pipeline, state) do
     collection = isolate(filter, current, [], state)
     {result, source} = collect_array(collection, [])
@@ -227,8 +237,7 @@ defmodule BeamJQ.Evaluator do
     read_input(
       state,
       fn value, state ->
-        pending = [{:inputs, current, pipeline, context(state)} | state.pending]
-        emit_changed(value, pipeline, %{state | pending: pending})
+        emit_changed(value, pipeline, defer(:inputs, current, pipeline, state))
       end,
       &advance/1
     )
@@ -249,20 +258,27 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:iterate, current, pipeline, state),
     do: iterate_path(current, false, pipeline, state)
 
-  defp evaluate(:array_items, {[], _index}, _pipeline, state), do: advance(state)
+  defp evaluate(:array_items, {[value], index}, pipeline, state),
+    do: emit(value, pipeline, append_path(state, index, value))
 
   defp evaluate(:array_items, {[value | rest], index}, pipeline, state) do
     emit_item(value, index, :array_items, {rest, index + 1}, pipeline, state)
   end
 
-  defp evaluate(:object_items, iterator, pipeline, state) do
-    case :maps.next(iterator) do
-      {key, value, rest} -> emit_item(value, key, :object_items, rest, pipeline, state)
-      :none -> advance(state)
-    end
+  defp evaluate(:object_items, {iterator, 1}, pipeline, state) do
+    {key, value, _rest} = :maps.next(iterator)
+    emit(value, pipeline, append_path(state, key, value))
   end
 
-  defp evaluate(:constructed_items, {[], _fields}, _pipeline, state), do: advance(state)
+  defp evaluate(:object_items, {iterator, remaining}, pipeline, state) do
+    {key, value, rest} = :maps.next(iterator)
+    emit_item(value, key, :object_items, {rest, remaining - 1}, pipeline, state)
+  end
+
+  defp evaluate(:constructed_items, {[key], fields}, pipeline, state) do
+    value = Map.fetch!(fields, key)
+    emit(value, pipeline, append_path(state, key, value))
+  end
 
   defp evaluate(:constructed_items, {[key | rest], fields}, pipeline, state) do
     emit_item(Map.fetch!(fields, key), key, :constructed_items, {rest, fields}, pipeline, state)
@@ -283,9 +299,11 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:comma, []}, _current, _pipeline, state), do: advance(state)
 
+  defp evaluate({:comma, [last]}, current, pipeline, state),
+    do: evaluate(last, current, pipeline, state)
+
   defp evaluate({:comma, [first | rest]}, current, pipeline, state) do
-    pending = [{{:comma, rest}, current, pipeline, context(state)} | state.pending]
-    evaluate(first, current, pipeline, %{state | pending: pending})
+    evaluate(first, current, pipeline, defer({:comma, rest}, current, pipeline, state))
   end
 
   defp evaluate({:pipe, left, right}, current, pipeline, state) do
@@ -532,17 +550,26 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
+  defp iterate([], _optional?, _pipeline, state), do: advance(state)
+
   defp iterate(array, _optional?, pipeline, state) when is_list(array),
     do: evaluate(:array_items, {array, 0}, pipeline, state)
 
-  defp iterate({:array, items}, _optional?, pipeline, state),
-    do: evaluate(:array_items, {items, 0}, pipeline, state)
+  defp iterate({:array, items}, optional?, pipeline, state),
+    do: iterate(items, optional?, pipeline, state)
+
+  defp iterate(%Object{reverse_keys: []}, _optional?, _pipeline, state), do: advance(state)
 
   defp iterate(%Object{fields: fields} = object, _optional?, pipeline, state),
     do: evaluate(:constructed_items, {Object.keys(object), fields}, pipeline, state)
 
-  defp iterate(object, _optional?, pipeline, state) when is_map(object),
-    do: evaluate(:object_items, :maps.iterator(object), pipeline, state)
+  defp iterate(object, _optional?, _pipeline, state)
+       when is_map(object) and map_size(object) == 0,
+       do: advance(state)
+
+  defp iterate(object, _optional?, pipeline, state) when is_map(object) do
+    evaluate(:object_items, {:maps.iterator(object), map_size(object)}, pipeline, state)
+  end
 
   defp iterate(_value, true, _pipeline, state), do: advance(state)
 
@@ -694,8 +721,8 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit_item(value, key, filter, cursor, pipeline, state) do
-    pending = [{filter, cursor, pipeline, context(state)} | state.pending]
-    emit(value, pipeline, append_path(%{state | pending: pending}, key, value))
+    state = defer(filter, cursor, pipeline, state)
+    emit(value, pipeline, append_path(state, key, value))
   end
 
   defp fold_input(:reduce, id, state) do

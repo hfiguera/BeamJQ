@@ -5,6 +5,7 @@ defmodule BeamJQ.Resolver do
     {"empty", 0} => :empty,
     {"inputs", 0} => :inputs,
     {"not", 0} => :not,
+    {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"error", 0} => {:raise, :identity}
   }
 
@@ -153,6 +154,11 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
   defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
+  defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
+
+  defp resolve_builtin({"recurse", 2}, [step, condition]) do
+    {:ok, {:recurse, {:pipe, step, {:conditional, condition, :identity, :empty}}}}
+  end
 
   defp resolve_builtin({name, arity} = signature, _arguments) do
     case @builtins do

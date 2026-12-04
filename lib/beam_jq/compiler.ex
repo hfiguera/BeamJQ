@@ -272,6 +272,8 @@ defmodule BeamJQ.Compiler do
   defp negate({:literal, number}) when is_numeric(number), do: {:literal, Number.negate(number)}
   defp negate(filter), do: {:negate, filter}
 
+  defp read_term(<<"..", rest::binary>>), do: {:ok, {:invoke, "recurse", []}, rest}
+
   defp read_term(<<".", digit, _::binary>> = source) when digit in ?0..?9,
     do: read_number(source)
 

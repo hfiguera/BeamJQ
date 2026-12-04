@@ -6,7 +6,7 @@ defmodule BeamJQ do
   indexing, iteration, slicing, optional filters, arithmetic, comparisons,
   boolean operators, conditionals, alternatives, error handlers, variable
   bindings, user-defined filters, reduce, foreach, assignments, explicit path
-  operations, comma and pipe expressions, and inputs.
+  operations, recursive descent, recurse, comma and pipe expressions, and inputs.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
