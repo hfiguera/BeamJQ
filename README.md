@@ -373,6 +373,8 @@ The `min`, `max`, `min_by`, and `max_by` selection proof covers finite inputs an
 
 The `reduce` and `foreach` proofs cover accumulator updates and their pending continuations. Starting an update moves the prior value into the update and clears the accumulator to null. Given a finite trace of update values, the last becomes the accumulator, and `foreach` schedules extraction for each value in order. Updates preserve the surrounding pending work. A separate law verifies that a `reduce` generator takes the original input from its frame and clears it for the next generator run.
 
+The `limit` proof verifies the pending queue once the count comparison is available. A positive remaining count updates only the matching frame. At exhaustion the search discards the generator's pending work through that frame and retains the caller's suffix, including enclosing limits. Lynx 0.2.0 reaches the `Enum.reduce/3` dependency cycle through `Enum.drop_while/2`. The evaluator now scans its pending list directly, and pinned jq checks cover the count arithmetic and nested reads.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.

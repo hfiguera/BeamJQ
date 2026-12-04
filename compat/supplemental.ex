@@ -2457,6 +2457,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[0, 0, 10, 11]]
       ),
       test(
+        "nested limits preserve downstream reads and the caller's unread input",
+        "(limit(2; limit(1; inputs), inputs) | [., input]), [inputs]",
+        [[1, 2], [3, 4], [5]],
+        inputs: [0, 1, 2, 3, 4, 5]
+      ),
+      test(
         "limit's final item can still emit each downstream result",
         "[limit(1; 1) | (., .+1), 3]",
         [[1, 2, 3]]

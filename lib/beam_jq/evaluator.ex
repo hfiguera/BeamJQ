@@ -25,7 +25,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Fold, Search}
+  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Fold, Limit, Search}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -849,7 +849,9 @@ defmodule BeamJQ.Evaluator do
 
     case Operators.binary(:subtract, count, 1) do
       {:ok, remaining} ->
-        emit(value, pipeline, %{state | pending: limit_pending(state.pending, id, remaining)})
+        order = Comparison.compare(remaining, 0)
+        pending = Limit.update_pending(state.pending, id, remaining, order)
+        emit(value, pipeline, %{state | pending: pending})
 
       {:error, error} ->
         handle_error(error, pipeline, state)
@@ -967,16 +969,6 @@ defmodule BeamJQ.Evaluator do
        do: {path, true}
 
   defp range_stop_path(path, _input_path), do: {path, false}
-
-  defp limit_pending(pending, id, remaining) do
-    if Comparison.compare(remaining, 0) == :gt do
-      List.keyreplace(pending, id, 0, {id, {:limit_remaining, remaining}})
-    else
-      # Drop only the generator's alternatives. Count branches and callers remain pending.
-      [{^id, _frame} | rest] = Enum.drop_while(pending, &(not match?({^id, _}, &1)))
-      rest
-    end
-  end
 
   # Extrema return an existing value from the array and can preserve its path identity.
   defp emit_order(mode, {:ok, value}, pipeline, %{path: {_, expected, _}} = state)

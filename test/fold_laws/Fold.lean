@@ -61,7 +61,7 @@ private theorem keyreplace_first (id old new pending : Term) (earlier : List (Te
       conv => lhs; unfold «keyreplace3/4» prependJobs
       simp [job, «element/2», «==/2», different, remaining, prependJobs, Term.false]
 
-private theorem replaces_pending_frame (id old new pending : Term) (earlier : List (Term × List Term))
+theorem replaces_pending_frame (id old new pending : Term) (earlier : List (Term × List Term))
     (other : independent id earlier) :
     Elixir.List.«keyreplace/4» (prependJobs earlier (.cons (job id [old]) pending)) id (.integer 0) (job id [new]) =
       .ok (prependJobs earlier (.cons (job id [new]) pending)) := by

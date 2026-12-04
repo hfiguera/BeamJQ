@@ -2,9 +2,9 @@ defmodule BeamJQ.FoldLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator.Fold
+  alias BeamJQ.Evaluator.{Fold, Limit}
 
-  laws "fold accumulator and continuation" do
+  laws "keyed pending work" do
     postlude("fold_laws")
 
     law(takes_input_once(id, current, later),
@@ -33,6 +33,24 @@ defmodule BeamJQ.FoldLawsTest do
           {:extract, filter, value,
            [{id, {:fold_finish, value, {:foreach, filter}, pipeline, context}} | later]},
       proof: ~LEAN"exact foreach_extracts_committed_update_law _ _ _ _ _ _ _"
+    )
+
+    law(limit_stops_at_its_boundary(id, filter, current, pipeline, context, count, later),
+      expects:
+        Limit.update_pending(
+          [{filter, current, pipeline, context}, {id, {:limit_remaining, count}} | later],
+          id,
+          0,
+          :eq
+        ) === later,
+      proof: ~LEAN"exact limit_stops_at_boundary_law _ _ _ _ _ _ _"
+    )
+
+    law(limit_preserves_the_queue_while_counting(id, count, remaining, later),
+      expects:
+        Limit.update_pending([{id, {:limit_remaining, count}} | later], id, remaining, :gt) ===
+          [{id, {:limit_remaining, remaining}} | later],
+      proof: ~LEAN"exact limit_continues_law _ _ _ _"
     )
   end
 end
