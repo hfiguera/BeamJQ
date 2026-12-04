@@ -25,6 +25,7 @@ defmodule BeamJQ.Object do
   def fields(map), do: map
 
   def from_map(%__MODULE__{} = object), do: object
+  def from_map(empty) when empty == %{}, do: %__MODULE__{}
 
   def from_map(map) do
     %__MODULE__{

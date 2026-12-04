@@ -343,7 +343,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
-The test suite includes Lynx proofs for ordered object writes. Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test test/object_laws_test.exs` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
+The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on object-only paths. The path laws cover nested string keys and intermediate objects created from missing or null values. Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test --only laws` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
 
 ```sh
 mix format --check-formatted
