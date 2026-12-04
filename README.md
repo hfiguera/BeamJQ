@@ -252,7 +252,7 @@ Enum.to_list(BeamJQ.stream(program, ["one,,three"]))
 # => ["one /  / three"]
 ```
 
-`split(pattern; flags)` splits at regular expression matches. Use `splits` to emit pieces individually, `test` to check for a match, `match` to inspect match positions and captures, and `capture` to return named captures as an object. Use `scan` to emit matched text or capture arrays, and `sub` and `gsub` to replace matches. Regex filters use the OTP regular expression engine. Oniguruma-specific patterns and some zero-width Unicode matches can behave differently from jq.
+`split(pattern; flags)` splits at regular expression matches. Use `splits` to emit pieces individually, `test` to check for a match, `match` to inspect match positions and captures, and `capture` to return named captures as an object. Use `scan` to emit matched text or capture arrays, and `sub` and `gsub` to replace matches. Regex filters use the OTP regular expression engine with jq-compatible offsets and match progression. Some Oniguruma-specific syntax can behave differently.
 
 Use `ascii_downcase` to change `A` through `Z` to lowercase and `ascii_upcase` to change `a` through `z` to uppercase. Other characters are preserved.
 

@@ -317,10 +317,6 @@ defmodule BeamJQ.Evaluator do
     subexpression(separator, current, [{:split_result, current} | pipeline], state)
   end
 
-  defp evaluate({:regex_split, pattern, flags}, current, pipeline, state) do
-    subexpression(pattern, current, [{:regex_split_pattern, flags, current} | pipeline], state)
-  end
-
   defp evaluate({:regex_match, pattern, flags, test}, current, pipeline, state) do
     next = {:regex_testmode, pattern, flags, current}
     subexpression(test, current, [next | pipeline], state)
@@ -725,29 +721,6 @@ defmodule BeamJQ.Evaluator do
          state
        ),
        do: numeric_arguments(remaining, [value | arguments], operation, current, pipeline, state)
-
-  defp emit(pattern, [{:regex_split_pattern, flags, current} | pipeline], state) do
-    subexpression(flags, current, [{:regex_split_flags, pattern, current} | pipeline], state)
-  end
-
-  defp emit(flags, [{:regex_split_flags, pattern, current} | pipeline], state) do
-    case RegexEngine.split(current, pattern, flags) do
-      {:ok, array, first_slice} ->
-        state = prepare_navigation(state, current)
-
-        if path_intact?(state.path, current),
-          do: emit_changed(array, pipeline, state),
-          else:
-            handle_error(
-              RuntimeError.invalid_path(current, {:index, first_slice}),
-              pipeline,
-              state
-            )
-
-      {:error, error} ->
-        handle_error(error, pipeline, state)
-    end
-  end
 
   defp emit(test, [{:regex_testmode, pattern, flags, current} | pipeline], state) do
     next = {:regex_flags, pattern, current, test == true}

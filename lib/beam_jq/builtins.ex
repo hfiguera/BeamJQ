@@ -24,6 +24,7 @@ defmodule BeamJQ.Builtins do
   # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
   @definitions %{
+    {"split", 2} => "def split($re; $flags): [splits($re; $flags)]; .",
     {"halt_error", 0} => "def halt_error: halt_error(5); .",
     {"debug", 1} => "def debug(msgs): (msgs | debug | empty), .; .",
     {"fromdateiso8601", 0} => ~S'def fromdateiso8601: strptime("%Y-%m-%dT%H:%M:%SZ") | mktime; .',

@@ -396,7 +396,6 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"trimstr", 1}, [pattern]), do: {:ok, trim_string(:both, pattern)}
 
   defp resolve_builtin({"split", 1}, [separator]), do: {:ok, {:split, separator}}
-  defp resolve_builtin({"split", 2}, [pattern, flags]), do: {:ok, {:regex_split, pattern, flags}}
   defp resolve_builtin({"join", 1}, [separator]), do: {:ok, join_filter(separator)}
 
   defp resolve_builtin({"ascii_downcase", 0}, []),

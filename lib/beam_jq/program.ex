@@ -101,7 +101,6 @@ defmodule BeamJQ.Program do
           | {:string_predicate, :startswith | :endswith, filter()}
           | {:trim, :both | :left | :right}
           | {:split, filter()}
-          | {:regex_split, filter(), filter()}
           | {:regex_match, filter(), filter(), filter()}
           | {:recurse, filter()}
           | {:variable, reference()}

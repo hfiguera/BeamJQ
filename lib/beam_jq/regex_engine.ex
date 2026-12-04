@@ -1,12 +1,15 @@
 defmodule BeamJQ.RegexEngine do
   @moduledoc false
 
-  alias BeamJQ.{Object, Operators, Path, RuntimeError, Value}
+  alias BeamJQ.{Object, RuntimeError, Value}
 
   @flags ~c"gixmspln"
   @compile_options [:unicode, :ucp, :dupnames]
   @group_tokens ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<([^>=!]+)>|\(\x27([^\x27]+)\x27|\((?!\?)/s
   @extended_tokens Regex.compile!("#[^\n]*|" <> Regex.source(@group_tokens), "s")
+  @escape_tokens ~r/\\Q.*?\\E|\\[pP]\{[^}]+\}|\\./s
+  @parentheses ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<=|[()]/s
+  @extended_parentheses Regex.compile!("#[^\n]*|" <> Regex.source(@parentheses), "s")
   @diagnostics %{
     ~c"missing terminating ] for character class" => "premature end of char-class",
     ~c"missing closing parenthesis" => "end pattern with unmatched parenthesis",
@@ -19,13 +22,6 @@ defmodule BeamJQ.RegexEngine do
     ~c"range out of order in character class" => "empty range in char class"
   }
 
-  def split(string, pattern, flags) do
-    with {:ok, flags} <- Operators.binary(:add, flags, "g"),
-         {:ok, matches} <- find(string, pattern, flags, false) do
-      {:ok, {:array, parts(string, matches, 0, [])}, first_slice(string, matches)}
-    end
-  end
-
   def run(string, pattern, flags, test?) do
     with {:ok, matches} <- find(string, pattern, flags, test?) do
       {:ok, match_result(string, pattern, flags, test?, matches)}
@@ -35,10 +31,16 @@ defmodule BeamJQ.RegexEngine do
   defp find(string, pattern, flags, test?) do
     with :ok <- validate(string, pattern, flags),
          {:ok, options, run, longest?, global?} <- regex_options(flags || ""),
-         {:ok, compiled} <- compile(pattern, options) do
-      matches(string, pattern, compiled, options, run, longest?, global? and not test?)
+         translated = Regex.replace(@escape_tokens, pattern, &translate_escape/1),
+         {:ok, compiled} <- compile(translated, options) do
+      matches(string, translated, compiled, options, run, longest?, global? and not test?)
     end
   end
+
+  defp translate_escape(<<"\\", kind, "{Word}">>) when kind in [?p, ?P],
+    do: <<"\\", kind, "{Xwd}">>
+
+  defp translate_escape(escape), do: escape
 
   defp validate(string, pattern, flags)
        when is_binary(string) and is_binary(pattern) and (is_binary(flags) or is_nil(flags)),
@@ -77,27 +79,12 @@ defmodule BeamJQ.RegexEngine do
     end
   end
 
-  defp matches(string, "", _compiled, _options, run, _longest?, true) do
-    if :notempty in run do
-      {:ok, []}
-    else
-      # jq resumes after a zero-width match one byte later, even inside a codepoint.
-      {matches, _offset} =
-        Enum.reduce(String.codepoints(string), {[{0, 0, []}], 0}, fn point, {matches, offset} ->
-          width = byte_size(point)
-          next = offset + width
-          {List.duplicate({next, 0, []}, width) ++ matches, next}
-        end)
-
-      {:ok, Enum.reverse(matches)}
-    end
-  end
-
   defp matches(string, pattern, compiled, options, run, longest?, global?) do
-    search =
-      if longest?,
-        do: {compiled, longest_patterns(string, pattern, options)},
-        else: {compiled, []}
+    search = %{
+      compiled: compiled,
+      longest: if(longest?, do: longest_patterns(string, pattern, options), else: []),
+      continuation: {pattern, options, lookbehind_ends(pattern, options)}
+    }
 
     collect_matches(string, search, run, global?, 0, [])
   end
@@ -106,14 +93,11 @@ defmodule BeamJQ.RegexEngine do
        when offset > byte_size(string),
        do: {:ok, Enum.reverse(matches)}
 
-  defp collect_matches(string, {compiled, patterns} = search, run, global?, offset, matches) do
-    case match(string, compiled, run, offset) do
-      {:ok, first} ->
-        with {:ok, {start, length, _captures} = found} <-
-               longest_match(string, patterns, run, offset, first) do
-          next = next_offset(string, global?, start, length)
-          collect_matches(string, search, run, global?, next, [found | matches])
-        end
+  defp collect_matches(string, search, run, global?, offset, matches) do
+    case next_match(string, search, run, offset) do
+      {:ok, {start, length, _captures} = found} ->
+        next = next_offset(string, global?, start, length)
+        collect_matches(string, search, run, global?, next, [found | matches])
 
       :nomatch ->
         {:ok, Enum.reverse(matches)}
@@ -137,13 +121,125 @@ defmodule BeamJQ.RegexEngine do
 
   defp next_offset(string, false, _start, _length), do: byte_size(string) + 1
 
-  defp next_offset(string, true, start, 0) when start < byte_size(string) do
-    <<_::binary-size(^start), codepoint::utf8, _rest::binary>> = string
-    start + byte_size(<<codepoint::utf8>>)
-  end
-
   defp next_offset(_string, true, start, 0), do: start + 1
   defp next_offset(_string, true, start, length), do: start + length
+
+  defp next_match(string, search, run, offset) do
+    if continuation?(string, offset) do
+      match_continuation(string, search, run, offset)
+    else
+      with {:ok, first} <- match(string, search.compiled, run, offset),
+           do: longest_match(string, search.longest, run, offset, first)
+    end
+  end
+
+  # jq advances one byte after an empty match. PCRE starts on a character
+  # boundary. Make the continuation bytes available as individual codepoints
+  # while retaining the preceding character for lookbehind and word boundaries.
+  defp match_continuation(string, search, run, offset) do
+    following = next_boundary(string, offset)
+    size = following - offset
+    prefix = binary_part(string, 0, following)
+    suffix = binary_part(string, following, byte_size(string) - following)
+    fragments = for <<byte <- binary_part(string, offset, size)>>, into: "", do: <<byte::utf8>>
+
+    compiled = continuation_pattern(search, suffix, size)
+
+    case match(prefix <> fragments <> suffix, compiled, [:anchored | run], following) do
+      {:ok, {start, length, captures}} ->
+        position = &original_position(&1, following, size)
+        {start, length} = original_range({start, length}, position, following)
+        {:ok, {start, length, Enum.map(captures, &original_range(&1, position, following))}}
+
+      :nomatch ->
+        next_match(string, search, run, offset + 1)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp original_range({start, length} = range, _position, boundary)
+       when start < boundary and start + length <= boundary,
+       do: range
+
+  defp original_range({start, length}, position, _boundary),
+    do: {position.(start), position.(start + length) - position.(start)}
+
+  defp original_position(position, following, _size) when position < following, do: position
+
+  defp original_position(position, following, size) when position < following + 2 * size,
+    do: following - size + div(position - following, 2)
+
+  defp original_position(position, _following, size), do: position - 2 * size
+
+  defp continuation?(string, offset),
+    do: offset < byte_size(string) and :binary.at(string, offset) in 0x80..0xBF
+
+  defp next_boundary(string, offset) do
+    if continuation?(string, offset), do: next_boundary(string, offset + 1), else: offset
+  end
+
+  defp lookbehind_ends(pattern, options) do
+    tokens = if :extended in options, do: @extended_parentheses, else: @parentheses
+
+    {_, positions} =
+      tokens
+      |> Regex.scan(pattern, capture: :first, return: :index)
+      |> Enum.reduce({[], []}, fn [{offset, size}], state ->
+        close_position = offset + size
+        group_token(binary_part(pattern, offset, size), close_position, state)
+      end)
+
+    Enum.reverse(positions)
+  end
+
+  defp group_token("(?<=", _position, {groups, ends}), do: {[true | groups], ends}
+  defp group_token("(", _position, {groups, ends}), do: {[false | groups], ends}
+  defp group_token(")", position, {[true | groups], ends}), do: {groups, [position | ends]}
+  defp group_token(")", _position, {[false | groups], ends}), do: {groups, ends}
+  defp group_token(_token, _position, state), do: state
+
+  defp continuation_pattern(%{compiled: compiled, continuation: {_, _, []}}, _suffix, _size),
+    do: compiled
+
+  defp continuation_pattern(search, suffix, size) do
+    {pattern, options, positions} = search.continuation
+    {:ok, {:number, remaining}} = Value.length(suffix)
+
+    # Oniguruma advances to the end of the current character when a positive
+    # lookbehind succeeds from a continuation byte. Only consume the fragments
+    # when the assertion runs at the synthetic starting position.
+    advance = [
+      "(?(?=",
+      any_characters(remaining + size),
+      "\\z)",
+      any_characters(size),
+      ")"
+    ]
+
+    {chunks, offset} =
+      Enum.map_reduce(positions, 0, fn position, previous ->
+        {[binary_part(pattern, previous, position - previous), advance], position}
+      end)
+
+    translated =
+      IO.iodata_to_binary([chunks, binary_part(pattern, offset, byte_size(pattern) - offset)])
+
+    case compile(translated, options) do
+      {:ok, compiled} -> compiled
+      {:error, _reason} -> search.compiled
+    end
+  end
+
+  defp any_characters(count) do
+    [
+      List.duplicate("[\\s\\S]{65535}", div(count, 65_535)),
+      "[\\s\\S]{",
+      Integer.to_string(rem(count, 65_535)),
+      "}"
+    ]
+  end
 
   defp longest_patterns(string, pattern, options) do
     points = String.codepoints(string)
@@ -158,12 +254,7 @@ defmodule BeamJQ.RegexEngine do
       end)
 
     Enum.map(ends, fn {offset, remaining} ->
-      suffix = [
-        List.duplicate("[\\s\\S]{65535}", div(remaining, 65_535)),
-        "[\\s\\S]{",
-        Integer.to_string(rem(remaining, 65_535)),
-        "}"
-      ]
+      suffix = any_characters(remaining)
 
       {offset, ["(?:", pattern, line_break, ")(?=", suffix, "\\z)"], options}
     end)
@@ -207,22 +298,6 @@ defmodule BeamJQ.RegexEngine do
     end
   end
 
-  defp parts(string, [], offset, pieces) do
-    Enum.reverse([binary_part(string, offset, byte_size(string) - offset) | pieces])
-  end
-
-  defp parts(string, [{start, length, _captures} | rest], offset, pieces) do
-    parts(string, rest, start + length, [binary_part(string, offset, start - offset) | pieces])
-  end
-
-  defp first_slice(_string, []), do: Object.put(Path.slice_key(nil, nil), "next", nil)
-
-  defp first_slice(string, [{start, length, _captures} | _]) do
-    {:ok, first} = Value.length(binary_part(string, 0, start))
-    {:ok, next} = Value.length(binary_part(string, 0, start + length))
-    Object.put(Path.slice_key(nil, first), "next", next)
-  end
-
   defp match_result(_string, _pattern, _flags, true, matches), do: matches != []
 
   defp match_result(string, pattern, flags, false, matches) do
@@ -240,7 +315,7 @@ defmodule BeamJQ.RegexEngine do
   end
 
   defp match_object(string, {start, length, ranges}, names) do
-    {:ok, offset} = Value.length(binary_part(string, 0, start))
+    offset = match_offset(string, start, length)
     count = max(length(names), length(ranges))
     ranges = ranges ++ List.duplicate({-1, 0}, count - length(ranges))
     names = names ++ List.duplicate(nil, count - length(names))
@@ -263,25 +338,38 @@ defmodule BeamJQ.RegexEngine do
   defp capture_object(_string, 0, offset, _range), do: empty_capture(offset)
 
   defp capture_object(string, _length, _offset, {start, length}) do
-    {:ok, offset} = Value.length(binary_part(string, 0, start))
+    offset = match_offset(string, start, length)
     if length == 0, do: empty_capture(offset), else: matched_value(string, start, length, offset)
   end
 
   defp empty_capture(offset) do
     %Object{}
-    |> Object.put("offset", offset)
+    |> Object.put("offset", {:number, offset})
     |> Object.put("string", "")
     |> Object.put("length", {:number, 0})
   end
 
   defp matched_value(string, start, length, offset) do
-    content = binary_part(string, start, length)
-    {:ok, length} = Value.length(content)
+    content = string |> binary_part(start, length) |> String.replace_invalid()
+    characters = if length == 0, do: 0, else: codepoint_offset(string, start + length) - offset
 
     %Object{}
-    |> Object.put("offset", offset)
-    |> Object.put("length", length)
+    |> Object.put("offset", {:number, offset})
+    |> Object.put("length", {:number, characters})
     |> Object.put("string", content)
+  end
+
+  defp match_offset(string, start, length) do
+    if length != 0 and continuation?(string, start),
+      do: 0,
+      else: codepoint_offset(string, start)
+  end
+
+  defp codepoint_offset(string, position) do
+    {:ok, {:number, offset}} =
+      Value.length(binary_part(string, 0, next_boundary(string, position)))
+
+    offset
   end
 
   defp regex_error(reason), do: {:error, RuntimeError.from_value("Regex failure: " <> reason)}

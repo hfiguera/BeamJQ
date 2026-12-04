@@ -232,6 +232,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
             "z is not a valid modifier string"
           ]
         ]
+      ),
+      test(
+        "zero-width matches resume at continuation bytes within Unicode input",
+        ~S'[[match("(?=.)";"g") | .offset], [splits("\\b")], [match("a*";"g") | .offset]]',
+        [
+          [[0, 1, 1, 1], ["💡"], [0, 1, 1, 1, 1]],
+          [[0, 1], ["", "é", "", ""], [0, 1, 1]],
+          [[0, 1], ["", "µ", ""], [0, 1, 1]]
+        ],
+        inputs: ["💡", "é", "µ"]
+      ),
+      test(
+        "word character properties use jq spelling for positive and negative forms",
+        ~S'[[scan("\\p{Word}+")],[scan("\\P{Word}+")]]',
+        [[["hé", "42"], [" 💡 ", "!"]]],
+        inputs: ["hé 💡 42!"]
+      ),
+      test(
+        "lookbehind captures retain the whole preceding Unicode character",
+        ~S'[match("(?<=(.))";"g") | [.offset,.length,.string,.captures[0].string]]',
+        [[[1, 0, "", ""], [0, 2, "�", "é"], [2, 0, "", ""]]],
+        inputs: ["aé"]
       )
     ]
   end
