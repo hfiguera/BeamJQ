@@ -13,13 +13,167 @@ defmodule BeamJQ.Compatibility.Supplemental do
         comparison_cases() ++
         boolean_cases() ++
         conditional_cases() ++
-        alternative_cases() ++ error_cases(),
+        alternative_cases() ++ error_cases() ++ binding_cases() ++ definition_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp binding_cases do
+    [
+      test(
+        "a binding retains the original input",
+        ".a + .b as $sum | [$sum, .a, .b]",
+        [[5, 2, 3]],
+        inputs: [%{"a" => 2, "b" => 3}]
+      ),
+      test(
+        "each generated binding runs its body on the original input",
+        ".items[] as $item | [$item, .name]",
+        [[1, "source"], [2, "source"]],
+        inputs: [%{"items" => [1, 2], "name" => "source"}]
+      ),
+      test(
+        "empty bindings skip the body and false and null bind normally",
+        "[(empty as $x | $x), ((false, null) as $x | $x)]",
+        [[false, nil]]
+      ),
+      test(
+        "binding shadowing stays within its scope",
+        "1 as $x | [(2 as $x | $x), $x, (($x+2) as $x | $x), $x]",
+        [[2, 1, 3, 1]]
+      ),
+      test(
+        "a binding may source its value from the left pipeline",
+        ".outer | .a as $a | [$a, .b]",
+        [[1, 2]],
+        inputs: [%{"outer" => %{"a" => 1, "b" => 2}}]
+      ),
+      test(
+        "a binding after a comma applies to the right generator",
+        "1, 2 as $x | $x, .",
+        [1, 2, 0],
+        inputs: [0]
+      ),
+      test(
+        "bindings consume inputs once per generated value",
+        "inputs as $x | [$x, .]",
+        [[1, 0], [2, 0]],
+        inputs: [0, 1, 2]
+      ),
+      test(
+        "variables can supply keys, object shorthand and array positions",
+        ~S'.key as $key | .index as $index | .obj[$key] as $x | {$x, $key: .items[$index]}',
+        [%{"x" => 5, "y" => 8}],
+        inputs: [%{"key" => "y", "index" => -1, "obj" => %{"y" => 5}, "items" => [7, 8]}]
+      ),
+      test(
+        "dynamic object keys can pair the current input with a variable value",
+        ~S'1 as $x | "a" | {(.): $x}',
+        [%{"a" => 1}]
+      ),
+      test(
+        "fallback expressions resume in their own lexical scope",
+        ~S'1 as $x | ((2 as $x | false) // $x), $x',
+        [1, 1]
+      ),
+      test(
+        "an error unwinds inner bindings before running catch",
+        ~S'1 as $x | try (2 as $x | error($x)) catch [$x, .]',
+        [[1, 2]]
+      )
+    ]
+  end
+
+  defp definition_cases do
+    [
+      test(
+        "a zero-argument filter uses the input at the call site",
+        "def increment: .+1; [increment, 10 | increment]",
+        [[2, 11]]
+      ),
+      test(
+        "function bodies may emit multiple results and use earlier definitions",
+        "def inc: .+1; def f: inc, inc | inc; [f]",
+        [[2, 2]]
+      ),
+      test(
+        "function signatures are resolved by name and arity",
+        "def f: 1; def f(a): f, a; def f(a;b): [a,b]; [f, f(2), f(3;4)]",
+        [[1, 1, 2, [3, 4]]]
+      ),
+      test(
+        "a declaration in a group shadows a function only inside that group",
+        "def f: 1; [(def f: 2; f), f]",
+        [[2, 1]]
+      ),
+      test(
+        "calls in earlier definitions use the earlier binding after redefinition",
+        "def f: 1; def saved: f; def f: 2; [saved, f]",
+        [[1, 2]]
+      ),
+      test(
+        "functions capture the variables visible at their definition",
+        "1 as $x | def capture: $x; 2 as $x | [capture, $x]",
+        [[1, 2]]
+      ),
+      test(
+        "filter arguments can run repeatedly with different inputs",
+        "def twice(f): f | f; twice(.+1)",
+        [2],
+        inputs: [0]
+      ),
+      test(
+        "filter arguments use the caller's lexical scope",
+        "def f: 1; def pair(g): [g, (def f: 9; g)]; pair(f)",
+        [[1, 1]]
+      ),
+      test(
+        "functions defined inside a filter capture filter parameters",
+        "def outer(f): def inner: f; inner; outer(.+1)",
+        [3],
+        inputs: [2]
+      ),
+      test(
+        "value parameters are evaluated once against the call input",
+        "def pair($x; f): 10 | [$x, $x, f]; pair(.+1; .+1)",
+        [[1, 1, 11]],
+        inputs: [0]
+      ),
+      test(
+        "value parameters combine generating arguments in declaration order",
+        "def pairs($x; $y): [$x, $y]; pairs((1, 2); (3, 4))",
+        [[1, 3], [1, 4], [2, 3], [2, 4]]
+      ),
+      test(
+        "filter arguments need not be evaluated when the body skips them",
+        "def ignore(f): .; ignore(inputs)",
+        [0, 1, 2],
+        inputs: [0, 1, 2]
+      ),
+      test(
+        "user definitions can shadow a builtin by arity",
+        "def inputs: 9; def error($x): $x; [inputs, error(8)]",
+        [[9, 8]]
+      ),
+      test(
+        "recursive filters retain their own definition",
+        "def fact: if . <= 1 then 1 else . * ((. - 1) | fact) end; fact",
+        [1, 120],
+        inputs: [0, 5]
+      ),
+      test(
+        "errors during calls unwind to the catch filter's scope",
+        "1 as $x | def fail($x): error($x); try fail(2) catch [$x, .]",
+        [[1, 2]]
+      ),
+      test("unused definition bodies do not need to resolve", "def unused: $not_in_scope; .", [7],
+        inputs: [7]
+      )
+    ]
   end
 
   defp alternative_cases do

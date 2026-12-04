@@ -73,6 +73,58 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [nil])) == [true]
   end
 
+  test "undefined variables and function signatures fail during compilation" do
+    for {source, message} <- [
+          {"(. as $x | $x), $x", "$x is not defined"},
+          {"def f(a): a; f", "f/0 is not defined"},
+          {"def f: later; def later: .; f", "later/0 is not defined"},
+          {"(def local: 1; local), local", "local/0 is not defined"}
+        ] do
+      assert {:error, ^message} = BeamJQ.compile(source)
+    end
+  end
+
+  test "malformed binding and definition syntax fails during compilation" do
+    for source <- [
+          ". as x | .",
+          ". as $ x | .",
+          ". as $x",
+          "def f: 1;",
+          "def f(): 1; f",
+          "def f(x): x; f()",
+          "1+def f: 2; f"
+        ] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message) and message != ""
+    end
+  end
+
+  test "a bound result from a filter argument can stop the shared input stream early" do
+    assert {:ok, program} = BeamJQ.compile("def run(f): f; run(inputs) as $x | [$x, .]")
+
+    input =
+      Stream.resource(
+        fn -> 0 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input), 1) == [[1, 0]]
+    assert_received {:read, 0}
+    assert_received {:read, 1}
+    assert_received {:closed, 2}
+    refute_received {:read, 2}
+  end
+
+  test "recursive filters reuse the compiled program across independent evaluations" do
+    assert {:ok, program} = BeamJQ.compile("def down: if . > 0 then .-1 | down else . end; down")
+    assert Enum.to_list(BeamJQ.stream(program, [3_000, 2])) == [0, 0]
+    assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
+  end
+
   test "malformed alternative and error-handling syntax fails at compile time" do
     for source <- [
           "false //",

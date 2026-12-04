@@ -43,6 +43,11 @@ defmodule BeamJQ.Program do
           | {:alternative, filter(), filter()}
           | {:try, filter(), filter()}
           | {:raise, filter()}
+          | {:variable, reference()}
+          | {:bind, reference(), filter(), filter()}
+          | {:define, reference(), [reference()], filter(), filter()}
+          | {:call, reference(), [filter()]}
+          | {:index_variable, filter()}
           | {:access, String.t() | integer()}
           | {:slice, integer() | nil, integer() | nil}
           | {:optional, filter()}

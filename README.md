@@ -66,6 +66,16 @@ Enum.to_list(BeamJQ.stream(program, [%{"count" => 0}]))
 # => [%{"name" => "anonymous", "result" => %{"error" => "number (10) and number (0) cannot be divided because the divisor is zero"}}]
 ```
 
+Use `source as $name | body` to bind each result of `source` to `$name`. Each evaluation of `body` receives the original input. A binding can also supply a string key or numeric index, as in `.key as $key | .data[$key]`.
+
+Use `def name: filter;` for a filter with no arguments. Separate parameters and call arguments with semicolons. A filter parameter runs against the input where it is used. A parameter written as `$name` evaluates its argument against the input at the call site and binds each result as a value. Definitions and variables are lexically scoped, and filters can call themselves recursively.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'.factor as $factor | def scale($n): $n * $factor; [.items[] | scale(.)]')
+Enum.to_list(BeamJQ.stream(program, [%{"factor" => 3, "items" => [2, 4]}]))
+# => [[6.0, 12.0]]
+```
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.

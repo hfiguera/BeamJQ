@@ -1,0 +1,143 @@
+defmodule BeamJQ.Resolver do
+  @moduledoc false
+
+  @builtins %{
+    {"empty", 0} => :empty,
+    {"inputs", 0} => :inputs,
+    {"not", 0} => :not,
+    {"error", 0} => {:raise, :identity}
+  }
+
+  def resolve(filter), do: resolve(filter, %{variables: %{}, functions: %{}})
+
+  defp resolve({:variable, name}, scope) do
+    case scope.variables do
+      %{^name => slot} -> {:ok, {:variable, slot}}
+      _ -> {:error, "$#{name} is not defined"}
+    end
+  end
+
+  defp resolve({:bind, name, source, body}, scope) do
+    slot = make_ref()
+
+    with {:ok, source} <- resolve(source, scope),
+         {:ok, body} <- resolve(body, put_in(scope.variables[name], slot)) do
+      {:ok, {:bind, slot, source, body}}
+    end
+  end
+
+  defp resolve({:declare, name, params, body, continuation}, scope) do
+    id = make_ref()
+    signature = {name, length(params)}
+    scope = put_in(scope.functions[signature], id)
+
+    with {:ok, continuation} <- resolve(continuation, scope) do
+      if references?(continuation, id) do
+        resolve_definition(id, params, body, continuation, scope)
+      else
+        {:ok, continuation}
+      end
+    end
+  end
+
+  defp resolve({:invoke, name, arguments}, scope) do
+    signature = {name, length(arguments)}
+
+    with {:ok, arguments} <- resolve_list(arguments, scope) do
+      case scope.functions do
+        %{^signature => id} -> {:ok, {:call, id, arguments}}
+        _ -> resolve_builtin(signature, arguments)
+      end
+    end
+  end
+
+  defp resolve({tag, child}, scope)
+       when tag in [:array, :negate, :optional, :raise, :index_variable] do
+    with {:ok, child} <- resolve(child, scope), do: {:ok, {tag, child}}
+  end
+
+  defp resolve({tag, left, right}, scope) when tag in [:pipe, :try, :alternative] do
+    with {:ok, [left, right]} <- resolve_list([left, right], scope) do
+      {:ok, {tag, left, right}}
+    end
+  end
+
+  defp resolve({:binary, operator, left, right}, scope) do
+    with {:ok, [left, right]} <- resolve_list([left, right], scope) do
+      {:ok, {:binary, operator, left, right}}
+    end
+  end
+
+  defp resolve({:conditional, condition, on_true, on_false}, scope) do
+    with {:ok, [condition, on_true, on_false]} <-
+           resolve_list([condition, on_true, on_false], scope) do
+      {:ok, {:conditional, condition, on_true, on_false}}
+    end
+  end
+
+  defp resolve({:comma, filters}, scope) do
+    with {:ok, filters} <- resolve_list(filters, scope), do: {:ok, {:comma, filters}}
+  end
+
+  defp resolve({:object, members}, scope) do
+    with {:ok, members} <- resolve_each(members, &resolve_member(&1, scope), []) do
+      {:ok, {:object, members}}
+    end
+  end
+
+  defp resolve(filter, _scope), do: {:ok, filter}
+
+  defp resolve_member({key, value}, scope) do
+    with {:ok, [key, value]} <- resolve_list([key, value], scope), do: {:ok, {key, value}}
+  end
+
+  defp resolve_definition(id, params, body, continuation, scope) do
+    {params, body_scope} = Enum.map_reduce(params, scope, &resolve_parameter/2)
+
+    with {:ok, body} <- resolve(body, body_scope) do
+      {:ok,
+       {:define, id, Enum.map(params, &elem(&1, 0)), bind_parameters(params, body), continuation}}
+    end
+  end
+
+  # jq resolves the bodies of definitions reachable from the continuation.
+  defp references?({:call, id, _arguments}, id), do: true
+  defp references?({:literal, _value}, _id), do: false
+  defp references?(node, id) when is_tuple(node), do: references?(Tuple.to_list(node), id)
+  defp references?(nodes, id) when is_list(nodes), do: Enum.any?(nodes, &references?(&1, id))
+  defp references?(_node, _id), do: false
+
+  defp resolve_parameter({:filter, name}, scope) do
+    slot = make_ref()
+    {{slot, nil}, put_in(scope.functions[{name, 0}], slot)}
+  end
+
+  defp resolve_parameter({:value, name}, scope) do
+    slot = make_ref()
+    binding = make_ref()
+    {{slot, binding}, put_in(scope.variables[name], binding)}
+  end
+
+  defp bind_parameters(params, body) do
+    List.foldr(params, body, fn
+      {_slot, nil}, body -> body
+      {slot, binding}, body -> {:bind, binding, {:call, slot, []}, body}
+    end)
+  end
+
+  defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
+
+  defp resolve_builtin({name, arity} = signature, _arguments) do
+    case @builtins do
+      %{^signature => filter} -> {:ok, filter}
+      _ -> {:error, "#{name}/#{arity} is not defined"}
+    end
+  end
+
+  defp resolve_list(items, scope), do: resolve_each(items, &resolve(&1, scope), [])
+  defp resolve_each([], _resolver, results), do: {:ok, Enum.reverse(results)}
+
+  defp resolve_each([item | rest], resolver, results) do
+    with {:ok, result} <- resolver.(item), do: resolve_each(rest, resolver, [result | results])
+  end
+end

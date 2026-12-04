@@ -2,7 +2,7 @@ defmodule BeamJQ.Compiler do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, Number, Object, Program, RuntimeError}
+  alias BeamJQ.{Decimal, Number, Object, Program, Resolver, RuntimeError}
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
@@ -11,21 +11,20 @@ defmodule BeamJQ.Compiler do
   @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
   @addition [{"+", :add}, {"-", :subtract}]
   @multiplication [{"*", :multiply}, {"/", :divide}, {"%", :remainder}]
-  @named_filters %{
-    "empty" => :empty,
-    "inputs" => :inputs,
+  @literals %{
     "null" => {:literal, nil},
     "true" => {:literal, true},
-    "false" => {:literal, false},
-    "not" => :not
+    "false" => {:literal, false}
   }
+  @keywords ~w(as import include module def if then else elif and or end reduce foreach try catch label break)
 
   def compile(source) do
-    with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)) do
-      case rest do
-        "" -> {:ok, %Program{filter: filter}}
-        _ -> syntax_error("expected end of filter", rest)
-      end
+    with {:ok, filter, ""} <- parse_pipe(skip_whitespace(source)),
+         {:ok, filter} <- Resolver.resolve(filter) do
+      {:ok, %Program{filter: filter}}
+    else
+      {:ok, _filter, rest} -> syntax_error("expected end of filter", rest)
+      {:error, _reason} = error -> error
     end
   end
 
@@ -45,7 +44,7 @@ defmodule BeamJQ.Compiler do
   defp parse_expression(source, :member), do: parse_alternative(source)
 
   defp parse_comma(source, branches) do
-    with {:ok, filter, rest} <- parse_alternative(source) do
+    with {:ok, filter, rest} <- read_query_part(source) do
       case rest do
         <<",", rest::binary>> ->
           parse_comma(skip_whitespace(rest), [filter | branches])
@@ -55,6 +54,69 @@ defmodule BeamJQ.Compiler do
 
         _ ->
           {:ok, {:comma, flatten_commas(Enum.reverse([filter | branches]))}, rest}
+      end
+    end
+  end
+
+  defp read_query_part(source) do
+    case take_identifier(source) do
+      {:ok, "def", rest} -> read_definition(skip_whitespace(rest))
+      _ -> read_binding(source)
+    end
+  end
+
+  defp read_binding(source) do
+    with {:ok, filter, rest} <- parse_alternative(source) do
+      case take_identifier(rest) do
+        {:ok, "as", rest} -> read_binding_body(filter, skip_whitespace(rest))
+        _ -> {:ok, filter, rest}
+      end
+    end
+  end
+
+  defp read_binding_body(filter, source) do
+    with {:ok, name, rest} <- read_variable(source),
+         {:ok, rest} <- close(skip_whitespace(rest), "|"),
+         {:ok, body, rest} <- parse_pipe(skip_whitespace(rest)) do
+      {:ok, {:bind, name, filter, body}, rest}
+    end
+  end
+
+  defp read_definition(source) do
+    with {:ok, name, rest} <- read_function_name(source),
+         {:ok, params, rest} <- read_parameters(skip_whitespace(rest)),
+         {:ok, rest} <- close(skip_whitespace(rest), ":"),
+         {:ok, body, rest} <- parse_pipe(skip_whitespace(rest)),
+         {:ok, rest} <- close(rest, ";"),
+         {:ok, continuation, rest} <- parse_pipe(skip_whitespace(rest)) do
+      {:ok, {:declare, name, params, body, continuation}, rest}
+    end
+  end
+
+  defp read_parameters(<<"(", rest::binary>>), do: read_arguments(rest, &read_parameter/1, [])
+  defp read_parameters(rest), do: {:ok, [], rest}
+
+  defp read_parameter(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source), do: {:ok, {:value, name}, rest}
+  end
+
+  defp read_parameter(source) do
+    with {:ok, name, rest} <- read_function_name(source), do: {:ok, {:filter, name}, rest}
+  end
+
+  defp read_function_name(source) do
+    case take_identifier(source) do
+      {:ok, name, rest} when name not in @keywords -> {:ok, name, rest}
+      _ -> syntax_error("expected a filter name", source)
+    end
+  end
+
+  defp read_arguments(source, read_argument, arguments) do
+    with {:ok, argument, rest} <- read_argument.(skip_whitespace(source)) do
+      case skip_whitespace(rest) do
+        <<";", rest::binary>> -> read_arguments(rest, read_argument, [argument | arguments])
+        <<")", rest::binary>> -> {:ok, Enum.reverse([argument | arguments]), rest}
+        rest -> syntax_error("expected ';' or ')'", rest)
       end
     end
   end
@@ -194,22 +256,50 @@ defmodule BeamJQ.Compiler do
 
   defp read_term(<<digit, _::binary>> = source) when digit in ?0..?9, do: read_number(source)
 
+  defp read_term(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source), do: {:ok, {:variable, name}, rest}
+  end
+
   defp read_term(source) do
     case take_identifier(source) do
-      {:ok, "if", rest} -> read_conditional(rest)
-      {:ok, "try", rest} -> read_try(rest)
-      {:ok, "error", rest} -> read_error(skip_whitespace(rest))
-      {:ok, name, rest} -> read_named_filter(name, rest, source)
-      :none -> syntax_error("expected a supported filter", source)
+      {:ok, "if", rest} ->
+        read_conditional(rest)
+
+      {:ok, "try", rest} ->
+        read_try(rest)
+
+      {:ok, name, rest} when name not in @keywords ->
+        read_named_filter(name, skip_whitespace(rest))
+
+      {:ok, _, _} ->
+        syntax_error("expected a supported filter", source)
+
+      :none ->
+        syntax_error("expected a supported filter", source)
     end
   end
 
-  defp read_named_filter(name, rest, source) do
-    case @named_filters do
-      %{^name => filter} -> {:ok, filter, rest}
-      _ -> syntax_error("expected a supported filter", source)
+  defp read_named_filter(name, <<"(", rest::binary>>) do
+    with {:ok, arguments, rest} <- read_arguments(rest, &parse_pipe/1, []) do
+      {:ok, {:invoke, name, arguments}, rest}
     end
   end
+
+  defp read_named_filter(name, rest) do
+    case @literals do
+      %{^name => filter} -> {:ok, filter, rest}
+      _ -> {:ok, {:invoke, name, []}, rest}
+    end
+  end
+
+  defp read_variable(<<"$", rest::binary>> = source) do
+    case take_identifier(rest) do
+      {:ok, _, _} = variable -> variable
+      :none -> syntax_error("expected a name after '$'", source)
+    end
+  end
+
+  defp read_variable(source), do: syntax_error("expected a variable binding", source)
 
   defp read_try(source) do
     with {:ok, body, rest} <- parse_term(skip_whitespace(source)) do
@@ -228,12 +318,6 @@ defmodule BeamJQ.Compiler do
       {:ok, {:try, body, handler}, rest}
     end
   end
-
-  defp read_error(<<"(", rest::binary>>) do
-    with {:ok, value, rest} <- read_group(rest), do: {:ok, {:raise, value}, rest}
-  end
-
-  defp read_error(rest), do: {:ok, {:raise, :identity}, rest}
 
   defp read_conditional(source) do
     with {:ok, condition, rest} <- parse_pipe(skip_whitespace(source)),
@@ -350,6 +434,15 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_member(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source) do
+      case skip_whitespace(rest) do
+        <<":", rest::binary>> -> read_member_value({:variable, name}, rest)
+        rest -> {:ok, {{:literal, name}, {:variable, name}}, rest}
+      end
+    end
+  end
+
   defp read_member(source) do
     with {:ok, key, rest} <- read_static_key(source) do
       literal = {:literal, key}
@@ -461,6 +554,12 @@ defmodule BeamJQ.Compiler do
   defp chain(filter, operation), do: {:pipe, filter, operation}
 
   defp read_bracket_operation(<<"]", _::binary>> = rest), do: {:ok, :iterate, rest}
+
+  defp read_bracket_operation(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source) do
+      {:ok, {:index_variable, {:variable, name}}, rest}
+    end
+  end
 
   defp read_bracket_operation(<<":", rest::binary>>) do
     with {:ok, last, rest} <- read_bound(skip_whitespace(rest)) do
