@@ -2,6 +2,7 @@ defmodule BeamJQ.Containment do
   @moduledoc false
 
   alias BeamJQ.{Comparison, Object, RuntimeError, Value}
+  alias BeamJQ.Evaluator.Matching
 
   @max_depth 10_000
 
@@ -27,10 +28,16 @@ defmodule BeamJQ.Containment do
   end
 
   defp contains("array", container, pattern, depth),
-    do: contains_items(items(container), items(pattern), depth + 1)
+    do: Matching.contains_items(items(container), items(pattern), depth + 1, &nested_contains/3)
 
   defp contains("object", container, pattern, depth),
-    do: contains_fields(Object.fields(container), Object.entries(pattern), depth + 1)
+    do:
+      Matching.contains_fields(
+        Object.fields(container),
+        Object.entries(pattern),
+        depth + 1,
+        &nested_contains/3
+      )
 
   defp contains("string", _container, "", _depth), do: true
 
@@ -39,33 +46,6 @@ defmodule BeamJQ.Containment do
 
   defp contains(_kind, container, pattern, _depth),
     do: Comparison.equal_bounded(container, pattern)
-
-  defp contains_items(_items, [], _depth), do: true
-
-  defp contains_items(items, [pattern | rest], depth) do
-    case contains_item(items, pattern, depth) do
-      true -> contains_items(items, rest, depth)
-      result -> result
-    end
-  end
-
-  defp contains_item([], _pattern, _depth), do: false
-
-  defp contains_item([item | rest], pattern, depth) do
-    case nested_contains(item, pattern, depth) do
-      false -> contains_item(rest, pattern, depth)
-      result -> result
-    end
-  end
-
-  defp contains_fields(_fields, [], _depth), do: true
-
-  defp contains_fields(fields, [{key, pattern} | rest], depth) do
-    case nested_contains(Map.get(fields, key, :missing), pattern, depth) do
-      true -> contains_fields(fields, rest, depth)
-      result -> result
-    end
-  end
 
   # jq checks true and false as distinct kinds before comparing their values.
   defp kind(value) when is_boolean(value), do: value

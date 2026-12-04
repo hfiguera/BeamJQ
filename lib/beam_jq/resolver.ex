@@ -6,6 +6,14 @@ defmodule BeamJQ.Resolver do
   def select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   def map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
 
+  def index_filter(pattern, :first), do: {:pipe, {:indices, pattern}, {:access, 0}}
+
+  def index_filter(pattern, :last),
+    do: {:pipe, {:indices, pattern}, {:pipe, {:slice, -1, nil}, {:access, 0}}}
+
+  def inside_filter(container, slot),
+    do: {:bind, slot, :identity, {:pipe, container, {:contains, {:variable, slot}}}}
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -380,17 +388,15 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"indices", 1}, [pattern]), do: {:ok, {:indices, pattern}}
 
   defp resolve_builtin({"index", 1}, [pattern]),
-    do: {:ok, {:pipe, {:indices, pattern}, {:access, 0}}}
+    do: {:ok, index_filter(pattern, :first)}
 
   defp resolve_builtin({"rindex", 1}, [pattern]),
-    do: {:ok, {:pipe, {:indices, pattern}, {:pipe, {:slice, -1, nil}, {:access, 0}}}}
+    do: {:ok, index_filter(pattern, :last)}
 
   defp resolve_builtin({"contains", 1}, [pattern]), do: {:ok, {:contains, pattern}}
 
-  defp resolve_builtin({"inside", 1}, [container]) do
-    slot = make_ref()
-    {:ok, {:bind, slot, :identity, {:pipe, container, {:contains, {:variable, slot}}}}}
-  end
+  defp resolve_builtin({"inside", 1}, [container]),
+    do: {:ok, inside_filter(container, make_ref())}
 
   defp resolve_builtin({"startswith", 1}, [prefix]),
     do: {:ok, {:string_predicate, :startswith, prefix}}

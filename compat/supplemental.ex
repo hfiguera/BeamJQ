@@ -1802,6 +1802,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp containment_cases do
     [
       test(
+        "overlapping search windows and nested containment agree on repeated elements",
+        "[([1,1,1] | [indices([1,1]), index([1,1]), rindex([1,1]), contains([1,1,1,1])]), ({a:{b:[1]}} | inside({a:{b:[2,1]},x:true}))]",
+        [[[[0, 1], 0, 1, true], true]]
+      ),
+      test(
         "contains and inside check substrings in opposite directions",
         ~S'[contains("bar"), inside("bar"), contains(""), inside("")]',
         [[true, false, true, false], [false, true, true, true], [true, true, true, false]],

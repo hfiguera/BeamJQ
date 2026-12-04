@@ -415,6 +415,8 @@ The array laws verify clipping, fractional rounding, removal of the union of spa
 
 The `bsearch` loop is verified for sorted array entries and a comparator consistent with their order. A hit is an in-bounds matching index. A miss encodes the insertion point as `-1 - index`, with all smaller keys before the point and all larger keys after it. The proof starts after the array entries become a tuple because Lynx 0.2.0 cannot translate `:erlang.list_to_tuple/1`. The pinned jq checks exercise the full filter, including duplicate keys.
 
+Array search verifies each candidate offset, including overlapping windows, under a consistent element equality callback. The `index` and `rindex` resolver laws select the first position or the first entry of the final one-position slice. Structural containment checks each requested object field and lets each requested array element match any container element, including an element already used for another match. The containment proofs assume the recursive comparison result, and the `inside` lowering swaps the container and pattern.
+
 Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test --only laws` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
 
 ```sh

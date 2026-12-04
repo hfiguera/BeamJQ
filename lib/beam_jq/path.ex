@@ -347,25 +347,16 @@ defmodule BeamJQ.Path do
 
   defp slice_bound(_value, _size, _default), do: :invalid
 
-  defp array_indexes([], _pattern, _index, matches), do: {:ok, {:array, Enum.reverse(matches)}}
-  defp array_indexes(_items, [], _index, _matches), do: {:ok, {:array, []}}
-
-  defp array_indexes([_ | rest] = items, pattern, index, matches) do
-    case matches_pattern?(items, pattern, true) do
-      true -> array_indexes(rest, pattern, index + 1, [index | matches])
-      false -> array_indexes(rest, pattern, index + 1, matches)
+  defp array_indexes(items, pattern, index, matches) do
+    case BeamJQ.Evaluator.Matching.indices(
+           items,
+           pattern,
+           index,
+           matches,
+           &Comparison.equal_bounded/2
+         ) do
       :too_deep -> {:error, RuntimeError.equality_too_deep()}
-    end
-  end
-
-  defp matches_pattern?(_items, [], matched?), do: matched?
-  defp matches_pattern?([], [_ | _], _matched?), do: false
-
-  defp matches_pattern?([item | rest], [expected | pattern], matched?) do
-    # jq can encounter an equality error after a mismatch in the same window.
-    case Comparison.equal_bounded(item, expected) do
-      :too_deep -> :too_deep
-      equal? -> matches_pattern?(rest, pattern, matched? and equal?)
+      {:ok, _} = result -> result
     end
   end
 
