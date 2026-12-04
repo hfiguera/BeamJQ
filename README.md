@@ -56,6 +56,16 @@ Enum.to_list(BeamJQ.stream(program, [%{"active" => true, "count" => 2}]))
 # => [%{"inactive" => false, "status" => "ready"}]
 ```
 
+Use `left // fallback` to emit the truthy results of `left`. If that filter produces only `false`, `null`, or no results, `fallback` runs against the original input and emits all its results.
+
+`try expression catch handler` passes the error value to `handler` as its input. Built-in runtime errors pass a message string. Use `error(value)` to raise a structured value or `error` to raise the current value. `try expression` suppresses the error and keeps any results already emitted. Group an arithmetic expression or pipeline in parentheses to put the whole expression inside `try`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'{name: .name // "anonymous", result: try (10 / .count) catch {error: .}}')
+Enum.to_list(BeamJQ.stream(program, [%{"count" => 0}]))
+# => [%{"name" => "anonymous", "result" => %{"error" => "number (10) and number (0) cannot be divided because the divisor is zero"}}]
+```
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
@@ -75,7 +85,7 @@ Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
 # => [1, 2, 3]
 ```
 
-A runtime error, such as an invalid access or division by zero, raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value.
+An uncaught runtime error raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value. Exceptions raised by the Elixir input enumerable propagate to the caller.
 
 ## Compatibility baseline
 

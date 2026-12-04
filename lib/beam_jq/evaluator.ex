@@ -31,8 +31,14 @@ defmodule BeamJQ.Evaluator do
     )
   end
 
-  defp advance(%{pending: [{:optional_boundary, _} | pending]} = state) do
+  defp advance(%{pending: [{{:handler_boundary, _}, _handler} | pending]} = state) do
     advance(%{state | pending: pending})
+  end
+
+  defp advance(
+         %{pending: [{_id, :alternative_fallback, fallback, current, pipeline} | pending]} = state
+       ) do
+    evaluate(fallback, current, pipeline, %{state | pending: pending})
   end
 
   defp advance(%{pending: [{filter, current, pipeline} | pending]} = state) do
@@ -48,6 +54,26 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:conditional, condition, on_true, on_false}, current, pipeline, state) do
     branch = {:condition_result, on_true, on_false, current}
     evaluate(condition, current, [branch | pipeline], state)
+  end
+
+  defp evaluate({:alternative, left, right}, current, pipeline, state) do
+    id = make_ref()
+    fallback = {id, :alternative_fallback, right, current, pipeline}
+
+    evaluate(left, current, [{:alternative_result, id} | pipeline], %{
+      state
+      | pending: [fallback | state.pending]
+    })
+  end
+
+  defp evaluate({:try, body, handler}, current, pipeline, state) do
+    boundary = {:handler_boundary, make_ref()}
+    pending = [{boundary, handler} | state.pending]
+    evaluate(body, current, [boundary | pipeline], %{state | pending: pending})
+  end
+
+  defp evaluate({:raise, filter}, current, pipeline, state) do
+    evaluate(filter, current, [:raise_result | pipeline], state)
   end
 
   defp evaluate({:array, filter}, current, pipeline, state) do
@@ -135,12 +161,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:optional, filter}, current, pipeline, state) do
-    boundary = {:optional_boundary, make_ref()}
-
-    evaluate(filter, current, [boundary | pipeline], %{
-      state
-      | pending: [boundary | state.pending]
-    })
+    evaluate({:try, filter, :empty}, current, pipeline, state)
   end
 
   defp evaluate({:comma, []}, _current, _pipeline, state), do: advance(state)
@@ -156,7 +177,19 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [], state), do: {[{:value, value}], state}
 
-  defp emit(value, [{:optional_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
+  defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
+
+  defp emit(value, [{:alternative_result, _id} | _pipeline], state) when value in [false, nil],
+    do: advance(state)
+
+  defp emit(value, [{:alternative_result, id} | pipeline], state) do
+    # Once the left emits a truthy result, only its remaining branches may run.
+    emit(value, pipeline, %{state | pending: List.keydelete(state.pending, id, 0)})
+  end
+
+  defp emit(value, [:raise_result | pipeline], state) do
+    handle_error(RuntimeError.from_value(value), pipeline, state)
+  end
 
   defp emit(value, [{:condition_result, on_true, on_false, current} | pipeline], state) do
     filter = if truthy?(value), do: on_true, else: on_false
@@ -219,14 +252,16 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp handle_error(error, pipeline, state) do
-    # A boundary protects its own filter. Stages after it receive ordinary values.
-    case Enum.find(pipeline, &match?({:optional_boundary, _}, &1)) do
-      nil ->
+    # Only boundaries in the current continuation protect the failing filter.
+    case Enum.drop_while(pipeline, &(not match?({:handler_boundary, _}, &1))) do
+      [] ->
         {[{:error, error}], %{state | pending: []}}
 
-      boundary ->
-        [_boundary | pending] = Enum.drop_while(state.pending, &(&1 != boundary))
-        advance(%{state | pending: pending})
+      [boundary | pipeline] ->
+        [{^boundary, handler} | pending] =
+          Enum.drop_while(state.pending, &(not match?({^boundary, _}, &1)))
+
+        evaluate(handler, RuntimeError.catch_value(error), pipeline, %{state | pending: pending})
     end
   end
 
@@ -300,11 +335,17 @@ defmodule BeamJQ.Evaluator do
   defp close(_state), do: :ok
 
   defp output({:value, value}, _on_error), do: to_value(value)
-  defp output({:error, error}, :emit), do: {:error, error}
-  defp output({:error, error}, :raise), do: raise(error)
+  defp output({:error, error}, :emit), do: {:error, external_error(error)}
+  defp output({:error, error}, :raise), do: raise(external_error(error))
 
   defp output({:source_failure, kind, reason, stack}, _on_error),
     do: :erlang.raise(kind, reason, stack)
+
+  defp external_error(%RuntimeError{payload: {:value, value}} = error) do
+    %{error | payload: {:value, to_value(value)}}
+  end
+
+  defp external_error(error), do: error
 
   defp to_value(%Object{fields: fields}) do
     Map.new(fields, fn {key, value} -> {key, to_value(value)} end)

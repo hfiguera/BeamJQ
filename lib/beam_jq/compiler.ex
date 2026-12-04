@@ -11,6 +11,14 @@ defmodule BeamJQ.Compiler do
   @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
   @addition [{"+", :add}, {"-", :subtract}]
   @multiplication [{"*", :multiply}, {"/", :divide}, {"%", :remainder}]
+  @named_filters %{
+    "empty" => :empty,
+    "inputs" => :inputs,
+    "null" => {:literal, nil},
+    "true" => {:literal, true},
+    "false" => {:literal, false},
+    "not" => :not
+  }
 
   def compile(source) do
     with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)) do
@@ -34,10 +42,10 @@ defmodule BeamJQ.Compiler do
   end
 
   defp parse_expression(source, :query), do: parse_comma(source, [])
-  defp parse_expression(source, :member), do: parse_disjunction(source)
+  defp parse_expression(source, :member), do: parse_alternative(source)
 
   defp parse_comma(source, branches) do
-    with {:ok, filter, rest} <- parse_disjunction(source) do
+    with {:ok, filter, rest} <- parse_alternative(source) do
       case rest do
         <<",", rest::binary>> ->
           parse_comma(skip_whitespace(rest), [filter | branches])
@@ -48,6 +56,18 @@ defmodule BeamJQ.Compiler do
         _ ->
           {:ok, {:comma, flatten_commas(Enum.reverse([filter | branches]))}, rest}
       end
+    end
+  end
+
+  defp parse_alternative(source) do
+    case parse_disjunction(source) do
+      {:ok, left, <<"//", rest::binary>>} ->
+        with {:ok, right, rest} <- parse_alternative(skip_whitespace(rest)) do
+          {:ok, {:alternative, left, right}, rest}
+        end
+
+      result ->
+        result
     end
   end
 
@@ -128,6 +148,8 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_operator(<<"//", _::binary>>, {"/", :divide}), do: nil
+
   defp read_operator(source, {token, operator}) do
     size = byte_size(token)
 
@@ -174,16 +196,44 @@ defmodule BeamJQ.Compiler do
 
   defp read_term(source) do
     case take_identifier(source) do
-      {:ok, "empty", rest} -> {:ok, :empty, rest}
-      {:ok, "inputs", rest} -> {:ok, :inputs, rest}
-      {:ok, "null", rest} -> {:ok, {:literal, nil}, rest}
-      {:ok, "true", rest} -> {:ok, {:literal, true}, rest}
-      {:ok, "false", rest} -> {:ok, {:literal, false}, rest}
-      {:ok, "not", rest} -> {:ok, :not, rest}
       {:ok, "if", rest} -> read_conditional(rest)
+      {:ok, "try", rest} -> read_try(rest)
+      {:ok, "error", rest} -> read_error(skip_whitespace(rest))
+      {:ok, name, rest} -> read_named_filter(name, rest, source)
+      :none -> syntax_error("expected a supported filter", source)
+    end
+  end
+
+  defp read_named_filter(name, rest, source) do
+    case @named_filters do
+      %{^name => filter} -> {:ok, filter, rest}
       _ -> syntax_error("expected a supported filter", source)
     end
   end
+
+  defp read_try(source) do
+    with {:ok, body, rest} <- parse_term(skip_whitespace(source)) do
+      case take_identifier(rest) do
+        {:ok, "catch", rest} ->
+          read_handler(body, skip_whitespace(rest))
+
+        _ ->
+          {:ok, {:try, body, :empty}, rest}
+      end
+    end
+  end
+
+  defp read_handler(body, source) do
+    with {:ok, handler, rest} <- parse_term(source) do
+      {:ok, {:try, body, handler}, rest}
+    end
+  end
+
+  defp read_error(<<"(", rest::binary>>) do
+    with {:ok, value, rest} <- read_group(rest), do: {:ok, {:raise, value}, rest}
+  end
+
+  defp read_error(rest), do: {:ok, {:raise, :identity}, rest}
 
   defp read_conditional(source) do
     with {:ok, condition, rest} <- parse_pipe(skip_whitespace(source)),
@@ -359,6 +409,8 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_accessors(filter, <<"?//", _::binary>> = rest), do: {:ok, filter, rest}
+
   defp read_accessors(filter, <<"?", rest::binary>>) do
     read_accessors({:optional, filter}, skip_whitespace(rest))
   end
@@ -399,6 +451,7 @@ defmodule BeamJQ.Compiler do
 
   defp accessor(filter, operation, rest) do
     case skip_whitespace(rest) do
+      <<"?//", _::binary>> = rest -> {:ok, chain(filter, operation), rest}
       <<"?", rest::binary>> -> {:ok, chain(filter, {:optional, operation}), rest}
       rest -> {:ok, chain(filter, operation), rest}
     end

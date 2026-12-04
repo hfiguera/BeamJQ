@@ -9,17 +9,171 @@ defmodule BeamJQ.Compatibility.Supplemental do
         navigation_cases() ++
         collection_cases() ++
         constructor_cases() ++
-        arithmetic_cases() ++ comparison_cases() ++ boolean_cases() ++ conditional_cases(),
+        arithmetic_cases() ++
+        comparison_cases() ++
+        boolean_cases() ++
+        conditional_cases() ++
+        alternative_cases() ++ error_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
-        test("input exhaustion", "try input catch .", ["break"], inputs: [1]),
-        test("output before an uncaught runtime error", ~S'1, error("boom"), 2', [1],
-          status: 5,
-          stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
-        )
+        test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp alternative_cases do
+    [
+      test(
+        "alternative defaults on null, false, and an empty stream",
+        ~S'[null // 1, false // 2, empty // 3, 0 // 4, "" // 5, [] // 6, {} // 7]',
+        [[1, 2, 3, 0, "", [], %{}]]
+      ),
+      test(
+        "alternative emits all truthy results from the left filter in order",
+        "(false, 0, null, 1, empty, false, 2) // 9",
+        [0, 1, 2]
+      ),
+      test(
+        "a fallback emits every result including null and false",
+        "(false, null) // (false, null, 8)",
+        [false, nil, 8]
+      ),
+      test(
+        "comma and pipe bind less tightly than the alternative",
+        "[(false, null, 1) // 42, ((false, null, 1) | . // 42), false, null // 9]",
+        [[1, 42, 42, 1, false, 9]]
+      ),
+      test(
+        "alternative precedence distinguishes division, comparisons, and booleans",
+        "[6/2//9, null//(8/4), false or false // 2, true // false and false, 1 > 2 // 3]",
+        [[3, 2, 2, true, 3]]
+      ),
+      test(
+        "alternative keeps nested fallback decisions independent",
+        "((null // false), 7, (null // 8)) // 9",
+        [7, 8]
+      ),
+      test(
+        "fallback uses the original input after consuming falsey inputs",
+        "inputs // .",
+        ["head"],
+        inputs: ["head", false, nil]
+      ),
+      test("a skipped fallback leaves later inputs available", "1 // inputs, .", [1, 0, 1, 2],
+        inputs: [0, 2]
+      ),
+      test(
+        "a fallback can consume remaining inputs",
+        "false // inputs, .",
+        [false, nil, 1, "head"],
+        inputs: ["head", false, nil, 1]
+      ),
+      test(
+        "an error on the left propagates without evaluating the fallback",
+        "1, (false, 2/0) // 9, 8",
+        [1],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (2) and number (0) cannot be divided because the divisor is zero\n"
+      ),
+      test(
+        "alternative fallback works inside object values",
+        "{name: .name // .id, flag: .flag // false}",
+        [%{"name" => "fallback", "flag" => false}, %{"name" => "Ada", "flag" => true}],
+        inputs: [%{"id" => "fallback"}, %{"name" => "Ada", "flag" => true}]
+      )
+    ]
+  end
+
+  defp error_cases do
+    [
+      test(
+        "catch receives the runtime error message and leaves successful values alone",
+        "try .a catch .",
+        ["Ada", ~s'Cannot index number with string ("a")', nil],
+        inputs: [%{"a" => "Ada"}, 1, nil]
+      ),
+      test(
+        "try without catch discards errors after already emitted values",
+        ~S'try (1, error("oops"), 2)',
+        [1]
+      ),
+      test(
+        "a catch filter can emit multiple results and run after a partial body",
+        "try (1, 2/0, 3) catch (., 4)",
+        [1, "number (2) and number (0) cannot be divided because the divisor is zero", 4]
+      ),
+      test(
+        "try does not turn false, null or empty into an error",
+        "[try (false, null, empty) catch 9, try empty catch 8]",
+        [[false, nil]]
+      ),
+      test(
+        "try captures an access chain and leaves later arithmetic outside",
+        ~S'try .a.b catch . + "!"',
+        [~s'Cannot index boolean with string ("a")!'],
+        inputs: [true]
+      ),
+      test(
+        "an error raised in catch propagates to the enclosing try",
+        ~S'try try error("original") catch error("handler") catch .',
+        ["handler"]
+      ),
+      test(
+        "try does not catch errors from downstream stages",
+        ~S'try ((try 1 catch "wrong") | .a) catch .',
+        [~s'Cannot index number with string ("a")']
+      ),
+      test(
+        "optional access suppresses errors before an enclosing catch",
+        ~S'try .a? catch "unexpected"',
+        [],
+        inputs: [false]
+      ),
+      test(
+        "try and catch share the same input cursor",
+        ~S'try (inputs | if . == "bad" then error else . end) catch (., inputs), .',
+        [1, "bad", 2, 3, "head"],
+        inputs: ["head", 1, "bad", 2, 3]
+      ),
+      test(
+        "error without arguments raises the current value",
+        "try error catch .",
+        [nil, false, [1], %{"a" => 2}],
+        inputs: [nil, false, [1], %{"a" => 2}]
+      ),
+      test(
+        "structured payloads stay intact in catch filters",
+        "try error({z: 1, a: 2}) catch .[]",
+        [1, 2]
+      ),
+      test(
+        "error evaluates its argument as a filter",
+        "try error((.x, .y)) catch .",
+        [3],
+        inputs: [%{"x" => 3, "y" => 4}]
+      ),
+      test(
+        "try can supply a default through alternative after swallowing an error",
+        "(try .a) // 5",
+        [5, 0],
+        inputs: [false, %{"a" => 0}]
+      ),
+      test("output before an uncaught runtime error", ~S'1, error("boom"), 2', [1],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): boom\n"
+      ),
+      test("an uncaught structured error reports the JSON payload", "error({z: 1, a: false})", [],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1) (not a string): {"z":1,"a":false}\n'
+      ),
+      test("uncaught errors preserve multiline and empty messages", "error(.message)", [],
+        inputs: [%{"message" => "first\nsecond\n"}, %{"message" => ""}],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): first\nsecond\n\njq: error (at <stdin>:2): \n"
+      )
+    ]
   end
 
   defp boolean_cases do
@@ -675,17 +829,23 @@ defmodule BeamJQ.Compatibility.Supplemental do
   end
 
   defp compare_evaluation(reference, outputs, errors) do
-    expected_errors =
-      reference.stderr
-      |> String.split("\n", trim: true)
-      |> Enum.map(&String.replace(&1, ~r/\Ajq: error \(at [^)]+\): /, ""))
-
-    expected = %{outputs: reference.outputs, errors: expected_errors}
+    expected = %{outputs: reference.outputs, errors: error_messages(reference.stderr)}
     actual = %{outputs: outputs, errors: errors}
 
     if actual == expected,
       do: :pass,
       else: {:fail, "expected #{inspect(expected)}\ngot      #{inspect(actual)}"}
+  end
+
+  defp error_messages(""), do: []
+
+  defp error_messages(stderr) do
+    prefix = ~r/(?:\A|\n)jq: error \(at [^)\n]+\)(?: \(not a string\))?: /
+
+    case Regex.split(prefix, String.replace_suffix(stderr, "\n", "")) do
+      ["" | messages] -> messages
+      _ -> [stderr]
+    end
   end
 
   defp evaluator_cases do

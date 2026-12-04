@@ -73,6 +73,57 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [nil])) == [true]
   end
 
+  test "malformed alternative and error-handling syntax fails at compile time" do
+    for source <- [
+          "false //",
+          "// true",
+          "try",
+          "try . catch",
+          "try 1/0 catch .",
+          "error()",
+          ".a?//0"
+        ] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message) and message != ""
+    end
+  end
+
+  test "alternative emits its first truthy value without exhausting or opening the source" do
+    assert {:ok, program} = BeamJQ.compile("(false, 1, inputs) // 2")
+
+    source =
+      Stream.resource(fn -> flunk("input was opened") end, fn _ -> :unused end, fn _ -> :ok end)
+
+    assert Enum.take(BeamJQ.stream(program, source, null_input: true), 1) == [1]
+  end
+
+  test "emitted exceptions expose structured error payloads as ordinary Elixir values" do
+    assert {:ok, program} = BeamJQ.compile("error({z: [1, {a: 2}], b: false})")
+
+    assert [
+             {:error,
+              %BeamJQ.RuntimeError{payload: {:value, %{"z" => [1, %{"a" => 2}], "b" => false}}}}
+           ] = Enum.to_list(BeamJQ.stream(program, [nil], on_error: :emit))
+  end
+
+  test "catch preserves exceptions raised by the Elixir input source" do
+    assert {:ok, program} = BeamJQ.compile("try inputs catch 9")
+
+    source =
+      Stream.resource(
+        fn -> :started end,
+        fn _ -> raise "source failed" end,
+        fn _ -> send(self(), :closed) end
+      )
+
+    assert_raise RuntimeError, "source failed", fn ->
+      program |> BeamJQ.stream(source, null_input: true, on_error: :emit) |> Enum.to_list()
+    end
+
+    assert_received :closed
+    refute_received :closed
+  end
+
   test "malformed boolean and conditional syntax fails at compile time" do
     for source <- [
           "true and",

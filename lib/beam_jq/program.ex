@@ -40,6 +40,9 @@ defmodule BeamJQ.Program do
           | {:negate, filter()}
           | {:binary, operator(), filter(), filter()}
           | {:conditional, filter(), filter(), filter()}
+          | {:alternative, filter(), filter()}
+          | {:try, filter(), filter()}
+          | {:raise, filter()}
           | {:access, String.t() | integer()}
           | {:slice, integer() | nil, integer() | nil}
           | {:optional, filter()}

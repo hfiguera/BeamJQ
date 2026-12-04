@@ -4,9 +4,19 @@ defmodule BeamJQ.RuntimeError do
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{Decimal, Number, Object}
 
-  defexception [:message]
+  defexception [:message, payload: :message]
 
-  @type t :: %__MODULE__{message: String.t()}
+  @type t :: %__MODULE__{message: String.t(), payload: :message | {:value, term()}}
+
+  @doc false
+  def from_value(value) when is_binary(value),
+    do: %__MODULE__{message: value, payload: {:value, value}}
+
+  def from_value(value), do: %__MODULE__{message: encode(value), payload: {:value, value}}
+
+  @doc false
+  def catch_value(%__MODULE__{payload: {:value, value}}), do: value
+  def catch_value(%__MODULE__{message: message}), do: message
 
   @doc false
   def invalid_index(value, key) do
