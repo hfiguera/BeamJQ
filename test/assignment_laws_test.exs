@@ -6,6 +6,7 @@ defmodule BeamJQ.AssignmentLawsTest do
 
   laws "assignment update effects" do
     postlude("assignment_laws")
+    termination_suffix(&Assignment.apply_paths/6, ~LEAN"partial_fixpoint")
 
     law(update_writes_first_value(root, path, value, deletions, source),
       expects:
@@ -46,8 +47,32 @@ defmodule BeamJQ.AssignmentLawsTest do
       exact ⟨0, fun depth _ => update_error_law depth root path deletions error source⟩
       """
     )
+
+    law(assignments_resume_each_path_with_the_new_source(root, deletions),
+      expects:
+        Assignment.apply_paths(
+          %{source: :left},
+          root,
+          :update,
+          deletions,
+          &next_path/1,
+          &record_edit/5
+        ) ===
+          {{:ok, [:right, :left | root], [:right, :left | deletions]}, :done},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => paths_resume_law depth root deletions⟩
+      """
+    )
   end
 
   defp observe({output, source}), do: {output, %{source: source}}
   defp record_write(root, path, value), do: {:ok, {root, path, value}}
+
+  defp next_path(%{source: :done}), do: {:halt, %{source: :done}}
+  defp next_path(%{source: path}), do: {[{:value, path}], %{source: path}}
+
+  defp record_edit(root, path, :update, deletions, %{source: path}) do
+    next = if path == :left, do: :right, else: :done
+    {{:ok, [path | root], [path | deletions]}, next}
+  end
 end

@@ -1187,7 +1187,7 @@ defmodule BeamJQ.Evaluator do
   defp run_assignment(target, current, operation, pipeline, state) do
     paths = isolate({:path, target}, current, [], state)
 
-    case assign_paths(paths, current, operation, []) do
+    case Assignment.apply_paths(paths, current, operation, [], &advance/1, &assign_path/5) do
       {{:ok, root, deletions}, source} ->
         finish_assignment(root, deletions, operation, pipeline, %{state | source: source})
 
@@ -1216,25 +1216,6 @@ defmodule BeamJQ.Evaluator do
     case Path.delete(root, deletions) do
       {:ok, value, _changed?} -> emit(value, pipeline, state)
       {:error, error} -> handle_error(error, pipeline, state)
-    end
-  end
-
-  defp assign_paths(paths, root, operation, deletions) do
-    case advance(paths) do
-      {:halt, paths} ->
-        {{:ok, root, deletions}, paths.source}
-
-      {[{:value, path}], paths} ->
-        case assign_path(root, path, operation, deletions, paths) do
-          {{:ok, root, deletions}, source} ->
-            assign_paths(%{paths | source: source}, root, operation, deletions)
-
-          failure ->
-            failure
-        end
-
-      {[error], paths} ->
-        {error, paths.source}
     end
   end
 

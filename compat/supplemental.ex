@@ -4660,6 +4660,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp update_assignment_cases do
     [
       test(
+        "updates thread the shared cursor across earlier writes and a deferred deletion",
+        "((.a, .b, .c) |= if . == 0 then empty else input end), [inputs]",
+        [%{"a" => 100, "c" => 200}, [300]],
+        inputs: [%{"a" => 1, "b" => 0, "c" => 1}, 100, 200, 300]
+      ),
+      test(
         "update assignment reads its right side from the target",
         ".a |= .b",
         [

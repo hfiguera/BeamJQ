@@ -377,7 +377,7 @@ The `limit` proof verifies the pending queue once the count comparison is availa
 
 The `flatten` proof verifies the worklist's depth-first traversal. It collects the leaves of each opened array in order before moving to the next sibling, skips opened empty arrays, and keeps a nested array intact when the depth policy says to stop. The first error aborts the traversal and discards partial output. Unbounded traversal opens arrays without calling the numeric depth policy. Bounded depth arithmetic and the object entry point are exercised against pinned jq.
 
-The update assignment proof covers the per-path step used by `|=` and `map_values`. It calls the update once, writes its first value through the path writer, or queues the original path for deletion if the update emits nothing. It passes the resulting source state to the next path and propagates update or write errors. Translating the unrestricted production path writer reaches the `Enum.reduce/3` cycle in Lynx 0.2.0. The per-path step is proved with a writer callback, alongside the path laws for the supported read and write cases.
+The update assignment proof covers the per-path step used by `|=` and `map_values`. It calls the update once, writes its first value through the path writer, or queues the original path for deletion if the update emits nothing. The assignment loop processes finite path traces in order, threads each changed root, deferred deletion list, and source state into the next step, and stops at the first path or edit error. Translating the unrestricted production path writer reaches the `Enum.reduce/3` cycle in Lynx 0.2.0. These proofs use callbacks for path generation and editing, alongside the path laws for the supported read and write cases.
 
 #### Lynx translation limit
 

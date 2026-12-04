@@ -3,6 +3,32 @@ defmodule BeamJQ.Evaluator.Assignment do
 
   alias BeamJQ.Evaluator.Search
 
+  def apply_paths(scan, root, operation, deletions, advance, edit) do
+    case advance.(scan) do
+      {:halt, %{source: source}} ->
+        {{:ok, root, deletions}, source}
+
+      {[{:value, path}], next_scan} ->
+        case edit.(root, path, operation, deletions, next_scan) do
+          {{:ok, updated, deferred}, source} ->
+            apply_paths(
+              %{next_scan | source: source},
+              updated,
+              operation,
+              deferred,
+              advance,
+              edit
+            )
+
+          failure ->
+            failure
+        end
+
+      {[error], %{source: source}} ->
+        {error, source}
+    end
+  end
+
   def update(scan, root, path, deletions, advance, put) do
     advance
     |> Search.first(scan)
