@@ -24,15 +24,44 @@ defmodule BeamJQ.RuntimeError do
   end
 
   @doc false
-  def invalid_slice(value, first, last) do
-    bounds = "{\"start\":#{encode(first)},\"end\":#{encode(last)}}"
-    index_error(value, "object", truncate(bounds))
-  end
-
-  @doc false
   def invalid_iteration(value) do
     display = value |> encode() |> truncate()
     %__MODULE__{message: "Cannot iterate over #{kind(value)} (#{display})"}
+  end
+
+  @doc false
+  def invalid_path(value, :result) do
+    %__MODULE__{message: "Invalid path expression with result #{display(value)}"}
+  end
+
+  def invalid_path(value, :iterate) do
+    %__MODULE__{
+      message: "Invalid path expression near attempt to iterate through #{display(value)}"
+    }
+  end
+
+  def invalid_path(value, {:index, key}) do
+    message =
+      "Invalid path expression near attempt to access element #{display(key)} of #{display(value)}"
+
+    %__MODULE__{message: message}
+  end
+
+  @doc false
+  def invalid_path_update(value, key) do
+    %__MODULE__{message: "Cannot update field at #{kind(key)} index of #{kind(value)}"}
+  end
+
+  @doc false
+  def invalid_path_delete(value, key) do
+    message =
+      case kind(value) do
+        "array" -> "Cannot delete #{kind(key)} element of array"
+        "object" -> "Cannot delete #{kind(key)} field of object"
+        type -> "Cannot delete fields from #{type}"
+      end
+
+    %__MODULE__{message: message}
   end
 
   @doc false
@@ -59,6 +88,7 @@ defmodule BeamJQ.RuntimeError do
   defp kind(value) when is_map(value), do: "object"
   defp kind(value) when is_list(value), do: "array"
   defp kind({:array, _items}), do: "array"
+  defp kind({:slice, _, _}), do: "object"
   defp kind(value) when is_binary(value), do: "string"
   defp kind(value) when is_numeric(value), do: "number"
   defp kind(value) when is_boolean(value), do: "boolean"
@@ -80,6 +110,7 @@ defmodule BeamJQ.RuntimeError do
 
   defp encode(array) when is_list(array), do: "[" <> Enum.map_join(array, ",", &encode/1) <> "]"
   defp encode({:array, items}), do: encode(items)
+  defp encode({:slice, first, last}), do: "{\"start\":#{encode(first)},\"end\":#{encode(last)}}"
   defp encode({:number, value}), do: Number.display(value)
   defp encode({:decimal, _, _, _, _} = value), do: Decimal.display(value)
   defp encode(value) when is_float(value), do: value |> Decimal.from_float() |> Decimal.display()
@@ -94,6 +125,8 @@ defmodule BeamJQ.RuntimeError do
   defp encode(value), do: JSON.encode!(value)
 
   defp encode_pair(key, value), do: encode(key) <> ":" <> encode(value)
+
+  defp display(value), do: value |> encode() |> truncate()
 
   defp utf8_prefix(encoded, bytes) do
     case :unicode.characters_to_binary(binary_part(encoded, 0, bytes)) do

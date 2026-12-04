@@ -63,7 +63,7 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve({tag, child}, scope)
-       when tag in [:array, :negate, :optional, :raise, :index_variable] do
+       when tag in [:array, :negate, :optional, :optional_access, :raise] do
     with {:ok, child} <- resolve(child, scope), do: {:ok, {tag, child}}
   end
 
@@ -73,9 +73,15 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp resolve({:binary, operator, left, right}, scope) do
+  defp resolve({tag, operator, left, right}, scope) when tag in [:assignment, :binary] do
     with {:ok, [left, right]} <- resolve_list([left, right], scope) do
-      {:ok, {:binary, operator, left, right}}
+      {:ok, {tag, operator, left, right}}
+    end
+  end
+
+  defp resolve({:index, container, key, optional?}, scope) do
+    with {:ok, [container, key]} <- resolve_list([container, key], scope) do
+      {:ok, {:index, container, key, optional?}}
     end
   end
 

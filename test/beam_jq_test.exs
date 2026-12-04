@@ -125,6 +125,34 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "assignments require two operands and parentheses for chaining" do
+    for source <- [".a =", "|= .", ".a = .b = 1", ".a |= .b = 1"] do
+      assert {:error, _message} = BeamJQ.compile(source)
+    end
+
+    assert {:ok, program} = BeamJQ.compile(".a = (.b = 1)")
+    assert Enum.to_list(BeamJQ.stream(program, [%{}])) == [%{"a" => %{"b" => 1}}]
+  end
+
+  test "plain assignment streams replacements without reading subsequent inputs" do
+    assert {:ok, program} = BeamJQ.compile(".a = inputs")
+
+    input =
+      Stream.resource(
+        fn -> 1 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input, null_input: true), 1) == [%{"a" => 1}]
+    assert_received {:read, 1}
+    assert_received {:closed, 2}
+    refute_received {:read, 2}
+  end
+
   test "fold syntax requires an initializer, an update, and a simple binding" do
     for source <- [
           "reduce .[] (0; .)",

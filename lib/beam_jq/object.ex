@@ -10,6 +10,15 @@ defmodule BeamJQ.Object do
     %{object | fields: Map.put(fields, key, value), reverse_keys: keys}
   end
 
+  def drop(%__MODULE__{fields: fields, reverse_keys: keys}, keys_to_drop) do
+    removed = MapSet.new(keys_to_drop)
+
+    %__MODULE__{
+      fields: Map.drop(fields, keys_to_drop),
+      reverse_keys: Enum.reject(keys, &MapSet.member?(removed, &1))
+    }
+  end
+
   def keys(%__MODULE__{reverse_keys: keys}), do: Enum.reverse(keys)
 
   def fields(%__MODULE__{fields: fields}), do: fields

@@ -6,6 +6,7 @@ defmodule BeamJQ.Compiler do
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
+  @assignments [{"|=", :update}, {"=", :assign}]
   @disjunction [{"or", :or}]
   @conjunction [{"and", :and}]
   @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
@@ -122,7 +123,7 @@ defmodule BeamJQ.Compiler do
   end
 
   defp parse_alternative(source) do
-    case parse_disjunction(source) do
+    case parse_assignment(source) do
       {:ok, left, <<"//", rest::binary>>} ->
         with {:ok, right, rest} <- parse_alternative(skip_whitespace(rest)) do
           {:ok, {:alternative, left, right}, rest}
@@ -130,6 +131,28 @@ defmodule BeamJQ.Compiler do
 
       result ->
         result
+    end
+  end
+
+  defp parse_assignment(source) do
+    with {:ok, left, rest} <- parse_disjunction(source) do
+      parse_assignment_tail(left, rest, take_operator(rest, @assignments))
+    end
+  end
+
+  defp parse_assignment_tail(left, source, nil), do: {:ok, left, source}
+
+  defp parse_assignment_tail(left, _source, {operator, right_source}) do
+    with {:ok, right, rest} <- parse_disjunction(right_source),
+         :ok <- check_assignment_tail(rest) do
+      {:ok, {:assignment, operator, left, right}, rest}
+    end
+  end
+
+  defp check_assignment_tail(source) do
+    case take_operator(source, @assignments) do
+      nil -> :ok
+      _ -> syntax_error("expected parentheses around chained assignments", source)
     end
   end
 
@@ -575,21 +598,20 @@ defmodule BeamJQ.Compiler do
   defp accessor(filter, operation, rest) do
     case skip_whitespace(rest) do
       <<"?//", _::binary>> = rest -> {:ok, chain(filter, operation), rest}
-      <<"?", rest::binary>> -> {:ok, chain(filter, {:optional, operation}), rest}
+      <<"?", rest::binary>> -> {:ok, chain(filter, {:optional_access, operation}), rest}
       rest -> {:ok, chain(filter, operation), rest}
     end
   end
+
+  defp chain(container, {:index, key}), do: {:index, container, key, false}
+
+  defp chain(container, {:optional_access, {:index, key}}),
+    do: {:index, container, key, true}
 
   defp chain(:identity, operation), do: operation
   defp chain(filter, operation), do: {:pipe, filter, operation}
 
   defp read_bracket_operation(<<"]", _::binary>> = rest), do: {:ok, :iterate, rest}
-
-  defp read_bracket_operation(<<"$", _::binary>> = source) do
-    with {:ok, name, rest} <- read_variable(source) do
-      {:ok, {:index_variable, {:variable, name}}, rest}
-    end
-  end
 
   defp read_bracket_operation(<<":", rest::binary>>) do
     with {:ok, last, rest} <- read_bound(skip_whitespace(rest)) do
@@ -598,18 +620,25 @@ defmodule BeamJQ.Compiler do
   end
 
   defp read_bracket_operation(source) do
-    with {:ok, first, rest} <- read_index(source) do
-      case skip_whitespace(rest) do
-        <<":", rest::binary>> when is_integer(first) or is_nil(first) ->
-          read_slice_end(first, skip_whitespace(rest))
-
-        rest when is_integer(first) or is_binary(first) ->
-          {:ok, {:access, first}, rest}
-
-        rest ->
-          syntax_error("expected ':' after a null slice bound", rest)
-      end
+    case read_index(source) do
+      {:ok, first, rest} -> read_index_tail(first, skip_whitespace(rest), source)
+      {:error, _} -> read_index_filter(source)
     end
+  end
+
+  defp read_index_tail(first, <<":", rest::binary>>, _source)
+       when is_integer(first) or is_nil(first) do
+    read_slice_end(first, skip_whitespace(rest))
+  end
+
+  defp read_index_tail(index, <<"]", _::binary>> = rest, _source)
+       when is_integer(index) or is_binary(index),
+       do: {:ok, {:access, index}, rest}
+
+  defp read_index_tail(_index, _rest, source), do: read_index_filter(source)
+
+  defp read_index_filter(source) do
+    with {:ok, filter, rest} <- parse_pipe(source), do: {:ok, {:index, filter}, rest}
   end
 
   defp read_slice_end(first, <<"]", _::binary>> = rest), do: {:ok, {:slice, first, nil}, rest}

@@ -41,6 +41,7 @@ defmodule BeamJQ.Program do
           | {:binary, operator(), filter(), filter()}
           | {:conditional, filter(), filter(), filter()}
           | {:alternative, filter(), filter()}
+          | {:assignment, :assign | :update, filter(), filter()}
           | {:try, filter(), filter()}
           | {:raise, filter()}
           | {:variable, reference()}
@@ -48,10 +49,11 @@ defmodule BeamJQ.Program do
           | {:fold, filter(), reference(), filter(), filter(), :reduce | {:foreach, filter()}}
           | {:define, reference(), [reference()], filter(), filter()}
           | {:call, reference(), [filter()]}
-          | {:index_variable, filter()}
+          | {:index, filter(), filter(), boolean()}
           | {:access, String.t() | integer()}
           | {:slice, integer() | nil, integer() | nil}
           | {:optional, filter()}
+          | {:optional_access, filter()}
           | {:comma, [filter()]}
           | {:pipe, filter(), filter()}
   @opaque t :: %__MODULE__{filter: filter()}

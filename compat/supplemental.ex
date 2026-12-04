@@ -17,13 +17,267 @@ defmodule BeamJQ.Compatibility.Supplemental do
         error_cases() ++
         binding_cases() ++
         definition_cases() ++
-        reduce_cases() ++ foreach_cases(),
+        reduce_cases() ++ foreach_cases() ++ assignment_cases() ++ update_assignment_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp assignment_cases do
+    [
+      test(
+        "plain assignment reads its right side from the original input",
+        ".a = .b",
+        [
+          %{"a" => 20, "b" => 20}
+        ],
+        inputs: [%{"a" => %{"b" => 10}, "b" => 20}]
+      ),
+      test(
+        "plain assignment leaves sibling output branches on the original input",
+        "(.a.b = 3), .",
+        [%{"a" => %{"b" => 3}}, %{"a" => %{"b" => 1}}],
+        inputs: [%{"a" => %{"b" => 1}}]
+      ),
+      test("plain assignment creates missing containers and fills gaps with null", ".a[2].b=1", [
+        %{"a" => [nil, nil, %{"b" => 1}]}
+      ]),
+      test("plain assignment replaces the root for every right-hand result", ". = (1,2)", [1, 2]),
+      test("each assignment value is applied to every target on a fresh input", "(.a,.b)=(1,2)", [
+        %{"a" => 1, "b" => 1},
+        %{"a" => 2, "b" => 2}
+      ]),
+      test(
+        "a comma outside assignment separates independent filters",
+        ".a, .b = 3",
+        [
+          1,
+          %{"a" => 1, "b" => 3}
+        ],
+        inputs: [%{"a" => 1, "b" => 2}]
+      ),
+      test("plain assignment with an empty value stream yields nothing", ".a = empty", []),
+      test("plain assignment skips its target when the right side is empty", "1 = empty", []),
+      test("an empty target yields the original input for each value", "empty = (1,2)", [4, 4],
+        inputs: [4]
+      ),
+      test(
+        "assignment binds more tightly than alternative",
+        "(.a = null // .b), (.a = (.b // 7))",
+        [
+          %{"a" => nil, "b" => false},
+          %{"a" => 7, "b" => false}
+        ],
+        inputs: [%{"a" => 1, "b" => false}]
+      ),
+      test(
+        "assignment can target a pipeline with computed keys",
+        "(.rows[] | .[.key]) = 0",
+        [
+          %{"rows" => [%{"key" => "a", "a" => 0}, %{"key" => "b", "b" => 0}]}
+        ],
+        inputs: [%{"rows" => [%{"key" => "a", "a" => 1}, %{"key" => "b", "b" => 2}]}]
+      ),
+      test("assignment accepts more than one computed key", ".[\"a\", \"b\"] = 0", [
+        %{"a" => 0, "b" => 0}
+      ]),
+      test(
+        "a computed key runs on the same input as its container expression",
+        ".a[.index] = 0",
+        [%{"a" => [1, 0], "index" => 1}],
+        inputs: [%{"a" => [1, 2], "index" => 1}]
+      ),
+      test(
+        "a function can supply the assignment paths",
+        "def target: .rows[].n; target = 0",
+        [
+          %{"rows" => [%{"n" => 0}, %{"n" => 0}]}
+        ],
+        inputs: [%{"rows" => [%{"n" => 1}, %{}]}]
+      ),
+      test("assigning an array slice can change its length", ".[1:3] = [9]", [[0, 9, 3]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
+        "assigning a negative out-of-bounds index fails",
+        "try (.[-3] = 0) catch .",
+        [
+          "Out of bounds negative array index"
+        ],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a computed value is rejected as an assignment path",
+        "try ((.a | 1) = 3) catch .",
+        [
+          "Invalid path expression with result 1"
+        ],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "direct optional access still rejects a value outside the path",
+        "try ((1 | .a?) = 2) catch .",
+        [
+          "Invalid path expression near attempt to access element \"a\" of 1"
+        ]
+      ),
+      test(
+        "plain assignment can emit before a later right-hand error",
+        ~S'try (.a = (1, error("later"))) catch .',
+        [%{"a" => 1}, "later"]
+      ),
+      test(
+        "plain assignment streams all values from inputs",
+        "{} | .a = inputs",
+        [
+          %{"a" => 1},
+          %{"a" => 2},
+          %{"a" => 3}
+        ],
+        inputs: [1, 2, 3],
+        null_input: true
+      )
+    ]
+  end
+
+  defp update_assignment_cases do
+    [
+      test(
+        "update assignment reads its right side from the target",
+        ".a |= .b",
+        [
+          %{"a" => 10, "b" => 20}
+        ],
+        inputs: [%{"a" => %{"b" => 10}, "b" => 20}]
+      ),
+      test("update assignment can replace the whole input", ". |= . + 1", [3], inputs: [2]),
+      test("update assignment deletes the root by replacing it with null", ". |= empty", [nil],
+        inputs: [2]
+      ),
+      test(
+        "update assignment transforms every selected array element",
+        ".rows[].n |= . + 1",
+        [
+          %{"rows" => [%{"n" => 2}, %{"n" => 1}]}
+        ],
+        inputs: [%{"rows" => [%{"n" => 1}, %{}]}]
+      ),
+      test(
+        "update assignment preserves object iteration order after adding fields",
+        "{z:1,a:2} | .m = 3 | .[] |= . + 10 | [.[]]",
+        [
+          [11, 12, 13]
+        ]
+      ),
+      test(
+        "overlapping updates read the modified value for the next path",
+        "(.a, .a) |= . + 1",
+        [
+          %{"a" => 3}
+        ],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "update assignment takes only the first result",
+        "(.a,.b) |= (., . + 100)",
+        [
+          %{"a" => 1, "b" => 2}
+        ],
+        inputs: [%{"a" => 1, "b" => 2}]
+      ),
+      test(
+        "an error after the first update result is never evaluated",
+        ~S'.a |= (0, error("later"))',
+        [%{"a" => 0}]
+      ),
+      test(
+        "a failed update discards changes to earlier paths",
+        ~S'try ((.a,.b) |= if . then .+1 else error("failed") end) catch .',
+        [
+          "failed"
+        ],
+        inputs: [%{"a" => 1, "b" => false}]
+      ),
+      test(
+        "updates can delete multiple array indices without shifting references",
+        "(.[-1], .[1]) |= empty",
+        [
+          [0, 2]
+        ],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
+        "updates can delete nested object keys and array indices together",
+        "(.a[0].x, .a[1], .b) |= empty",
+        [
+          %{"a" => [%{"y" => 2}, 7]}
+        ],
+        inputs: [%{"a" => [%{"x" => 1, "y" => 2}, 6, 7], "b" => true}]
+      ),
+      test("deleting a missing nested path leaves its parent absent", ".a.b |= empty", [%{}],
+        inputs: [%{}]
+      ),
+      test(
+        "deferred deletion wins over a later write inside the deleted path",
+        "(.a, .a.x) |= if (.x? // false) then empty else 10 end",
+        [%{}],
+        inputs: [%{"a" => %{"x" => 1}}]
+      ),
+      test(
+        "negative indices are resolved after slice replacement",
+        "(.[1:2], .[-1]) |= if (.[0]? // false) then [7,8] else . + 1 end",
+        [[1, 7, 8, 4]],
+        inputs: [[1, 2, 3]]
+      ),
+      test("empty update deletes an array slice", "(.[0], .[2:4]) |= empty", [[1, 4]],
+        inputs: [[0, 1, 2, 3, 4]]
+      ),
+      test(
+        "assigning a string slice reports jq's runtime error",
+        ~S'try (.[1:2] = "x") catch .',
+        [
+          "Cannot update string slices"
+        ],
+        inputs: ["abc"]
+      ),
+      test(
+        "a slice only accepts an array replacement",
+        "try (.[1:2] |= 0) catch .",
+        [
+          "A slice of an array can only be assigned another array"
+        ],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a conditional can choose which paths to update",
+        "(.[] | if . > 1 then . else empty end) |= . * 2",
+        [
+          [1, 4, 6]
+        ],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "optional targets skip invalid types",
+        "(.a[]?, .b) |= . + 1",
+        [
+          %{"a" => false, "b" => 4}
+        ],
+        inputs: [%{"a" => false, "b" => 3}]
+      ),
+      test(
+        "update branches use the caller's variables and a shared input cursor",
+        "10 as $n | (({a: 0, b: 0} | (.a,.b) |= (inputs + $n)), [inputs])",
+        [
+          %{"a" => 11, "b" => 12},
+          [3]
+        ],
+        inputs: [1, 2, 3],
+        null_input: true
+      )
+    ]
   end
 
   defp reduce_cases do

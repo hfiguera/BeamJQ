@@ -1,24 +1,22 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, Number, Object, Operators, Program, RuntimeError}
+  alias BeamJQ.{Decimal, Number, Object, Operators, Path, Program, RuntimeError}
 
   @empty_scope %{variables: %{}, functions: %{}}
-  @min_index -2_147_483_648
-  @max_index 2_147_483_647
 
   def stream(%Program{filter: filter}, values, null_input, on_error) do
     Stream.resource(
       fn ->
-        pending = if null_input, do: [{filter, nil, [], @empty_scope}], else: []
+        pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []
 
         %{
           source: {:unopened, values},
           pending: pending,
           filter: filter,
           each_input?: not null_input,
-          scope: @empty_scope
+          scope: @empty_scope,
+          path: nil
         }
       end,
       &advance/1,
@@ -32,12 +30,14 @@ defmodule BeamJQ.Evaluator do
   defp advance(%{pending: [], filter: filter} = state) do
     read_input(
       state,
-      fn value, state -> evaluate(filter, value, [], %{state | scope: @empty_scope}) end,
+      fn value, state ->
+        evaluate(filter, value, [], %{state | scope: @empty_scope, path: nil})
+      end,
       &{:halt, &1}
     )
   end
 
-  defp advance(%{pending: [{{:handler_boundary, _}, _handler, _scope} | pending]} = state) do
+  defp advance(%{pending: [{{:handler_boundary, _}, _handler, _context} | pending]} = state) do
     advance(%{state | pending: pending})
   end
 
@@ -46,9 +46,9 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp advance(
-         %{pending: [{_id, {:fold_finish, value, :reduce, pipeline, scope}} | pending]} = state
+         %{pending: [{_id, {:fold_finish, value, :reduce, pipeline, context}} | pending]} = state
        ) do
-    emit(value, pipeline, %{state | pending: pending, scope: scope})
+    emit(value, pipeline, resume(state, pending, context))
   end
 
   defp advance(
@@ -59,19 +59,29 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp advance(
-         %{pending: [{_id, :alternative_fallback, fallback, current, pipeline, scope} | pending]} =
+         %{
+           pending: [{_id, :alternative_fallback, fallback, current, pipeline, context} | pending]
+         } =
            state
        ) do
-    evaluate(fallback, current, pipeline, %{state | pending: pending, scope: scope})
+    evaluate(fallback, current, pipeline, resume(state, pending, context))
   end
 
-  defp advance(%{pending: [{filter, current, pipeline, scope} | pending]} = state) do
-    evaluate(filter, current, pipeline, %{state | pending: pending, scope: scope})
+  defp advance(%{pending: [{filter, current, pipeline, context} | pending]} = state) do
+    evaluate(filter, current, pipeline, resume(state, pending, context))
   end
+
+  defp context(state), do: {state.scope, state.path}
+
+  defp resume(state, pending, {scope, path}),
+    do: %{state | pending: pending, scope: scope, path: path}
 
   defp evaluate(:identity, current, pipeline, state), do: emit(current, pipeline, state)
   defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
-  defp evaluate({:literal, value}, _current, pipeline, state), do: emit(value, pipeline, state)
+
+  defp evaluate({:literal, value}, _current, pipeline, state),
+    do: emit_changed(value, pipeline, state)
+
   defp evaluate(:not, current, pipeline, state), do: emit(not truthy?(current), pipeline, state)
   defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
 
@@ -81,7 +91,7 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:bind, slot, source, body}, current, pipeline, state) do
     binding = {:binding_result, slot, body, current}
-    evaluate(source, current, [binding | pipeline], state)
+    subexpression(source, current, [binding | pipeline], state)
   end
 
   defp evaluate({:fold, source, slot, initial, update, :reduce}, current, pipeline, state) do
@@ -114,12 +124,12 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:conditional, condition, on_true, on_false}, current, pipeline, state) do
     branch = {:condition_result, on_true, on_false, current}
-    evaluate(condition, current, [branch | pipeline], state)
+    subexpression(condition, current, [branch | pipeline], state)
   end
 
   defp evaluate({:alternative, left, right}, current, pipeline, state) do
     id = make_ref()
-    fallback = {id, :alternative_fallback, right, current, pipeline, state.scope}
+    fallback = {id, :alternative_fallback, right, current, pipeline, context(state)}
 
     evaluate(left, current, [{:alternative_result, id} | pipeline], %{
       state
@@ -129,7 +139,7 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:try, body, handler}, current, pipeline, state) do
     boundary = {:handler_boundary, make_ref()}
-    pending = [{boundary, handler, state.scope} | state.pending]
+    pending = [{boundary, handler, context(state)} | state.pending]
     evaluate(body, current, [boundary | pipeline], %{state | pending: pending})
   end
 
@@ -138,12 +148,12 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:array, filter}, current, pipeline, state) do
-    collection = %{state | pending: [{filter, current, [], state.scope}], each_input?: false}
+    collection = isolate(filter, current, [], state)
     {result, source} = collect_array(collection, [])
     state = %{state | source: source}
 
     case result do
-      {:value, array} -> emit(array, pipeline, state)
+      {:value, array} -> emit_changed(array, pipeline, state)
       {:error, error} -> handle_error(error, pipeline, state)
       source_failure -> {[source_failure], %{state | pending: []}}
     end
@@ -154,67 +164,57 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:negate, filter}, current, pipeline, state) do
-    evaluate(filter, current, [:negate_result | pipeline], state)
+    subexpression(filter, current, [:negate_result | pipeline], state)
   end
 
   defp evaluate({:binary, operator, left, right}, current, pipeline, state) do
     # jq evaluates the right filter first and runs the left filter for each result.
-    evaluate(right, current, [{:right_operand, operator, left, current} | pipeline], state)
+    subexpression(right, current, [{:right_operand, operator, left, current} | pipeline], state)
+  end
+
+  defp evaluate({:assignment, :assign, target, right}, current, pipeline, state) do
+    subexpression(right, current, [{:assign_result, target, current} | pipeline], state)
+  end
+
+  defp evaluate({:assignment, :update, target, update}, current, pipeline, state) do
+    run_assignment(target, current, {:update, update, state.scope}, pipeline, state)
   end
 
   defp evaluate(:inputs, current, pipeline, state) do
     read_input(
       state,
       fn value, state ->
-        pending = [{:inputs, current, pipeline, state.scope} | state.pending]
-        emit(value, pipeline, %{state | pending: pending})
+        pending = [{:inputs, current, pipeline, context(state)} | state.pending]
+        emit_changed(value, pipeline, %{state | pending: pending})
       end,
       &advance/1
     )
   end
 
-  defp evaluate({:access, key}, current, pipeline, state) do
-    case lookup(current, key) do
-      {:ok, value} -> emit(value, pipeline, state)
-      {:error, error} -> handle_error(error, pipeline, state)
-    end
-  end
+  defp evaluate({:access, key}, current, pipeline, state),
+    do: access_path(current, key, false, pipeline, state)
 
-  defp evaluate({:index_variable, variable}, current, pipeline, state) do
-    evaluate(variable, current, [{:index_result, current} | pipeline], state)
+  defp evaluate({:index, container, key, optional?}, current, pipeline, state) do
+    continuation = {:index_key, container, current, optional?}
+    subexpression(key, current, [continuation | pipeline], state)
   end
 
   defp evaluate({:slice, first, last}, current, pipeline, state) do
-    case slice(current, first, last) do
-      {:ok, value} -> emit(value, pipeline, state)
-      {:error, error} -> handle_error(error, pipeline, state)
-    end
+    access_path(current, {:slice, first, last}, false, pipeline, state)
   end
 
-  defp evaluate(:iterate, array, pipeline, state) when is_list(array),
-    do: evaluate(:array_items, array, pipeline, state)
+  defp evaluate(:iterate, current, pipeline, state),
+    do: iterate_path(current, false, pipeline, state)
 
-  defp evaluate(:iterate, {:array, items}, pipeline, state),
-    do: evaluate(:array_items, items, pipeline, state)
+  defp evaluate(:array_items, {[], _index}, _pipeline, state), do: advance(state)
 
-  defp evaluate(:iterate, %Object{fields: fields} = object, pipeline, state),
-    do: evaluate(:constructed_items, {Object.keys(object), fields}, pipeline, state)
-
-  defp evaluate(:iterate, object, pipeline, state) when is_map(object),
-    do: evaluate(:object_items, :maps.iterator(object), pipeline, state)
-
-  defp evaluate(:iterate, value, pipeline, state),
-    do: handle_error(RuntimeError.invalid_iteration(value), pipeline, state)
-
-  defp evaluate(:array_items, [], _pipeline, state), do: advance(state)
-
-  defp evaluate(:array_items, [value | rest], pipeline, state) do
-    emit_item(value, :array_items, rest, pipeline, state)
+  defp evaluate(:array_items, {[value | rest], index}, pipeline, state) do
+    emit_item(value, index, :array_items, {rest, index + 1}, pipeline, state)
   end
 
   defp evaluate(:object_items, iterator, pipeline, state) do
     case :maps.next(iterator) do
-      {_key, value, rest} -> emit_item(value, :object_items, rest, pipeline, state)
+      {key, value, rest} -> emit_item(value, key, :object_items, rest, pipeline, state)
       :none -> advance(state)
     end
   end
@@ -222,8 +222,17 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:constructed_items, {[], _fields}, _pipeline, state), do: advance(state)
 
   defp evaluate(:constructed_items, {[key | rest], fields}, pipeline, state) do
-    emit_item(Map.fetch!(fields, key), :constructed_items, {rest, fields}, pipeline, state)
+    emit_item(Map.fetch!(fields, key), key, :constructed_items, {rest, fields}, pipeline, state)
   end
+
+  defp evaluate({:optional_access, :iterate}, current, pipeline, state),
+    do: iterate_path(current, true, pipeline, state)
+
+  defp evaluate({:optional_access, {:access, key}}, current, pipeline, state),
+    do: access_path(current, key, true, pipeline, state)
+
+  defp evaluate({:optional_access, {:slice, _, _} = key}, current, pipeline, state),
+    do: access_path(current, key, true, pipeline, state)
 
   defp evaluate({:optional, filter}, current, pipeline, state) do
     evaluate({:try, filter, :empty}, current, pipeline, state)
@@ -232,7 +241,7 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:comma, []}, _current, _pipeline, state), do: advance(state)
 
   defp evaluate({:comma, [first | rest]}, current, pipeline, state) do
-    pending = [{{:comma, rest}, current, pipeline, state.scope} | state.pending]
+    pending = [{{:comma, rest}, current, pipeline, context(state)} | state.pending]
     evaluate(first, current, pipeline, %{state | pending: pending})
   end
 
@@ -246,6 +255,18 @@ defmodule BeamJQ.Evaluator do
     emit(value, pipeline, %{state | scope: scope})
   end
 
+  defp emit(value, [{:restore_path, path} | pipeline], state) do
+    emit(value, pipeline, %{state | path: path})
+  end
+
+  defp emit(value, [:path_result | pipeline], %{path: {keys, _}} = state) do
+    if path_intact?(state.path, value) do
+      emit(Enum.reverse(keys), pipeline, state)
+    else
+      handle_error(RuntimeError.invalid_path(value, :result), pipeline, state)
+    end
+  end
+
   defp emit(value, [{:binding_result, slot, body, current} | pipeline], state) do
     scope = %{state.scope | variables: Map.put(state.scope.variables, slot, value)}
     in_scope(body, current, pipeline, scope, state)
@@ -254,7 +275,7 @@ defmodule BeamJQ.Evaluator do
   defp emit(initial, [{:fold_initial, source, slot, update, mode, input} | pipeline], state) do
     {current, state} = fold_input(mode, input, state)
     id = make_ref()
-    pending = [{id, {:fold_finish, initial, mode, pipeline, state.scope}} | state.pending]
+    pending = [{id, {:fold_finish, initial, mode, pipeline, context(state)}} | state.pending]
 
     evaluate(source, current, [{:fold_item, id, slot, update, mode} | pipeline], %{
       state
@@ -280,8 +301,16 @@ defmodule BeamJQ.Evaluator do
     evaluate(extract, value, pipeline, state)
   end
 
-  defp emit(key, [{:index_result, current} | pipeline], state) do
-    emit_operation(lookup_variable(current, key), pipeline, state)
+  defp emit(value, [{:assign_result, target, current} | pipeline], state) do
+    run_assignment(target, current, {:assign, value}, pipeline, state)
+  end
+
+  defp emit(key, [{:index_key, container, input, optional?} | pipeline], state) do
+    evaluate(container, input, [{:index_result, key, optional?} | pipeline], state)
+  end
+
+  defp emit(container, [{:index_result, key, optional?} | pipeline], state) do
+    access_path(container, key, optional?, pipeline, state)
   end
 
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
@@ -308,7 +337,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(right, [{:right_operand, operator, left, current} | pipeline], state) do
-    evaluate(left, current, [{:left_operand, operator, right} | pipeline], state)
+    subexpression(left, current, [{:left_operand, operator, right} | pipeline], state)
   end
 
   defp emit(left, [{:left_operand, operator, right} | pipeline], state) do
@@ -317,7 +346,7 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
     field = {:object_value, key, object, members, current}
-    evaluate(value, current, [field | pipeline], state)
+    subexpression(value, current, [field | pipeline], state)
   end
 
   defp emit(value, [{:object_value, key, object, members, current} | pipeline], state)
@@ -333,10 +362,137 @@ defmodule BeamJQ.Evaluator do
     evaluate(filter, value, pipeline, state)
   end
 
-  defp emit_operation({:ok, value}, pipeline, state), do: emit(value, pipeline, state)
+  defp emit_operation({:ok, value}, pipeline, state), do: emit_changed(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
 
   defp truthy?(value), do: value not in [false, nil]
+
+  defp isolate(filter, current, pipeline, state, path \\ nil) do
+    %{state | pending: [{filter, current, pipeline, {state.scope, path}}], each_input?: false}
+  end
+
+  # Predicates and computed keys can navigate without adding steps to the enclosing path.
+  defp subexpression(filter, current, pipeline, %{path: nil} = state),
+    do: evaluate(filter, current, pipeline, state)
+
+  defp subexpression(filter, current, pipeline, state) do
+    evaluate(filter, current, [{:restore_path, state.path} | pipeline], %{state | path: nil})
+  end
+
+  defp emit_changed(value, pipeline, %{path: {keys, expected}} = state)
+       when value === expected and value not in [nil, true, false] do
+    emit(value, pipeline, %{state | path: {keys, :replaced}})
+  end
+
+  defp emit_changed(value, pipeline, state), do: emit(value, pipeline, state)
+
+  defp path_intact?(nil, _value), do: true
+  defp path_intact?({_keys, expected}, value), do: expected === value
+
+  defp access_path(current, key, optional?, pipeline, state) do
+    if path_intact?(state.path, current) do
+      case Path.access(current, key) do
+        {:ok, value} -> emit(value, pipeline, append_path(state, key, value))
+        {:error, _} when optional? -> advance(state)
+        {:error, error} -> handle_error(error, pipeline, state)
+      end
+    else
+      handle_error(RuntimeError.invalid_path(current, {:index, key}), pipeline, state)
+    end
+  end
+
+  defp iterate_path(current, optional?, pipeline, state) do
+    if path_intact?(state.path, current) do
+      iterate(current, optional?, pipeline, state)
+    else
+      handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)
+    end
+  end
+
+  defp iterate(array, _optional?, pipeline, state) when is_list(array),
+    do: evaluate(:array_items, {array, 0}, pipeline, state)
+
+  defp iterate({:array, items}, _optional?, pipeline, state),
+    do: evaluate(:array_items, {items, 0}, pipeline, state)
+
+  defp iterate(%Object{fields: fields} = object, _optional?, pipeline, state),
+    do: evaluate(:constructed_items, {Object.keys(object), fields}, pipeline, state)
+
+  defp iterate(object, _optional?, pipeline, state) when is_map(object),
+    do: evaluate(:object_items, :maps.iterator(object), pipeline, state)
+
+  defp iterate(_value, true, _pipeline, state), do: advance(state)
+
+  defp iterate(value, false, pipeline, state),
+    do: handle_error(RuntimeError.invalid_iteration(value), pipeline, state)
+
+  defp append_path(%{path: nil} = state, _key, _value), do: state
+
+  defp append_path(%{path: {keys, _}} = state, key, value),
+    do: %{state | path: {[key | keys], value}}
+
+  defp run_assignment(target, current, operation, pipeline, state) do
+    paths = isolate(target, current, [:path_result], state, {[], current})
+
+    case assign_paths(paths, current, operation, []) do
+      {{:ok, value}, source} -> emit(value, pipeline, %{state | source: source})
+      {{:error, error}, source} -> handle_error(error, pipeline, %{state | source: source})
+      {source_failure, source} -> {[source_failure], %{state | source: source, pending: []}}
+    end
+  end
+
+  defp assign_paths(paths, root, operation, deletions) do
+    case advance(paths) do
+      {:halt, paths} ->
+        # Keep array positions stable until every update has run.
+        {Path.delete(root, deletions), paths.source}
+
+      {[{:value, path}], paths} ->
+        case assign_path(root, path, operation, deletions, paths) do
+          {{:ok, root, deletions}, source} ->
+            assign_paths(%{paths | source: source}, root, operation, deletions)
+
+          failure ->
+            failure
+        end
+
+      {[error], paths} ->
+        {error, paths.source}
+    end
+  end
+
+  defp assign_path(root, path, {:assign, value}, deletions, state) do
+    set_assignment(root, path, value, deletions, state.source)
+  end
+
+  defp assign_path(root, path, {:update, update, scope}, deletions, state) do
+    case Path.get(root, path) do
+      {:ok, current} ->
+        # Take the first update result and keep the shared cursor for the next path.
+        update
+        |> isolate(current, [], %{state | scope: scope})
+        |> advance()
+        |> finish_update(root, path, deletions)
+
+      {:error, _} = error ->
+        {error, state.source}
+    end
+  end
+
+  defp finish_update({:halt, state}, root, path, deletions),
+    do: {{:ok, root, [path | deletions]}, state.source}
+
+  defp finish_update({[{:value, value}], state}, root, path, deletions),
+    do: set_assignment(root, path, value, deletions, state.source)
+
+  defp finish_update({[error], state}, _root, _path, _deletions), do: {error, state.source}
+
+  defp set_assignment(root, path, value, deletions, source) do
+    case Path.set(root, path, value) do
+      {:ok, root} -> {{:ok, root, deletions}, source}
+      {:error, _} = error -> {error, source}
+    end
+  end
 
   defp in_scope(filter, current, pipeline, scope, state) do
     evaluate(filter, current, restore_scope(pipeline, state.scope), %{state | scope: scope})
@@ -369,16 +525,17 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
-  defp build_object([], object, _current, pipeline, state), do: emit(object, pipeline, state)
+  defp build_object([], object, _current, pipeline, state),
+    do: emit_changed(object, pipeline, state)
 
   defp build_object([{key, value} | members], object, current, pipeline, state) do
     field = {:object_key, value, object, members, current}
-    evaluate(key, current, [field | pipeline], state)
+    subexpression(key, current, [field | pipeline], state)
   end
 
-  defp emit_item(value, filter, cursor, pipeline, state) do
-    pending = [{filter, cursor, pipeline, state.scope} | state.pending]
-    emit(value, pipeline, %{state | pending: pending})
+  defp emit_item(value, key, filter, cursor, pipeline, state) do
+    pending = [{filter, cursor, pipeline, context(state)} | state.pending]
+    emit(value, pipeline, append_path(%{state | pending: pending}, key, value))
   end
 
   defp fold_input(:reduce, id, state) do
@@ -403,69 +560,17 @@ defmodule BeamJQ.Evaluator do
         {[{:error, error}], %{state | pending: []}}
 
       [boundary | pipeline] ->
-        [{^boundary, handler, scope} | pending] =
+        [{^boundary, handler, context} | pending] =
           Enum.drop_while(state.pending, &(not match?({^boundary, _, _}, &1)))
 
-        evaluate(handler, RuntimeError.catch_value(error), pipeline, %{
-          state
-          | pending: pending,
-            scope: scope
-        })
+        evaluate(
+          handler,
+          RuntimeError.catch_value(error),
+          pipeline,
+          resume(state, pending, context)
+        )
     end
   end
-
-  defp lookup(nil, _key), do: {:ok, nil}
-
-  defp lookup(%Object{fields: fields}, key) when is_binary(key), do: {:ok, Map.get(fields, key)}
-
-  defp lookup(map, key) when is_map(map) and is_binary(key), do: {:ok, Map.get(map, key)}
-
-  defp lookup(list, index) when is_list(list) and is_integer(index),
-    do: {:ok, Enum.at(list, index)}
-
-  defp lookup({:array, items}, index) when is_integer(index), do: {:ok, Enum.at(items, index)}
-
-  defp lookup(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
-
-  defp lookup_variable(value, key) when is_binary(key), do: lookup(value, key)
-  defp lookup_variable(nil, key) when is_numeric(key), do: {:ok, nil}
-
-  defp lookup_variable({:array, items}, key) when is_numeric(key), do: lookup_variable(items, key)
-
-  defp lookup_variable(items, key) when is_list(items) and is_numeric(key) do
-    case Number.double(key) do
-      :nan -> {:ok, nil}
-      :negative_infinity -> lookup(items, @min_index)
-      :positive_infinity -> lookup(items, @max_index)
-      number -> lookup(items, number |> trunc() |> max(@min_index) |> min(@max_index))
-    end
-  end
-
-  defp lookup_variable(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
-
-  defp slice(nil, _first, _last), do: {:ok, nil}
-
-  defp slice(array, first, last) when is_list(array), do: {:ok, slice_list(array, first, last)}
-
-  defp slice({:array, items}, first, last), do: {:ok, {:array, slice_list(items, first, last)}}
-
-  defp slice(string, first, last) when is_binary(string) do
-    codepoints = string |> String.to_charlist() |> slice_list(first, last)
-    {:ok, List.to_string(codepoints)}
-  end
-
-  defp slice(value, first, last), do: {:error, RuntimeError.invalid_slice(value, first, last)}
-
-  defp slice_list(values, first, last) do
-    size = length(values)
-    start = slice_bound(first, size, 0)
-    stop = slice_bound(last, size, size)
-    Enum.slice(values, start, max(stop - start, 0))
-  end
-
-  defp slice_bound(nil, _size, default), do: default
-  defp slice_bound(index, size, _default) when index < 0, do: max(index + size, 0)
-  defp slice_bound(index, size, _default), do: min(index, size)
 
   defp read_input(%{source: :done} = state, _on_value, on_end), do: on_end.(state)
 

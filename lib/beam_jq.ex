@@ -5,8 +5,8 @@ defmodule BeamJQ do
   Supports scalar literals, array and object constructors, field access,
   indexing, iteration, slicing, optional filters, arithmetic, comparisons,
   boolean operators, conditionals, alternatives, error handlers, variable
-  bindings, user-defined filters, reduce, foreach, comma and pipe expressions,
-  and inputs.
+  bindings, user-defined filters, reduce, foreach, assignment, update assignment,
+  comma and pipe expressions, and inputs.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}

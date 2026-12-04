@@ -89,6 +89,16 @@ Enum.to_list(BeamJQ.stream(running, [[1, 2, 3]]))
 # => [1.0, 3.0, 6.0]
 ```
 
+Use `path = value` to replace the values selected by a path. The right-hand filter receives the original input and yields one modified document per result. Group multiple targets with parentheses, as in `(.a, .b) = 0`.
+
+Use `path |= update` to run the update filter on the current value at each selected path. The first update result becomes the replacement. An empty update deletes the path, with array deletions applied together after the updates.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'(.items[] | .count) |= . + 1')
+Enum.to_list(BeamJQ.stream(program, [%{"items" => [%{"count" => 2}, %{"count" => 4}]}]))
+# => [%{"items" => [%{"count" => 3.0}, %{"count" => 5.0}]}]
+```
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
