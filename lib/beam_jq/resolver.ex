@@ -3,6 +3,8 @@ defmodule BeamJQ.Resolver do
 
   alias BeamJQ.{Builtins, Compiler, Modules, Numeric, Object, Pattern}
 
+  def select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -437,7 +439,6 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   defp map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
   defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
 

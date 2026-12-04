@@ -3441,6 +3441,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [3]
       ),
       test(
+        "select and its continuation share inputs between predicate results",
+        "(select(inputs) | [., input]), .",
+        [["root", 10], ["root", 20], "root"],
+        inputs: ["root", false, 0, 10, nil, "", 20]
+      ),
+      test(
         "select emits earlier matches before a later predicate error",
         ~S'try select(false, true, error("predicate")) catch .',
         [7, "predicate"],

@@ -361,6 +361,8 @@ The recursion scheduling proof verifies that a node is emitted before the step f
 
 The `any` and `all` laws verify the decision over a finite trace of predicate results and errors. Each quantifier returns on its first decisive value or error, leaving later events unexamined. With no decisive event, `any` returns false and `all` returns true.
 
+The `select` proof connects the resolver's conditional lowering to the finite-source scheduler. It emits the original input once for each truthy predicate result and keeps the predicate's input requests in order.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.

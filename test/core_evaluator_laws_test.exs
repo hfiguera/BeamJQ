@@ -36,6 +36,12 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       """
     )
 
+    law(lowers_select(predicate),
+      expects:
+        BeamJQ.Resolver.select_filter(predicate) === {:conditional, predicate, :identity, :empty},
+      proof: ~LEAN"exact lowers_select_law _"
+    )
+
     law(schedules_alternative(id, right, current, pipeline, pending, context),
       expects:
         Core.schedule_alternative(id, right, current, pipeline, pending, context) ===
