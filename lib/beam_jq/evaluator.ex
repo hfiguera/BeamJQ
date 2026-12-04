@@ -180,6 +180,11 @@ defmodule BeamJQ.Evaluator do
     run_assignment(target, current, {:update, update, state.scope}, pipeline, state)
   end
 
+  defp evaluate({:assignment, {:compound, operator}, target, right}, current, pipeline, state) do
+    continuation = {:compound_value, operator, target, current}
+    evaluate(right, current, [continuation | pipeline], state)
+  end
+
   defp evaluate(:inputs, current, pipeline, state) do
     read_input(
       state,
@@ -303,6 +308,11 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:assign_result, target, current} | pipeline], state) do
     run_assignment(target, current, {:assign, value}, pipeline, state)
+  end
+
+  defp emit(value, [{:compound_value, operator, target, current} | pipeline], state) do
+    update = compound_update(operator, {:literal, value})
+    run_assignment(target, current, {:update, update, state.scope}, pipeline, state)
   end
 
   defp emit(key, [{:index_key, container, input, optional?} | pipeline], state) do
@@ -431,21 +441,42 @@ defmodule BeamJQ.Evaluator do
   defp append_path(%{path: {keys, _}} = state, key, value),
     do: %{state | path: {[key | keys], value}}
 
+  defp compound_update(:alternative, right), do: {:alternative, :identity, right}
+  defp compound_update(operator, right), do: {:binary, operator, :identity, right}
+
   defp run_assignment(target, current, operation, pipeline, state) do
     paths = isolate(target, current, [:path_result], state, {[], current})
 
     case assign_paths(paths, current, operation, []) do
-      {{:ok, value}, source} -> emit(value, pipeline, %{state | source: source})
-      {{:error, error}, source} -> handle_error(error, pipeline, %{state | source: source})
-      {source_failure, source} -> {[source_failure], %{state | source: source, pending: []}}
+      {{:ok, root, deletions}, source} ->
+        finish_assignment(root, deletions, operation, pipeline, %{state | source: source})
+
+      {{:error, error}, source} ->
+        handle_error(error, pipeline, %{state | source: source})
+
+      {source_failure, source} ->
+        {[source_failure], %{state | source: source, pending: []}}
+    end
+  end
+
+  defp finish_assignment(root, deletions, {:update, _, _}, pipeline, %{path: {_, _}} = state) do
+    # jq reads slot 0 of its update state before applying its deferred deletions.
+    pair = {:array, [root, {:array, Enum.reverse(deletions)}]}
+    handle_error(RuntimeError.invalid_path(pair, {:index, 0}), pipeline, state)
+  end
+
+  defp finish_assignment(root, deletions, _operation, pipeline, state) do
+    # Keep array positions stable until every update has run.
+    case Path.delete(root, deletions) do
+      {:ok, value} -> emit(value, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
     end
   end
 
   defp assign_paths(paths, root, operation, deletions) do
     case advance(paths) do
       {:halt, paths} ->
-        # Keep array positions stable until every update has run.
-        {Path.delete(root, deletions), paths.source}
+        {{:ok, root, deletions}, paths.source}
 
       {[{:value, path}], paths} ->
         case assign_path(root, path, operation, deletions, paths) do

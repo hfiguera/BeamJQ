@@ -14,18 +14,22 @@ defmodule BeamJQ.Program do
           | nil
           | {:array, [literal()]}
           | Object.t()
-  @type operator ::
+  @type arithmetic_operator ::
           :add
           | :subtract
           | :multiply
           | :divide
           | :remainder
+  @type operator ::
+          arithmetic_operator()
           | :eq
           | :neq
           | :lt
           | :lte
           | :gt
           | :gte
+  @type assignment_operator ::
+          :assign | :update | {:compound, arithmetic_operator() | :alternative}
 
   @type filter ::
           :identity
@@ -41,7 +45,7 @@ defmodule BeamJQ.Program do
           | {:binary, operator(), filter(), filter()}
           | {:conditional, filter(), filter(), filter()}
           | {:alternative, filter(), filter()}
-          | {:assignment, :assign | :update, filter(), filter()}
+          | {:assignment, assignment_operator(), filter(), filter()}
           | {:try, filter(), filter()}
           | {:raise, filter()}
           | {:variable, reference()}

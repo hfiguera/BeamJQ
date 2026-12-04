@@ -6,7 +6,16 @@ defmodule BeamJQ.Compiler do
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
-  @assignments [{"|=", :update}, {"=", :assign}]
+  @assignments [
+    {"|=", :update},
+    {"=", :assign},
+    {"+=", {:compound, :add}},
+    {"-=", {:compound, :subtract}},
+    {"*=", {:compound, :multiply}},
+    {"/=", {:compound, :divide}},
+    {"%=", {:compound, :remainder}},
+    {"//=", {:compound, :alternative}}
+  ]
   @disjunction [{"or", :or}]
   @conjunction [{"and", :and}]
   @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
@@ -234,6 +243,10 @@ defmodule BeamJQ.Compiler do
   end
 
   defp read_operator(<<"//", _::binary>>, {"/", :divide}), do: nil
+
+  defp read_operator(<<symbol, ?=, _::binary>>, {<<symbol>>, _operator})
+       when symbol in [?+, ?-, ?*, ?/, ?%],
+       do: nil
 
   defp read_operator(source, {token, operator}) do
     size = byte_size(token)

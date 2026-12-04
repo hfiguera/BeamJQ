@@ -99,6 +99,8 @@ Enum.to_list(BeamJQ.stream(program, [%{"items" => [%{"count" => 2}, %{"count" =>
 # => [%{"items" => [%{"count" => 3.0}, %{"count" => 5.0}]}]
 ```
 
+The compound operators `+=`, `-=`, `*=`, `/=`, and `%=` apply arithmetic to the current value at each selected path. Use `//=` to replace a missing, `null`, or `false` value. All six operators evaluate the right-hand filter on the original input and emit one modified document for each result. For example, `(.a, .b) += .step` adds the same value to both fields, and `.timeout //= 30` sets a default timeout.
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.

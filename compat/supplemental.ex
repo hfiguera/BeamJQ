@@ -17,13 +17,200 @@ defmodule BeamJQ.Compatibility.Supplemental do
         error_cases() ++
         binding_cases() ++
         definition_cases() ++
-        reduce_cases() ++ foreach_cases() ++ assignment_cases() ++ update_assignment_cases(),
+        reduce_cases() ++
+        foreach_cases() ++
+        assignment_cases() ++ update_assignment_cases() ++ compound_assignment_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp compound_assignment_cases do
+    [
+      test(
+        "addition assignment can create and increment fields",
+        "(.count, .missing)+=2",
+        [%{"count" => 6, "missing" => 2}],
+        inputs: [%{"count" => 4}]
+      ),
+      test("subtraction assignment keeps the target as the left operand", ".n-=3", [%{"n" => -1}],
+        inputs: [%{"n" => 2}]
+      ),
+      test(
+        "multiplication assignment updates nested paths",
+        ".items[].n*=3",
+        [%{"items" => [%{"n" => 6}, %{"n" => 12}]}],
+        inputs: [%{"items" => [%{"n" => 2}, %{"n" => 4}]}]
+      ),
+      test("division assignment supports fractions", ".n/=4", [%{"n" => 1.75}],
+        inputs: [%{"n" => 7}]
+      ),
+      test("remainder assignment reuses jq's arithmetic rules", ".n%=3", [%{"n" => -2}],
+        inputs: [%{"n" => -8}]
+      ),
+      test(
+        "alternative assignment updates missing, null, and false targets",
+        "(.missing,.nil,.no,.yes,.zero,.list)//=7",
+        [%{"missing" => 7, "nil" => 7, "no" => 7, "yes" => true, "zero" => 0, "list" => []}],
+        inputs: [%{"nil" => nil, "no" => false, "yes" => true, "zero" => 0, "list" => []}]
+      ),
+      test(
+        "alternative assignment can store a false or null replacement",
+        "(.a //= false), (.a //= null)",
+        [%{"a" => false}, %{"a" => nil}]
+      ),
+      test("arithmetic assignment can replace the root", ". += 2", [10], inputs: [8]),
+      test(
+        "addition assignment supports strings and arrays",
+        "(.s += \"!\") | .a += [3]",
+        [%{"s" => "hi!", "a" => [1, 2, 3]}],
+        inputs: [%{"s" => "hi", "a" => [1, 2]}]
+      ),
+      test(
+        "subtraction assignment removes matching array elements",
+        ".a -= [2]",
+        [%{"a" => [1, 3]}],
+        inputs: [%{"a" => [1, 2, 3, 2]}]
+      ),
+      test(
+        "multiplication assignment recursively merges objects",
+        ".a *= {nested:{right:2}}",
+        [%{"a" => %{"nested" => %{"left" => 1, "right" => 2}}}],
+        inputs: [%{"a" => %{"nested" => %{"left" => 1}}}]
+      ),
+      test("division assignment splits strings", ~S'.s /= ","', [%{"s" => ["a", "b"]}],
+        inputs: [%{"s" => "a,b"}]
+      ),
+      test(
+        "arithmetic assignment runs the right side on the original input",
+        "(.a,.b) += .a",
+        [%{"a" => 4, "b" => 5}],
+        inputs: [%{"a" => 2, "b" => 3}]
+      ),
+      test(
+        "alternative assignment runs the right side on the original input",
+        ".item.value //= .fallback",
+        [%{"item" => %{"value" => 3, "fallback" => 5}, "fallback" => 3}],
+        inputs: [%{"item" => %{"value" => false, "fallback" => 5}, "fallback" => 3}]
+      ),
+      test("repeated paths read the latest target value", "(.a,.a) += 1", [%{"a" => 4}],
+        inputs: [%{"a" => 2}]
+      ),
+      test(
+        "each arithmetic operand starts from the original document",
+        "(.a,.b) *= (2,3)",
+        [%{"a" => 2, "b" => 8}, %{"a" => 3, "b" => 12}],
+        inputs: [%{"a" => 1, "b" => 4}]
+      ),
+      test(
+        "alternative assignment emits each operand branch for mixed targets",
+        "(.a,.b) //= (1,2)",
+        [%{"a" => 5, "b" => 1}, %{"a" => 5, "b" => 2}],
+        inputs: [%{"a" => 5, "b" => false}]
+      ),
+      test(
+        "alternative assignment repeats the original input for truthy targets",
+        ".a //= (1,2)",
+        [%{"a" => ""}, %{"a" => ""}],
+        inputs: [%{"a" => ""}]
+      ),
+      test(
+        "empty arithmetic operands skip the entire assignment",
+        "(.a += empty), .",
+        [%{"a" => 3}],
+        inputs: [%{"a" => 3}]
+      ),
+      test(
+        "empty alternative operands skip the entire assignment on truthy targets",
+        ".a //= empty",
+        [],
+        inputs: [%{"a" => true}]
+      ),
+      test("an empty operand skips evaluation of the target", ~S'error("target") += empty', []),
+      test(
+        "an empty target leaves the document intact for each operand",
+        "empty -= (1,2)",
+        [3, 3],
+        inputs: [3]
+      ),
+      test("optional targets skip invalid input types", ".count? += 1", [false], inputs: [false]),
+      test(
+        "alternative assignment evaluates a failing right side on a truthy target",
+        ~S'try (.a //= error("rhs")) catch .',
+        ["rhs"],
+        inputs: [%{"a" => true}]
+      ),
+      test(
+        "an arithmetic operand stream can emit before a later error",
+        ~S'try (.a += (1,error("later"))) catch .',
+        [%{"a" => 4}, "later"],
+        inputs: [%{"a" => 3}]
+      ),
+      test(
+        "an alternative operand stream can emit before a later error",
+        ~S'try (.a //= (1,error("later"))) catch .',
+        [%{"a" => true}, "later"],
+        inputs: [%{"a" => true}]
+      ),
+      test(
+        "division assignment surfaces division by zero",
+        "try (.n /= 0) catch .",
+        ["number (9) and number (0) cannot be divided because the divisor is zero"],
+        inputs: [%{"n" => 9}]
+      ),
+      test(
+        "remainder assignment surfaces division by zero",
+        "try (.n %= 0) catch .",
+        ["number (9) and number (0) cannot be divided (remainder) because the divisor is zero"],
+        inputs: [%{"n" => 9}]
+      ),
+      test(
+        "compound assignment has the same precedence as plain assignment",
+        "(.n %= 2+2), (.a //= .b // 7)",
+        [%{"a" => false, "b" => 5, "n" => 1}, %{"a" => 5, "b" => 5, "n" => 9}],
+        inputs: [%{"a" => false, "b" => 5, "n" => 9}]
+      ),
+      test(
+        "a compound operand can contain another assignment in parentheses",
+        ".a += (.n += 1 | .n)",
+        [%{"a" => 6, "n" => 3}],
+        inputs: [%{"a" => 2, "n" => 3}]
+      ),
+      test(
+        "the right side reads inputs before the target and shares its cursor",
+        "[10,20] | .[inputs] += inputs",
+        [[11, 21]],
+        inputs: [1, 0, 1],
+        null_input: true
+      ),
+      test(
+        "compound assignment respects caller bindings and filter arguments",
+        "2 as $n | def adjust(target; operand): target += operand; adjust(.a; .step + $n)",
+        [%{"a" => 9, "step" => 3}],
+        inputs: [%{"a" => 4, "step" => 3}]
+      ),
+      test(
+        "a compound assignment result is invalid as a path",
+        "try ((.a += .b) = 7) catch .",
+        [~S'Invalid path expression near attempt to access element 0 of [{"a":5,"b":5},[]]'],
+        inputs: [%{"a" => 0, "b" => 5}]
+      ),
+      test(
+        "a compound target rejects a nested update even if the value stays the same",
+        "try ((.a |= .) += 2) catch .",
+        [~S'Invalid path expression near attempt to access element 0 of [{"a":1},[]]'],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "a compound target rejects a nested deletion before applying it",
+        "try ((.a |= empty) //= 2) catch .",
+        [~S'Invalid path expression near attempt to access element 0 of [{"a":1},[["a"]]]'],
+        inputs: [%{"a" => 1}]
+      )
+    ]
   end
 
   defp assignment_cases do
