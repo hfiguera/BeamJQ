@@ -355,6 +355,8 @@ The `//` proof covers scheduling the fallback and processing any finite sequence
 
 The resolved variable-binding laws verify that writes retain the value and its origin, subsequent reads at other slots are preserved, and ordinary binding bodies receive their original input. A nested tail scope preserves the continuation's existing restoration to the caller's scope.
 
+The array iteration cursor proof covers finite arrays of any length. It yields each element at its original index, resumes with the same continuation and context, and preserves the caller's pending work.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.

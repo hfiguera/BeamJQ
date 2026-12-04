@@ -70,5 +70,16 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       exact schedules_inputs_law _ _ _ _
       """
     )
+
+    law(resumes_array_iteration(value, next, rest, index, pipeline, pending, context),
+      requires: is_integer(index),
+      expects:
+        Core.array_item([value, next | rest], index, pipeline, pending, context) ===
+          {:emit, value,
+           [{:array_items, {[next | rest], index + 1}, pipeline, context} | pending]},
+      proof: ~LEAN"""
+      exact resumes_array_iteration_law _ _ _ _ _ _ _ requires
+      """
+    )
   end
 end

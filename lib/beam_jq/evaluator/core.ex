@@ -39,6 +39,16 @@ defmodule BeamJQ.Evaluator.Core do
     {:evaluate, filter, current, pipeline, pending}
   end
 
+  def array_item([], _index, _pipeline, _pending, _context), do: :advance
+
+  def array_item([value], _index, _pipeline, pending, _context),
+    do: {:emit, value, pending}
+
+  def array_item([value, next | rest], index, pipeline, pending, context) do
+    resume = {:array_items, {[next | rest], index + 1}, pipeline, context}
+    {:emit, value, [resume | pending]}
+  end
+
   def schedule_alternative(id, right, current, pipeline, pending, context) do
     fallback = {id, :alternative_fallback, right, current, pipeline, context}
     {[{:alternative_result, id} | pipeline], [fallback | pending]}

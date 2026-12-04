@@ -5725,6 +5725,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ".[] | ., inputs",
         [1, 3, 4, 2],
         inputs: [[1, 2], 3, 4]
+      ),
+      test(
+        "nested array iteration preserves paths and resumes the caller after consuming inputs",
+        "path(.[][]), (.[][] | [., input]), .",
+        [[0, 0], [0, 1], [2, 0], [10, 1], [20, 2], [30, 3], [[10, 20], [], [30]]],
+        inputs: [[[10, 20], [], [30]], 1, 2, 3]
       )
     ]
   end

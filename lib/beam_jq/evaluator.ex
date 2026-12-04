@@ -523,11 +523,14 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:iterate, current, pipeline, state),
     do: iterate_path(current, false, pipeline, state)
 
-  defp evaluate(:array_items, {[value], index}, pipeline, state),
-    do: emit(value, pipeline, append_path(state, index, value))
+  defp evaluate(:array_items, {items, index}, pipeline, state) do
+    case Core.array_item(items, index, pipeline, state.pending, context(state)) do
+      :advance ->
+        advance(state)
 
-  defp evaluate(:array_items, {[value | rest], index}, pipeline, state) do
-    emit_item(value, index, :array_items, {rest, index + 1}, pipeline, state)
+      {:emit, value, pending} ->
+        emit(value, pipeline, append_path(%{state | pending: pending}, index, value))
+    end
   end
 
   defp evaluate(:object_items, {iterator, 1}, pipeline, state) do
@@ -1142,8 +1145,6 @@ defmodule BeamJQ.Evaluator do
       handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)
     end
   end
-
-  defp iterate([], _optional?, _pipeline, state), do: advance(state)
 
   defp iterate(array, _optional?, pipeline, state) when is_list(array),
     do: evaluate(:array_items, {array, 0}, pipeline, state)
