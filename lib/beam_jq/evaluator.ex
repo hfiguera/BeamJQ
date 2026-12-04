@@ -16,7 +16,7 @@ defmodule BeamJQ.Evaluator do
     Ordering,
     Path,
     Program,
-    RegexSplit,
+    RegexEngine,
     RuntimeError,
     Value
   }
@@ -264,6 +264,11 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:regex_split, pattern, flags}, current, pipeline, state) do
     subexpression(pattern, current, [{:regex_split_pattern, flags, current} | pipeline], state)
+  end
+
+  defp evaluate({:regex_match, pattern, flags, test}, current, pipeline, state) do
+    next = {:regex_testmode, pattern, flags, current}
+    subexpression(test, current, [next | pipeline], state)
   end
 
   defp evaluate({:string_predicate, name, pattern}, current, pipeline, state) do
@@ -650,7 +655,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(flags, [{:regex_split_flags, pattern, current} | pipeline], state) do
-    case RegexSplit.split(current, pattern, flags) do
+    case RegexEngine.split(current, pattern, flags) do
       {:ok, array, first_slice} ->
         state = prepare_navigation(state, current)
 
@@ -666,6 +671,20 @@ defmodule BeamJQ.Evaluator do
       {:error, error} ->
         handle_error(error, pipeline, state)
     end
+  end
+
+  defp emit(test, [{:regex_testmode, pattern, flags, current} | pipeline], state) do
+    next = {:regex_flags, pattern, current, test == true}
+    subexpression(flags, current, [next | pipeline], state)
+  end
+
+  defp emit(flags, [{:regex_flags, pattern, current, test?} | pipeline], state) do
+    next = {:regex_pattern, flags, current, test?}
+    subexpression(pattern, current, [next | pipeline], state)
+  end
+
+  defp emit(pattern, [{:regex_pattern, flags, current, test?} | pipeline], state) do
+    emit_operation(RegexEngine.run(current, pattern, flags, test?), pipeline, state)
   end
 
   defp emit(pattern, [{:string_predicate_result, name, current} | pipeline], state) do

@@ -55,6 +55,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
         trim_cases() ++
         codepoint_cases() ++
         split_cases() ++
+        regex_cases() ++
         join_cases() ++
         ascii_case_cases() ++
         conversion_cases() ++
@@ -64,6 +65,46 @@ defmodule BeamJQ.Compatibility.Supplemental do
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp regex_cases do
+    [
+      test(
+        "regex positions are codepoint offsets and absent captures retain their names",
+        ~S'[match("(?<head>[a-z]+)(?<last>[0-9])?";"ig") | [.offset,.length,.string,.captures | if type=="array" then map([.name,.offset,.string]) else . end]]',
+        [
+          [
+            [1, 3, "Ab2", [["head", 1, "Ab"], ["last", 3, "2"]]],
+            [6, 1, "c", [["head", 6, "c"], ["last", -1, nil]]]
+          ]
+        ],
+        inputs: ["💡Ab2 3c"]
+      ),
+      test(
+        "substitutions and regex splits use the shared matching rules",
+        ~S'[[splits("[0-9]")], [scan("[0-9]")], gsub("(?<d>[0-9])"; "[\(.d)]"), sub("[0-9]"; "-")]',
+        [[["Ab", " ", "c"], ["2", "3"], "Ab[2] [3]c", "Ab- 3c"]],
+        inputs: ["Ab2 3c"]
+      ),
+      test(
+        "match evaluates modifiers before the pattern and preserves remaining inputs",
+        ~S'("aa" | match(input;input) | .string), [inputs]',
+        ["a", [7]],
+        inputs: ["i", "A", 7],
+        null_input: true
+      ),
+      test(
+        "regex diagnostics distinguish invalid subjects, patterns and modifiers",
+        ~S'[try (1|test("a")) catch .,try ("a"|match("[")) catch .,try ("a"|test("a";"z")) catch .]',
+        [
+          [
+            "number (1) cannot be matched, as it is not a string",
+            "Regex failure: premature end of char-class",
+            "z is not a valid modifier string"
+          ]
+        ]
+      )
+    ]
   end
 
   defp destructuring_cases do

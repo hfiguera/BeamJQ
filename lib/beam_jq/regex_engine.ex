@@ -1,10 +1,12 @@
-defmodule BeamJQ.RegexSplit do
+defmodule BeamJQ.RegexEngine do
   @moduledoc false
 
   alias BeamJQ.{Object, Operators, Path, RuntimeError, Value}
 
   @flags ~c"gixmspln"
   @compile_options [:unicode, :ucp, :dupnames]
+  @group_tokens ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<([^>=!]+)>|\(\x27([^\x27]+)\x27|\((?!\?)/s
+  @extended_tokens Regex.compile!("#[^\n]*|" <> Regex.source(@group_tokens), "s")
   @diagnostics %{
     ~c"missing terminating ] for character class" => "premature end of char-class",
     ~c"missing closing parenthesis" => "end pattern with unmatched parenthesis",
@@ -19,16 +21,27 @@ defmodule BeamJQ.RegexSplit do
 
   def split(string, pattern, flags) do
     with {:ok, flags} <- Operators.binary(:add, flags, "g"),
-         :ok <- validate(string, pattern, flags),
-         {:ok, options, run, longest?} <- regex_options(flags),
-         {:ok, compiled} <- compile(pattern, options),
-         {:ok, matches} <- matches(string, pattern, compiled, options, run, longest?) do
+         {:ok, matches} <- find(string, pattern, flags, false) do
       {:ok, {:array, parts(string, matches, 0, [])}, first_slice(string, matches)}
     end
   end
 
+  def run(string, pattern, flags, test?) do
+    with {:ok, matches} <- find(string, pattern, flags, test?) do
+      {:ok, match_result(string, pattern, flags, test?, matches)}
+    end
+  end
+
+  defp find(string, pattern, flags, test?) do
+    with :ok <- validate(string, pattern, flags),
+         {:ok, options, run, longest?, global?} <- regex_options(flags || ""),
+         {:ok, compiled} <- compile(pattern, options) do
+      matches(string, pattern, compiled, options, run, longest?, global? and not test?)
+    end
+  end
+
   defp validate(string, pattern, flags)
-       when is_binary(string) and is_binary(pattern) and is_binary(flags),
+       when is_binary(string) and is_binary(pattern) and (is_binary(flags) or is_nil(flags)),
        do: :ok
 
   defp validate(string, _pattern, _flags) when not is_binary(string),
@@ -46,7 +59,7 @@ defmodule BeamJQ.RegexSplit do
     if Enum.all?(chars, &(&1 in @flags)) do
       options = @compile_options ++ Enum.flat_map(chars, &compile_option/1)
       run = if ?n in chars, do: [:notempty], else: []
-      {:ok, Enum.uniq(options), run, ?l in chars}
+      {:ok, Enum.uniq(options), run, ?l in chars, ?g in chars}
     else
       {:error, RuntimeError.from_value(flags <> " is not a valid modifier string")}
     end
@@ -64,41 +77,42 @@ defmodule BeamJQ.RegexSplit do
     end
   end
 
-  defp matches(string, "", _compiled, _options, run, _longest?) do
+  defp matches(string, "", _compiled, _options, run, _longest?, true) do
     if :notempty in run do
       {:ok, []}
     else
       # jq resumes after a zero-width match one byte later, even inside a codepoint.
       {matches, _offset} =
-        Enum.reduce(String.codepoints(string), {[{0, 0}], 0}, fn point, {matches, offset} ->
+        Enum.reduce(String.codepoints(string), {[{0, 0, []}], 0}, fn point, {matches, offset} ->
           width = byte_size(point)
           next = offset + width
-          {List.duplicate({next, 0}, width) ++ matches, next}
+          {List.duplicate({next, 0, []}, width) ++ matches, next}
         end)
 
       {:ok, Enum.reverse(matches)}
     end
   end
 
-  defp matches(string, pattern, compiled, options, run, longest?) do
+  defp matches(string, pattern, compiled, options, run, longest?, global?) do
     search =
       if longest?,
         do: {compiled, longest_patterns(string, pattern, options)},
         else: {compiled, []}
 
-    collect_matches(string, search, run, 0, [])
+    collect_matches(string, search, run, global?, 0, [])
   end
 
-  defp collect_matches(string, _search, _run, offset, matches) when offset > byte_size(string),
-    do: {:ok, Enum.reverse(matches)}
+  defp collect_matches(string, _search, _run, _global?, offset, matches)
+       when offset > byte_size(string),
+       do: {:ok, Enum.reverse(matches)}
 
-  defp collect_matches(string, {compiled, patterns} = search, run, offset, matches) do
+  defp collect_matches(string, {compiled, patterns} = search, run, global?, offset, matches) do
     case match(string, compiled, run, offset) do
       {:ok, first} ->
-        with {:ok, {start, length} = found} <- longest_match(string, patterns, run, offset, first) do
-          collect_matches(string, search, run, next_offset(string, start, length), [
-            found | matches
-          ])
+        with {:ok, {start, length, _captures} = found} <-
+               longest_match(string, patterns, run, offset, first) do
+          next = next_offset(string, global?, start, length)
+          collect_matches(string, search, run, global?, next, [found | matches])
         end
 
       :nomatch ->
@@ -112,22 +126,24 @@ defmodule BeamJQ.RegexSplit do
   defp match(string, compiled, run, offset) do
     case :re.run(string, compiled, [
            {:offset, offset},
-           {:capture, :first, :index},
+           {:capture, :all, :index},
            :report_errors | run
          ]) do
-      {:match, [range]} -> {:ok, range}
+      {:match, [{start, length} | captures]} -> {:ok, {start, length, captures}}
       :nomatch -> :nomatch
       {:error, reason} -> regex_error(to_string(reason))
     end
   end
 
-  defp next_offset(string, start, 0) when start < byte_size(string) do
+  defp next_offset(string, false, _start, _length), do: byte_size(string) + 1
+
+  defp next_offset(string, true, start, 0) when start < byte_size(string) do
     <<_::binary-size(^start), codepoint::utf8, _rest::binary>> = string
     start + byte_size(<<codepoint::utf8>>)
   end
 
-  defp next_offset(_string, start, 0), do: start + 1
-  defp next_offset(_string, start, length), do: start + length
+  defp next_offset(_string, true, start, 0), do: start + 1
+  defp next_offset(_string, true, start, length), do: start + length
 
   defp longest_patterns(string, pattern, options) do
     points = String.codepoints(string)
@@ -155,9 +171,9 @@ defmodule BeamJQ.RegexSplit do
 
   defp longest_match(_string, [], _run, _offset, best), do: {:ok, best}
 
-  defp longest_match(string, patterns, run, offset, {first_start, _} = first) do
+  defp longest_match(string, patterns, run, offset, {first_start, _, _} = first) do
     Enum.reduce_while(patterns, {:ok, first}, fn {ending, _, _} = candidate,
-                                                 {:ok, {_, size} = best} ->
+                                                 {:ok, {_, size, _} = best} ->
       # Once an end can no longer improve the best length, shorter ends cannot either.
       if ending - first_start < size do
         {:halt, {:ok, best}}
@@ -172,14 +188,15 @@ defmodule BeamJQ.RegexSplit do
          {_ending, pattern, options},
          run,
          offset,
-         {best_start, size} = best
+         {best_start, size, _captures} = best
        ) do
     result =
       with {:ok, compiled} <- compile(IO.iodata_to_binary(pattern), options),
            do: match(string, compiled, run, offset)
 
     case result do
-      {:ok, {start, length} = candidate} when {-length, start} < {-size, best_start} ->
+      {:ok, {start, length, _captures} = candidate}
+      when {-length, start} < {-size, best_start} ->
         {:cont, {:ok, candidate}}
 
       {:error, _} = error ->
@@ -194,16 +211,77 @@ defmodule BeamJQ.RegexSplit do
     Enum.reverse([binary_part(string, offset, byte_size(string) - offset) | pieces])
   end
 
-  defp parts(string, [{start, length} | rest], offset, pieces) do
+  defp parts(string, [{start, length, _captures} | rest], offset, pieces) do
     parts(string, rest, start + length, [binary_part(string, offset, start - offset) | pieces])
   end
 
   defp first_slice(_string, []), do: Object.put(Path.slice_key(nil, nil), "next", nil)
 
-  defp first_slice(string, [{start, length} | _]) do
+  defp first_slice(string, [{start, length, _captures} | _]) do
     {:ok, first} = Value.length(binary_part(string, 0, start))
     {:ok, next} = Value.length(binary_part(string, 0, start + length))
     Object.put(Path.slice_key(nil, first), "next", next)
+  end
+
+  defp match_result(_string, _pattern, _flags, true, matches), do: matches != []
+
+  defp match_result(string, pattern, flags, false, matches) do
+    names = capture_names(pattern, flags || "")
+    {:array, Enum.map(matches, &match_object(string, &1, names))}
+  end
+
+  defp capture_names(pattern, flags) do
+    tokens = if String.contains?(flags, "x"), do: @extended_tokens, else: @group_tokens
+
+    for [<<"(", _::binary>> = group | names] <- Regex.scan(tokens, pattern),
+        not String.starts_with?(group, "(?#") do
+      Enum.find(names, &(&1 != ""))
+    end
+  end
+
+  defp match_object(string, {start, length, ranges}, names) do
+    {:ok, offset} = Value.length(binary_part(string, 0, start))
+    count = max(length(names), length(ranges))
+    ranges = ranges ++ List.duplicate({-1, 0}, count - length(ranges))
+    names = names ++ List.duplicate(nil, count - length(names))
+
+    captures =
+      Enum.zip_with(ranges, names, fn range, name ->
+        capture_object(string, length, offset, range) |> Object.put("name", name)
+      end)
+
+    string |> matched_value(start, length, offset) |> Object.put("captures", {:array, captures})
+  end
+
+  defp capture_object(_string, _length, _offset, {-1, _}) do
+    %Object{}
+    |> Object.put("offset", {:number, -1})
+    |> Object.put("string", nil)
+    |> Object.put("length", {:number, 0})
+  end
+
+  defp capture_object(_string, 0, offset, _range), do: empty_capture(offset)
+
+  defp capture_object(string, _length, _offset, {start, length}) do
+    {:ok, offset} = Value.length(binary_part(string, 0, start))
+    if length == 0, do: empty_capture(offset), else: matched_value(string, start, length, offset)
+  end
+
+  defp empty_capture(offset) do
+    %Object{}
+    |> Object.put("offset", offset)
+    |> Object.put("string", "")
+    |> Object.put("length", {:number, 0})
+  end
+
+  defp matched_value(string, start, length, offset) do
+    content = binary_part(string, start, length)
+    {:ok, length} = Value.length(content)
+
+    %Object{}
+    |> Object.put("offset", offset)
+    |> Object.put("length", length)
+    |> Object.put("string", content)
   end
 
   defp regex_error(reason), do: {:error, RuntimeError.from_value("Regex failure: " <> reason)}

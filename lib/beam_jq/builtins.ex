@@ -24,6 +24,88 @@ defmodule BeamJQ.Builtins do
   # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
   @definitions %{
+    {"match", 2} => ~S"""
+    def match(re; mode): _match_impl(re; mode; false)|.[];
+    .
+    """,
+    {"match", 1} => ~S"""
+    def match($val): ($val|type) as $vt | if $vt == "string" then match($val; null)
+       elif $vt == "array" and ($val | length) > 1 then match($val[0]; $val[1])
+       elif $vt == "array" and ($val | length) > 0 then match($val[0]; null)
+       else error( $vt + " not a string or array") end;
+    .
+    """,
+    {"test", 2} => ~S"""
+    def test(re; mode): _match_impl(re; mode; true);
+    .
+    """,
+    {"test", 1} => ~S"""
+    def test($val): ($val|type) as $vt | if $vt == "string" then test($val; null)
+       elif $vt == "array" and ($val | length) > 1 then test($val[0]; $val[1])
+       elif $vt == "array" and ($val | length) > 0 then test($val[0]; null)
+       else error( $vt + " not a string or array") end;
+    .
+    """,
+    {"capture", 2} => ~S"""
+    def capture(re; mods): match(re; mods) | reduce ( .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair ({}; . + $pair);
+    .
+    """,
+    {"capture", 1} => ~S"""
+    def capture($val): ($val|type) as $vt | if $vt == "string" then capture($val; null)
+       elif $vt == "array" and ($val | length) > 1 then capture($val[0]; $val[1])
+       elif $vt == "array" and ($val | length) > 0 then capture($val[0]; null)
+       else error( $vt + " not a string or array") end;
+    .
+    """,
+    {"scan", 2} => ~S"""
+    def scan($re; $flags):
+      match($re; "g" + $flags)
+        | if (.captures|length > 0)
+          then [ .captures | .[] | .string ]
+          else .string
+          end;
+    .
+    """,
+    {"scan", 1} => ~S"""
+    def scan($re): scan($re; null);
+    .
+    """,
+    {"splits", 2} => ~S"""
+    def splits($re; $flags):
+      .[foreach (match($re; $flags+"g"), null) as {$offset, $length}
+          (null; {start: .next, end: $offset, next: ($offset+$length)})];
+    .
+    """,
+    {"splits", 1} => ~S"""
+    def splits($re): splits($re; null);
+    .
+    """,
+    {"sub", 3} => ~S"""
+    def sub($re; s; $flags):
+       . as $in
+       | (reduce match($re; $flags) as $edit
+            ({result: [], previous: 0};
+                $in[ .previous: ($edit | .offset) ] as $gap
+                | [reduce ( $edit | .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair
+                     ({}; . + $pair) | s ] as $inserts
+                | reduce range(0; $inserts|length) as $ix (.; .result[$ix] += $gap + $inserts[$ix])
+                | .previous = ($edit | .offset + .length ) )
+              | .result[] + $in[.previous:] )
+          // $in;
+    .
+    """,
+    {"sub", 2} => ~S"""
+    def sub($re; s): sub($re; s; "");
+    .
+    """,
+    {"gsub", 3} => ~S"""
+    def gsub($re; s; flags): sub($re; s; flags + "g");
+    .
+    """,
+    {"gsub", 2} => ~S"""
+    def gsub($re; s): sub($re; s; "g");
+    .
+    """,
     {"del", 1} => ~S"""
     def del(f): delpaths([path(f)]);
     .

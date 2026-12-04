@@ -227,6 +227,10 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
   defp resolve_builtin({"format", 1}, [name]), do: {:ok, {:format_filter, name}}
+
+  defp resolve_builtin({"_match_impl", 3}, [pattern, flags, test]),
+    do: {:ok, {:regex_match, pattern, flags, test}}
+
   defp resolve_builtin({"path", 1}, [target]), do: {:ok, {:path, target}}
   defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
