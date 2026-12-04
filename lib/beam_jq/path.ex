@@ -2,7 +2,7 @@ defmodule BeamJQ.Path do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Comparison, Number, Object, RuntimeError}
+  alias BeamJQ.{Comparison, Number, Object, ObjectDeletion, RuntimeError}
 
   @min_index -2_147_483_648
   @max_index 2_147_483_647
@@ -68,14 +68,29 @@ defmodule BeamJQ.Path do
   end
 
   def delete(root, paths) when is_array(paths) do
-    paths = Enum.sort(items(paths), &(Comparison.compare(&1, &2) != :gt))
+    paths = items(paths)
+
+    case ObjectDeletion.prepare(paths, @max_depth) do
+      {:ok, plan} ->
+        case ObjectDeletion.delete(root, plan) do
+          {:ok, _, _} = deleted -> deleted
+          :fallback -> delete_mixed(root, paths)
+        end
+
+      :fallback ->
+        delete_mixed(root, paths)
+    end
+  end
+
+  def delete(_root, _paths), do: error("Paths must be specified as an array")
+
+  defp delete_mixed(root, paths) do
+    paths = Enum.sort(paths, &(Comparison.compare(&1, &2) != :gt))
 
     with {:ok, paths} <- validate_paths(paths, []) do
       delete_sorted(root, paths)
     end
   end
-
-  def delete(_root, _paths), do: error("Paths must be specified as an array")
 
   defp validate_path(path) when is_array(path), do: validate_depth(items(path))
   defp validate_path(_path), do: error("Path must be specified as an array")
