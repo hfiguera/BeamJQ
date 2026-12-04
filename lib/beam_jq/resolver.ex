@@ -5,6 +5,7 @@ defmodule BeamJQ.Resolver do
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
     {"empty", 0} => :empty,
+    {"flatten", 0} => :flatten,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
     {"length", 0} => :length,
@@ -184,6 +185,12 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({name, 2}, [generator, condition]) when name in ["any", "all"],
     do: {:ok, {:quantify, name == "any", generator, condition}}
+
+  defp resolve_builtin({"flatten", 1}, [depth]), do: {:ok, {:flatten, depth}}
+  defp resolve_builtin({"range", 1}, [stop]), do: {:ok, {:range, {:literal, 0}, stop}}
+  defp resolve_builtin({"range", 2}, [start, stop]), do: {:ok, {:range, start, stop}}
+  defp resolve_builtin({"range", 3}, [start, stop, step]), do: {:ok, {:range, start, stop, step}}
+  defp resolve_builtin({"limit", 2}, [count, generator]), do: {:ok, {:limit, count, generator}}
 
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 

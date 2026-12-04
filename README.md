@@ -169,6 +169,18 @@ Enum.to_list(BeamJQ.stream(program, [[1, 2, 3]]))
 # => [[6.0, true, true]]
 ```
 
+Use `flatten` to collapse nested arrays in order. Use `flatten(depth)` to collapse up to that many levels. Both forms also accept an object and flatten its values into an array. Objects encountered inside the input remain intact.
+
+Use `range(end)` to stream numbers from zero, or `range(start; end)` to set the starting value. Both forms step by one. Use `range(start; end; step)` for a custom increment, including negative and fractional steps. The end is exclusive and a zero step emits no results.
+
+Use `limit(count; generator)` to emit up to that many results from a filter. It stops the generator once it reaches the count. Zero skips the generator, negative counts raise an error, and positive fractional counts round up.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[limit(3; range(8; 0; -2))]")
+Enum.to_list(BeamJQ.stream(program, [nil]))
+# => [[8, 6.0, 4.0]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

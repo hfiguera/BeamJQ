@@ -46,6 +46,13 @@ defmodule BeamJQ.Number do
   def compare(left, {:number, _} = right), do: order(double(left), double(right))
   def compare(left, right), do: Decimal.compare(left, right)
 
+  # The native jq range compares double bounds using IEEE >=, which is false for NaN.
+  def double_gte?(left, right) do
+    left = double(left)
+    right = double(right)
+    left != :nan and right != :nan and order(left, right) != :lt
+  end
+
   defp order(:nan, _right), do: :lt
   defp order(_left, :nan), do: :gt
   defp order(left, right) when left == right, do: :eq

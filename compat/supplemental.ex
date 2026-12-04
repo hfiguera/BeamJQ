@@ -38,13 +38,237 @@ defmodule BeamJQ.Compatibility.Supplemental do
         sort_by_cases() ++
         group_by_cases() ++
         unique_cases() ++
-        extrema_cases() ++ extrema_by_cases() ++ add_cases() ++ quantifier_cases(),
+        extrema_cases() ++
+        extrema_by_cases() ++
+        add_cases() ++ quantifier_cases() ++ flatten_cases() ++ range_cases() ++ limit_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp flatten_cases do
+    [
+      test(
+        "flatten collapses arrays through the requested depth and keeps objects intact",
+        "[flatten, flatten(0), flatten(1), flatten(2)]",
+        [
+          [
+            [1, 2, 3, %{"x" => [4]}],
+            [1, [2, [3]], [], %{"x" => [4]}],
+            [1, 2, [3], %{"x" => [4]}],
+            [1, 2, 3, %{"x" => [4]}]
+          ]
+        ],
+        inputs: [[1, [2, [3]], [], %{"x" => [4]}]]
+      ),
+      test(
+        "flatten walks an object's values in insertion order",
+        "{z:[1,[2]],a:{b:[3]},y:4} | flatten",
+        [[1, 2, %{"b" => [3]}, 4]]
+      ),
+      test("flatten yields an empty array for empty containers", "flatten", [[], []],
+        inputs: [[], %{}]
+      ),
+      test(
+        "each depth result flattens the original input independently",
+        "(.depths) as $d | .items | flatten($d[])",
+        [[[1, [2]]], [1, [2]], [1, 2]],
+        inputs: [%{"depths" => [0, 1, 0.5], "items" => [[1, [2]]]}]
+      ),
+      test("flatten skips the input when the depth emits no results", "flatten(empty)", []),
+      test(
+        "flatten rejects negative depths and fails subtraction only at a nested array",
+        ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
+        [
+          [
+            "flatten depth must not be negative",
+            "flatten depth must not be negative",
+            ~S'string ("x") and number (1) cannot be subtracted',
+            [1]
+          ]
+        ]
+      ),
+      test(
+        "flatten rejects scalar inputs with the iteration error",
+        "try flatten catch .",
+        ["Cannot iterate over number (3)", "Cannot iterate over null (null)"],
+        inputs: [3, nil]
+      ),
+      test(
+        "flatten participates in path validation",
+        "[try path(flatten(0)) catch ., try path([1] | flatten) catch .]",
+        [
+          [
+            "Invalid path expression with result [1]",
+            "Invalid path expression near attempt to iterate through [1]"
+          ]
+        ],
+        inputs: [[1]]
+      )
+    ]
+  end
+
+  defp range_cases do
+    [
+      test("range starts at zero and excludes its end", "[range(.)]", [[0, 1, 2], [], []],
+        inputs: [3, 0, -1]
+      ),
+      test(
+        "range supports fractional bounds and positive, negative, and zero steps",
+        "[range(1.5;4.1),range(6;0;-2),range(0;4;0),range(5;1),range(0;3;0.75),range(0;4;-1)]",
+        [[1.5, 2.5, 3.5, 6, 4, 2, 0, 0.75, 1.5, 2.25]]
+      ),
+      test(
+        "two-argument range evaluates the end filter for each start result",
+        "[range((1,2); (3,4))]",
+        [[1, 2, 1, 2, 3, 2, 2, 3]]
+      ),
+      test(
+        "three-argument range evaluates start, stop, and step filters in order",
+        "[range((1,2); (3,4); (1,2))]",
+        [[1, 2, 1, 1, 2, 3, 1, 3, 2, 2, 2, 3, 2]]
+      ),
+      test(
+        "range arguments receive the original input",
+        "[range(.start; .stop), range(.start; .stop; .step)]",
+        [[1, 2, 3, 4, 1, 3]],
+        inputs: [%{"start" => 1, "stop" => 5, "step" => 2}]
+      ),
+      test(
+        "all range arguments can consume the shared input cursor",
+        "range(limit(1;inputs); limit(1;inputs); limit(1;inputs)), [inputs]",
+        [1, 3, 5, [8]],
+        inputs: [1, 6, 2, 8],
+        null_input: true
+      ),
+      test(
+        "empty range argument filters emit nothing",
+        "[range(empty), range(1;empty), range(1;4;empty)]",
+        [[]]
+      ),
+      test(
+        "native range bounds must be numeric",
+        ~S'[try range(null) catch ., try range("x"; 2) catch ., try range(0; []) catch .]',
+        [List.duplicate("Range bounds must be numeric", 3)]
+      ),
+      test(
+        "stepped range uses jq comparison and addition even with mixed types",
+        ~S'[range(null;3;1), limit(2;range("a";"b";"z"))]',
+        [[nil, 1, 2, "a", "az"]]
+      ),
+      test(
+        "a failed range increment preserves the previously emitted value",
+        ~S'try range("a"; "d"; 1) catch .',
+        ["a", ~S'string ("a") and number (1) cannot be added']
+      ),
+      test(
+        "native range preserves the first exact literal and compares subsequent doubles",
+        "[limit(2;range(9007199254740993;9007199254740994))]",
+        [[9_007_199_254_740_993, 9_007_199_254_740_992]]
+      ),
+      test(
+        "NaN does not stop a native range",
+        "(0*(1e308*1e308)) as $nan | [[limit(2; range($nan; 3))], [limit(2; range(1; $nan))]]",
+        [[[nil, nil], [1, 2]]]
+      ),
+      test(
+        "native range starts at a selected path before computing the next value",
+        "try path(range(.a; 3)) catch .",
+        [["a"], "Invalid path expression with result 2"],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "native range passes the original input to the end filter even after creating zero",
+        "[try path(range(.a)) catch ., try path(range(0; .a)) catch ., try path(range(2)) catch .]",
+        [
+          [
+            ~S'Cannot index number with string ("a")',
+            ~S'Cannot index number with string ("a")',
+            "Invalid path expression with result 0"
+          ]
+        ],
+        inputs: [0]
+      ),
+      test(
+        "user definitions shadow matching arities of the new builtins",
+        ~S'def range(a;b): 99; def flatten: "shadowed"; def limit(a;b): "shadowed"; [range(3),range(1;3),range(1;3;1),flatten,flatten(1),limit(1;range(3))]',
+        [[0, 1, 2, 99, 1, 2, "shadowed", [1, 2], "shadowed"]],
+        inputs: [[[1], [2]]]
+      )
+    ]
+  end
+
+  defp limit_cases do
+    [
+      test(
+        "limit handles an exhausted generator, an empty generator, and a shorter count",
+        "[limit(6; .[]), limit(2; .[]), limit(3; empty)]",
+        [[1, 2, 3, 1, 2]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "limit skips its generator on an empty or zero count",
+        ~S'[limit(empty; error("unused")), limit(0; error("unused"))]',
+        [[]]
+      ),
+      test(
+        "limit stops before a later generator error, including with a fractional count",
+        ~S'[limit(2.2; (1,2,3,error("late"))), limit(1; range("a";"d";1))]',
+        [[1, 2, 3, "a"]]
+      ),
+      test(
+        "limit treats each result of the count filter as a new limit",
+        "[limit((0,1,2); .[])]",
+        [[1, 1, 2]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "limit leaves the rest of a shared input stream for later filters",
+        "limit(2; inputs), [inputs]",
+        [1, 2, [3, 4]],
+        inputs: [1, 2, 3, 4],
+        null_input: true
+      ),
+      test(
+        "nested limits stop only their own generator",
+        "[limit(1; limit(3; range(99))), limit(3; (limit(1; range(99)),range(10;15)))]",
+        [[0, 0, 10, 11]]
+      ),
+      test(
+        "limit's final item can still emit each downstream result",
+        "[limit(1; 1) | (., .+1), 3]",
+        [[1, 2, 3]]
+      ),
+      test(
+        "limit preserves a generator's own error handling until it stops",
+        ~S'[limit(1; try (1, error("late")) catch .), limit(2; try (1, error("seen")) catch .)]',
+        [[1, 1, "seen"]]
+      ),
+      test(
+        "limit reports generator errors before the count is reached",
+        ~S'try limit(3; (1, error("seen"), 3)) catch .',
+        [1, "seen"]
+      ),
+      test(
+        "limit checks negative counts before evaluating the generator",
+        ~S'[try limit(-1; error("unused")) catch ., try limit(null; .) catch .]',
+        [List.duplicate("limit doesn't support negative count", 2)]
+      ),
+      test(
+        "positive nonnumeric counts fail subtraction only when the generator emits a result",
+        ~S'[limit("x"; empty), try limit("x"; 1) catch .]',
+        [[~S'string ("x") and number (1) cannot be subtracted']]
+      ),
+      test(
+        "limit preserves emitted paths without including the count filter's path",
+        "[path(limit(2;.[])), path(limit(.n;.a[]))]",
+        [[["a"], ["b"], ["a", 0], ["a", 1]]],
+        inputs: [%{"a" => [1, 2, 3], "b" => 4, "n" => 2}]
+      )
+    ]
   end
 
   defp add_cases do

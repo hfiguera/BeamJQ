@@ -34,6 +34,7 @@ defmodule BeamJQ.Program do
   @type filter ::
           :identity
           | :empty
+          | :flatten
           | :inputs
           | :iterate
           | :keys
@@ -59,6 +60,10 @@ defmodule BeamJQ.Program do
           | {:order, :sort | :unique | :min | :max}
           | {:order_by, :sort | :group | :unique | :min | :max, filter()}
           | {:quantify, boolean(), filter(), filter()}
+          | {:flatten, filter()}
+          | {:range, filter(), filter()}
+          | {:range, filter(), filter(), filter()}
+          | {:limit, filter(), filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

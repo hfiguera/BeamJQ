@@ -1,7 +1,21 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  alias BeamJQ.{Decimal, Number, Object, Operators, Ordering, Path, Program, RuntimeError, Value}
+  import BeamJQ.Number, only: [is_numeric: 1]
+
+  alias BeamJQ.{
+    Comparison,
+    Decimal,
+    Flatten,
+    Number,
+    Object,
+    Operators,
+    Ordering,
+    Path,
+    Program,
+    RuntimeError,
+    Value
+  }
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -41,7 +55,8 @@ defmodule BeamJQ.Evaluator do
     advance(%{state | pending: pending})
   end
 
-  defp advance(%{pending: [{_id, {:reduce_input, _current}} | pending]} = state) do
+  defp advance(%{pending: [{_id, {frame, _value}} | pending]} = state)
+       when frame in [:reduce_input, :limit_remaining] do
     advance(%{state | pending: pending})
   end
 
@@ -126,6 +141,35 @@ defmodule BeamJQ.Evaluator do
       )
 
     finish_quantifier(advance(scan), decisive, pipeline, state)
+  end
+
+  defp evaluate(:flatten, current, pipeline, state),
+    do: flatten(current, :unbounded, pipeline, state)
+
+  defp evaluate({:flatten, depth}, current, pipeline, state) do
+    subexpression(depth, current, [{:flatten_depth, current} | pipeline], state)
+  end
+
+  defp evaluate({:range, start, stop}, current, pipeline, state) do
+    evaluate(start, current, [{:range_start, stop, current, state.path} | pipeline], state)
+  end
+
+  defp evaluate({:range, start, stop, step}, current, pipeline, state) do
+    subexpression(start, current, [{:stepped_start, stop, step, current} | pipeline], state)
+  end
+
+  defp evaluate(:range_next, {current, stop, mode}, pipeline, state) do
+    step = range_step(mode)
+
+    emit_operation(
+      Operators.binary(:add, current, step),
+      [{:range_continue, stop, mode} | pipeline],
+      state
+    )
+  end
+
+  defp evaluate({:limit, count, generator}, current, pipeline, state) do
+    subexpression(count, current, [{:limit_count, generator, current} | pipeline], state)
   end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
@@ -453,6 +497,80 @@ defmodule BeamJQ.Evaluator do
     if truthy?(value) == decisive, do: emit(decisive, pipeline, state), else: advance(state)
   end
 
+  defp emit(depth, [{:flatten_depth, current} | pipeline], state) do
+    if Comparison.compare(depth, 0) == :lt do
+      handle_error(RuntimeError.from_value("flatten depth must not be negative"), pipeline, state)
+    else
+      flatten(current, depth, pipeline, state)
+    end
+  end
+
+  defp emit(start, [{:range_start, stop, current, input_path} | pipeline], state) do
+    {path, replaced?} = range_stop_path(state.path, input_path)
+    evaluate(stop, current, [{:range_stop, start, replaced?} | pipeline], %{state | path: path})
+  end
+
+  defp emit(stop, [{:range_stop, start, replaced?} | pipeline], state)
+       when is_numeric(start) and is_numeric(stop) do
+    if replaced? do
+      emit_changed(start, [{:range_continue, stop, :unit} | pipeline], state)
+    else
+      run_range(start, stop, :unit, pipeline, state)
+    end
+  end
+
+  defp emit(_stop, [{:range_stop, _start, _replaced?} | pipeline], state) do
+    handle_error(RuntimeError.from_value("Range bounds must be numeric"), pipeline, state)
+  end
+
+  defp emit(start, [{:stepped_start, stop, step, current} | pipeline], state) do
+    subexpression(stop, current, [{:stepped_stop, start, step, current} | pipeline], state)
+  end
+
+  defp emit(stop, [{:stepped_stop, start, step, current} | pipeline], state) do
+    subexpression(step, current, [{:stepped_step, start, stop} | pipeline], state)
+  end
+
+  defp emit(step, [{:stepped_step, start, stop} | pipeline], state) do
+    case Comparison.compare(step, 0) do
+      :gt -> run_range(start, stop, {:lt, step}, pipeline, state)
+      :lt -> run_range(start, stop, {:gt, step}, pipeline, state)
+      :eq -> advance(state)
+    end
+  end
+
+  defp emit(value, [{:range_continue, stop, mode} | pipeline], state) do
+    run_range(value, stop, mode, pipeline, state)
+  end
+
+  defp emit(count, [{:limit_count, generator, current} | pipeline], state) do
+    case Comparison.compare(count, 0) do
+      :gt ->
+        id = make_ref()
+        pending = [{id, {:limit_remaining, count}} | state.pending]
+        evaluate(generator, current, [{:limit_item, id} | pipeline], %{state | pending: pending})
+
+      :eq ->
+        advance(state)
+
+      :lt ->
+        error = RuntimeError.from_value("limit doesn't support negative count")
+        handle_error(error, pipeline, state)
+    end
+  end
+
+  defp emit(value, [{:limit_item, id} | pipeline], state) do
+    {^id, {:limit_remaining, count}} = List.keyfind(state.pending, id, 0)
+
+    case Operators.binary(:subtract, count, 1) do
+      {:ok, remaining} ->
+        emit(value, pipeline, %{state | pending: limit_pending(state.pending, id, remaining)})
+
+      {:error, error} ->
+        handle_error(error, pipeline, state)
+    end
+  end
+
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
   defp emit(value, [{:alternative_result, _id} | _pipeline], state) when value in [false, nil],
@@ -504,6 +622,49 @@ defmodule BeamJQ.Evaluator do
 
   defp emit_operation({:ok, value}, pipeline, state), do: emit_changed(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
+
+  defp flatten(current, depth, pipeline, state) do
+    state = prepare_navigation(state, current)
+
+    if path_intact?(state.path, current) do
+      emit_operation(Flatten.run(current, depth), pipeline, state)
+    else
+      handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)
+    end
+  end
+
+  defp run_range(current, stop, mode, pipeline, state) do
+    if range_finished?(current, stop, mode) do
+      advance(state)
+    else
+      emit(current, pipeline, defer(:range_next, {current, stop, mode}, pipeline, state))
+    end
+  end
+
+  defp range_finished?(current, stop, :unit), do: Number.double_gte?(current, stop)
+
+  defp range_finished?(current, stop, {direction, _step}),
+    do: Comparison.compare(current, stop) != direction
+
+  defp range_step(:unit), do: 1
+  defp range_step({_direction, step}), do: step
+
+  # Replacing the start value does not replace the original input passed to the end filter.
+  defp range_stop_path({keys, :replaced, mode}, {keys, expected, mode} = path)
+       when expected != :replaced,
+       do: {path, true}
+
+  defp range_stop_path(path, _input_path), do: {path, false}
+
+  defp limit_pending(pending, id, remaining) do
+    if Comparison.compare(remaining, 0) == :gt do
+      List.keyreplace(pending, id, 0, {id, {:limit_remaining, remaining}})
+    else
+      # Drop only the generator's alternatives. Count branches and callers remain pending.
+      [{^id, _frame} | rest] = Enum.drop_while(pending, &(not match?({^id, _}, &1)))
+      rest
+    end
+  end
 
   # Extrema return an existing value from the array and can preserve its path identity.
   defp emit_order(mode, {:ok, value}, pipeline, %{path: {_, expected, _}} = state)
