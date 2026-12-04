@@ -4050,6 +4050,24 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2]]
       ),
       test(
+        "delpaths sorts interleaved field, alias, and negative slice paths",
+        ~S'delpaths([["rows",1,1],["numbers",{start:-2.5,end:-1.5},1],["rows",0],["rows",-1,0]])',
+        [%{"rows" => [[7, 9]], "keep" => true, "numbers" => [0, 2]}],
+        inputs: [%{"rows" => [10, [6, 7, 8, 9]], "keep" => true, "numbers" => [0, 1, 2]}]
+      ),
+      test(
+        "delpaths rounds negative bounds after adding the array length",
+        "delpaths([[{start:-1e-20,end:null}]]), delpaths([[{start:-100.25,end:-0.75}]])",
+        [[0, 1, 2], []],
+        inputs: [[0, 1, 2]]
+      ),
+      test(
+        "delpaths handles NaN selectors alongside ordered indices",
+        "delpaths([[nan],[2],[0]])",
+        [[1]],
+        inputs: [[0, 1, 2]]
+      ),
+      test(
         "an empty path array keeps the root and a root path deletes it",
         "delpaths([]), delpaths([[]])",
         [6, nil],

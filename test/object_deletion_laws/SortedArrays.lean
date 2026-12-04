@@ -85,7 +85,7 @@ private theorem index_negative : «index/1» (.integer (-1)) = .ok (.integer (-1
   have upper : compare (-1 : Int) 2147483647 = .lt := by decide +kernel
   simp [double_negative, truncate, «min/2», «max/2», lower, upper]
 
-private def arrayList (values : List Term) : Term := array (Term.list values)
+def arrayList (values : List Term) : Term := array (Term.list values)
 
 private theorem at_second (other value : Term) :
     «array_at_position/2» (Term.list [other, value]) (.integer 1) = .ok value := by
@@ -256,18 +256,18 @@ theorem sequential_alias_law (unrelated first second third suffix size : Term)
   rw [result, Lynx.Except.ok_bind]
   simp [«=:=/2»]
 
-private def lowerFraction : Term := .float ⟨false, 1022, 0⟩
-private def upperFraction : Term := .float ⟨false, 1023, 2251799813685248⟩
+def lowerFraction : Term := .float ⟨false, 1022, 0⟩
+def upperFraction : Term := .float ⟨false, 1023, 2251799813685248⟩
 
-private def fractionalKey : Term :=
-  match «slice_key/2» lowerFraction upperFraction with
+def sliceKey (first last : Term) : Term :=
+  match «slice_key/2» first last with
   | .ok key => key
   | .error _ => .nil
 
-private theorem slice_key_resolves :
-    «slice_key/2» lowerFraction upperFraction = .ok fractionalKey := by rfl
+theorem slice_key_resolves (first last : Term) :
+    «slice_key/2» first last = .ok (sliceKey first last) := by rfl
 
-private theorem float_identity (value : Term.FiniteFloat) :
+theorem float_identity (value : Term.FiniteFloat) :
     Elixir.BeamJQ.Number.«double/1» (.float value) = .ok (.float value) := by
   unfold Elixir.BeamJQ.Number.«double/1»
   rfl
@@ -346,8 +346,67 @@ theorem in_bounds_float (raw : Term.FiniteFloat) (size : Int) (default : Term)
   simp [float_identity, «is_number/1», Term.true, Term.false, «clip_bound/2», «position/2», «</2»,
     «min/2», «max/2», above, below, okValue]
 
-private theorem resolves_fractional_range :
-    «slice_range/2» (.integer 3) fractionalKey = .ok (.tuple #[.atom "ok", .integer 0, .integer 2]) := by
+theorem resolves_fractional_range {first last : Term}
+    (lowerBound : «slice_bound/3» first (.integer 3) (.integer 0) = .ok (okValue lowerFraction))
+    (upperBound : «slice_bound/3» last (.integer 3) (.integer 3) = .ok (okValue upperFraction)) :
+    «slice_range/2» (.integer 3) (sliceKey first last) = .ok (.tuple #[.atom "ok", .integer 0, .integer 2]) := by
+  let endKey := Term.bitstring ⟨#[101, 110, 100]⟩ 0 (by decide)
+  let startKey := Term.bitstring ⟨#[115, 116, 97, 114, 116]⟩ 0 (by decide)
+  have ready : ∃ fields, Elixir.BeamJQ.Object.«fields/1» (sliceKey first last) = .ok fields ∧
+      Term.getMapKeys [endKey, startKey] fields = [last, first] := by
+    exact ⟨_, rfl, rfl⟩
+  obtain ⟨fields, read, bounds⟩ := ready
+  unfold «slice_range/2»
+  simp only [read, Lynx.Except.ok_bind, endKey, startKey, bounds, lowerBound, upperBound, okValue]
+  have firstRat : (⟨false, 1022, 0⟩ : Term.FiniteFloat).toRat.floor = 0 := by decide +kernel
+  have lastRat : (⟨false, 1023, 2251799813685248⟩ : Term.FiniteFloat).toRat.ceil = 2 := by decide +kernel
+  have proper : compare (0 : Int) 2 = .lt := by decide +kernel
+  simp [«slice_span/2», lowerFraction, upperFraction, «floor/1», «ceil/1», «max/2», firstRat, lastRat, proper]
+
+private theorem fractional_key_map (first last : Term) : ∃ entries, sliceKey first last = .map entries :=
+  ⟨_, rfl⟩
+
+private theorem read_fractional (first second third start stop : Term)
+    (resolved : «slice_range/2» (.integer 3) (sliceKey start stop) =
+      .ok (.tuple #[.atom "ok", .integer 0, .integer 2])) :
+    «access/2» (arrayList [first, second, third]) (sliceKey start stop) =
+      .ok (okValue (arrayList [first, second])) := by
+  obtain ⟨entries, shape⟩ := fractional_key_map start stop
+  rw [shape] at resolved ⊢
+  conv => lhs; unfold «access/2» arrayList array
+  unfold «access/2»
+  simp [resolved, «slice/3», «-/2», «length/1», arrayList, array, okValue]
+  rfl
+
+private theorem write_fractional (first second third start stop : Term)
+    (resolved : «slice_range/2» (.integer 3) (sliceKey start stop) =
+      .ok (.tuple #[.atom "ok", .integer 0, .integer 2])) :
+    «put/3» (arrayList [first, second, third]) (sliceKey start stop) (arrayList [first]) =
+      .ok (okValue (arrayList [first, third])) := by
+  obtain ⟨entries, shape⟩ := fractional_key_map start stop
+  rw [shape] at resolved ⊢
+  conv => lhs; unfold «put/3» arrayList array
+  unfold «put/3»
+  simp [resolved, «splice/4», «length/1», «items/1», arrayList, array, okValue]
+  rfl
+
+theorem delete_resolved_fractional (first second third start stop : Term)
+    (resolved : «slice_range/2» (.integer 3) (sliceKey start stop) =
+      .ok (.tuple #[.atom "ok", .integer 0, .integer 2])) :
+    «delete_sorted/2» (arrayList [first, second, third]) (Term.list [Term.list [sliceKey start stop, .integer 1]]) =
+      .ok (success (arrayList [first, third]) true) := by
+  have inner : Walk (arrayList [first, second]) (Term.list [Term.list [.integer 1]]) (arrayList [first]) true := by
+    have run := terminal_walk [first, second] (.integer 1) (position_one [first, second])
+    simpa [survivors, covered] using run
+  have finish : Groups (arrayList [first, third]) .nil [] true (arrayList [first, third]) true := by
+    exact Groups.finish (keys := []) (changed := true) (by unfold «delete_keys/2»; rfl)
+  have group := Groups.edit (changed := false) (path := .cons (.integer 1) .nil) (by simp) Prefix.last
+    (Child.replace (read_fractional first second third start stop resolved) (by simp [arrayList, array, nilValue])
+      inner (write_fractional first second third start stop resolved)) finish
+  exact replay_sorted (paths := [[sliceKey start stop, .integer 1]]) (by simp) (Walk.run group)
+
+theorem fractional_slice_law (first second third : Term) :
+    «fractional_slice_traversal:ensures/3» first second third = .ok Term.true := by
   have lowerBound : «slice_bound/3» lowerFraction (.integer 3) (.integer 0) =
       .ok (okValue lowerFraction) := by
     apply in_bounds_float
@@ -358,61 +417,14 @@ private theorem resolves_fractional_range :
     apply in_bounds_float
     · rw [Term.compare_step]; decide +kernel
     · rw [Term.compare_step]; decide +kernel
-  let endKey := Term.bitstring ⟨#[101, 110, 100]⟩ 0 (by decide)
-  let startKey := Term.bitstring ⟨#[115, 116, 97, 114, 116]⟩ 0 (by decide)
-  have ready : ∃ fields, Elixir.BeamJQ.Object.«fields/1» fractionalKey = .ok fields ∧
-      Term.getMapKeys [endKey, startKey] fields = [upperFraction, lowerFraction] := by
-    exact ⟨_, rfl, rfl⟩
-  obtain ⟨fields, read, bounds⟩ := ready
-  unfold «slice_range/2»
-  simp only [read, Lynx.Except.ok_bind, endKey, startKey, bounds, lowerBound, upperBound, okValue]
-  have firstRat : (⟨false, 1022, 0⟩ : Term.FiniteFloat).toRat.floor = 0 := by decide +kernel
-  have lastRat : (⟨false, 1023, 2251799813685248⟩ : Term.FiniteFloat).toRat.ceil = 2 := by decide +kernel
-  have proper : compare (0 : Int) 2 = .lt := by decide +kernel
-  simp [«slice_span/2», lowerFraction, upperFraction, «floor/1», «ceil/1», «max/2», firstRat, lastRat, proper]
-
-private theorem fractional_key_map : ∃ entries, fractionalKey = .map entries := by exact ⟨_, rfl⟩
-
-private theorem read_fractional (first second third : Term) :
-    «access/2» (arrayList [first, second, third]) fractionalKey =
-      .ok (okValue (arrayList [first, second])) := by
-  have range := resolves_fractional_range
-  obtain ⟨entries, shape⟩ := fractional_key_map
-  rw [shape] at range ⊢
-  conv => lhs; unfold «access/2» arrayList array
-  unfold «access/2»
-  simp [range, «slice/3», «-/2», «length/1», arrayList, array, okValue]
-  rfl
-
-private theorem write_fractional (first second third : Term) :
-    «put/3» (arrayList [first, second, third]) fractionalKey (arrayList [first]) =
-      .ok (okValue (arrayList [first, third])) := by
-  have range := resolves_fractional_range
-  obtain ⟨entries, shape⟩ := fractional_key_map
-  rw [shape] at range ⊢
-  conv => lhs; unfold «put/3» arrayList array
-  unfold «put/3»
-  simp [range, «splice/4», «length/1», «items/1», arrayList, array, okValue]
-  rfl
-
-theorem fractional_slice_law (first second third : Term) :
-    «fractional_slice_traversal:ensures/3» first second third = .ok Term.true := by
-  have inner : Walk (arrayList [first, second]) (Term.list [Term.list [.integer 1]]) (arrayList [first]) true := by
-    have run := terminal_walk [first, second] (.integer 1) (position_one [first, second])
-    simpa [survivors, covered] using run
-  have finish : Groups (arrayList [first, third]) .nil [] true (arrayList [first, third]) true := by
-    exact Groups.finish (keys := []) (changed := true) (by unfold «delete_keys/2»; rfl)
-  have group := Groups.edit (changed := false) (path := .cons (.integer 1) .nil) (by simp) Prefix.last
-    (Child.replace (read_fractional first second third) (by simp [arrayList, array, nilValue])
-      inner (write_fractional first second third)) finish
-  have applied := replay_sorted (paths := [[fractionalKey, .integer 1]]) (by simp) (Walk.run group)
-  simp only [List.map_cons, List.map_nil] at applied
+  have applied := delete_resolved_fractional first second third lowerFraction upperFraction
+    (resolves_fractional_range lowerBound upperBound)
   unfold «fractional_slice_traversal:ensures/3»
   change (do
     let key ← «slice_key/2» lowerFraction upperFraction
     let actual ← «delete_sorted/2» (arrayList [first, second, third]) (Term.list [Term.list [key, .integer 1]])
     «=:=/2» actual (success (arrayList [first, third]) true)) = .ok Term.true
-  rw [slice_key_resolves, Lynx.Except.ok_bind, applied, Lynx.Except.ok_bind]
+  rw [slice_key_resolves lowerFraction upperFraction, Lynx.Except.ok_bind, applied, Lynx.Except.ok_bind]
   simp [«=:=/2»]
 
 end Elixir.BeamJQ.ObjectDeletionLawsTest

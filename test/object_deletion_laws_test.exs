@@ -10,6 +10,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     Object,
     ObjectDeletion,
     Path,
+    PathOrder,
     RuntimeError
   }
 
@@ -17,9 +18,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     postlude("object_deletion_laws")
 
     # The trie and the sorted fallback's array primitives have separate laws.
-    cutoff(&Path.delete_mixed/2)
     cutoff(&Path.error/1)
-    cutoff(&Comparison.compare/2)
     cutoff(&Path.array_indexes/4)
     cutoff(&Enum.slice/3)
     cutoff(&Enum.find/3)
@@ -28,11 +27,21 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     cutoff(&List.to_string/1)
     cutoff(&String.to_charlist/1)
     cutoff(&Decimal.rounded_arithmetic_value/3)
+    cutoff(&Decimal.compare/2)
+    cutoff(&Comparison.compare_objects/4)
+    cutoff(&:erts_debug.same/2)
+    cutoff(&PathOrder.sort_unordered/1)
     cutoff(&RuntimeError.invalid_index/2)
     cutoff(&RuntimeError.invalid_path_update/2)
     cutoff(&RuntimeError.invalid_path_delete/2)
     cutoff(&RuntimeError.invalid_deletion_path/1)
 
+    termination_suffix(&PathOrder.ordered_values?/1, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&PathOrder.singletons/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&PathOrder.merge_runs/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&PathOrder.merge_pairs/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&PathOrder.merge/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.take_deletion_group/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.traverse_deletion/2, ~LEAN"partial_fixpoint", recur: true)
@@ -144,6 +153,16 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       """
     )
 
+    law(sorts_unsigned_and_signed_paths(value),
+      requires: is_integer(value),
+      expects:
+        PathOrder.sort([[0, value], {:array, [0]}, [1, value], [0], [-1, value]]) ===
+          [[-1, value], {:array, [0]}, [0], [0, value], [1, value]],
+      proof: ~LEAN"""
+      exact sorts_signed_law value requires
+      """
+    )
+
     law(sequential_nested_aliases(unrelated, first, second, third, suffix, size),
       requires: length(suffix) === size,
       expects:
@@ -158,6 +177,20 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       """
     )
 
+    law(unsorted_nested_aliases(unrelated, first, second, third, suffix, size),
+      requires: length(suffix) === size,
+      expects:
+        Path.delete_mixed({:array, [unrelated, {:array, [first, second, third | suffix]}]}, [
+          [1, 1],
+          [0],
+          [-1, 0]
+        ]) ===
+          {:ok, {:array, [{:array, [second | suffix]}]}, true},
+      proof: ~LEAN"""
+      exact sorts_then_traverses unrelated first second third suffix size requires
+      """
+    )
+
     law(fractional_slice_traversal(first, second, third),
       expects:
         Path.delete_sorted(
@@ -166,6 +199,31 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
         ) === {:ok, {:array, [first, third]}, true},
       proof: ~LEAN"""
       exact fractional_slice_law first second third
+      """
+    )
+
+    law(negative_fractional_slice_traversal(first, second, third, start, stop),
+      requires:
+        is_float(start) and is_float(stop) and start < 0 and stop < 0 and
+          3 + start === 0.5 and 3 + stop === 1.5,
+      expects:
+        Path.delete_sorted(
+          {:array, [first, second, third]},
+          [[Path.slice_key(start, stop), 1]]
+        ) === {:ok, {:array, [first, third]}, true},
+      proof: ~LEAN"""
+      exact negative_fractional_slice_law first second third start stop requires
+      """
+    )
+
+    law(negative_fractional_fixture(first, second, third),
+      expects:
+        Path.delete_sorted(
+          {:array, [first, second, third]},
+          [[Path.slice_key(-2.5, -1.5), 1]]
+        ) === {:ok, {:array, [first, third]}, true},
+      proof: ~LEAN"""
+      exact verified_negative_fixture first second third
       """
     )
 
@@ -292,7 +350,11 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
   test "sorted traversal defers terminal slots and splices edited fractional slices" do
     assert sequential_nested_aliases(10, 6, 7, 8, [9], 1)
+    assert sorts_unsigned_and_signed_paths(4)
+    assert unsorted_nested_aliases(10, 6, 7, 8, [9], 1)
     assert fractional_slice_traversal(0, 1, 2)
+    assert negative_fractional_slice_traversal(0, 1, 2, -2.5, -1.5)
+    assert negative_fractional_fixture(0, 1, 2)
     assert keeps_fractional_survivors([0, 1, 2], 0.5, 1.5, 3)
     assert keeps_fractional_survivors([0, 1, 2], 1.25, 1.75, 3)
 

@@ -2,7 +2,16 @@ defmodule BeamJQ.Path do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{ArrayDeletion, Comparison, Number, Object, ObjectDeletion, RuntimeError}
+
+  alias BeamJQ.{
+    ArrayDeletion,
+    Comparison,
+    Number,
+    Object,
+    ObjectDeletion,
+    PathOrder,
+    RuntimeError
+  }
 
   @min_index -2_147_483_648
   @max_index 2_147_483_647
@@ -89,8 +98,8 @@ defmodule BeamJQ.Path do
 
   def same_deletion_group?(left, right), do: Comparison.compare(left, right) == :eq
 
-  defp delete_mixed(root, paths) do
-    delete_sorted(root, Enum.sort(paths, &(Comparison.compare(&1, &2) != :gt)))
+  def delete_mixed(root, paths) do
+    delete_sorted(root, PathOrder.sort(paths))
   end
 
   def delete_sorted(root, paths) do
