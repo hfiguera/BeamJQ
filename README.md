@@ -349,6 +349,8 @@ The compiler's `and` and `or` lowering is also verified. Each left-hand result d
 
 The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.
 
+The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.

@@ -25,7 +25,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Core}
+  alias BeamJQ.Evaluator.{ArrayCollector, Core, ErrorHandler}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -1318,19 +1318,15 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp handle_error(error, pipeline, state) do
-    # Only boundaries in the current continuation protect the failing filter.
-    case Enum.drop_while(pipeline, &(not match?({:handler_boundary, _}, &1))) do
-      [] ->
+    case ErrorHandler.unwind(pipeline, state.pending) do
+      :uncaught ->
         {[{:error, error}], %{state | pending: []}}
 
-      [boundary | pipeline] ->
-        [{^boundary, handler, context} | pending] =
-          Enum.drop_while(state.pending, &(not match?({^boundary, _, _}, &1)))
-
+      {:caught, handler, continuation, context, pending} ->
         evaluate(
           handler,
           RuntimeError.catch_value(error),
-          pipeline,
+          continuation,
           resume(state, pending, context)
         )
     end

@@ -5129,6 +5129,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [~s'Cannot index number with string ("a")']
       ),
       test(
+        "an outer catch discards suspended jobs when a downstream error escapes an inner try",
+        ~S'try (((try (1, 2) catch "inner") | (., error("downstream"))), "unreached") catch .',
+        [1, "downstream"]
+      ),
+      test(
         "optional access suppresses errors before an enclosing catch",
         ~S'try .a? catch "unexpected"',
         [],
