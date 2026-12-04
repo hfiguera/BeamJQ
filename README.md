@@ -343,7 +343,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
-The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, and `inputs`. Each scheduler step preserves the specified order of values and input requests, including when a downstream filter reads before its upstream filter resumes. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
+The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, `inputs`, truthiness, logical negation, and conditionals. Each scheduler step preserves the specified order of values and input requests, including reads through pipes and predicates. Conditional branches use the original value for each result produced by the predicate. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
 
 #### Lynx translation limit
 

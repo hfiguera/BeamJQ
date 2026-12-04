@@ -1,8 +1,14 @@
 defmodule BeamJQ.Evaluator.Core do
   @moduledoc false
 
+  def truthy?(nil), do: false
+  def truthy?(false), do: false
+  def truthy?(_value), do: true
+
   # Describe the next operation without pulling the input or running a continuation.
   def step(:identity, current, _pipeline, _pending, _context), do: {:emit, current}
+  def step(:not, current, _pipeline, _pending, _context), do: {:emit, not truthy?(current)}
+  def step(:truthy, current, _pipeline, _pending, _context), do: {:emit, truthy?(current)}
   def step(:empty, _current, _pipeline, _pending, _context), do: :advance
   def step({:literal, value}, _current, _pipeline, _pending, _context), do: {:emit_changed, value}
 
@@ -22,4 +28,14 @@ defmodule BeamJQ.Evaluator.Core do
 
   def step({:pipe, left, right}, current, pipeline, pending, _context),
     do: {:evaluate, left, current, [right | pipeline], pending}
+
+  def step({:conditional, condition, on_true, on_false}, current, pipeline, _pending, _context) do
+    branch = {:condition_result, on_true, on_false, current}
+    {:subexpression, condition, current, [branch | pipeline]}
+  end
+
+  def step({:condition_result, on_true, on_false, current}, value, pipeline, pending, _context) do
+    filter = if truthy?(value), do: on_true, else: on_false
+    {:evaluate, filter, current, pipeline, pending}
+  end
 end

@@ -16,6 +16,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       """
     )
 
+    law(logical_negation(value, pipeline, pending, context),
+      expects:
+        Core.step(:not, value, pipeline, pending, context) === {:emit, value in [false, nil]},
+      proof: ~LEAN"""
+      exact logical_negation_law _ _ _ _
+      """
+    )
+
     law(schedules_inputs(value, pipeline, pending, context),
       expects:
         Core.step(:inputs, value, pipeline, pending, context) ===

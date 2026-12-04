@@ -5243,6 +5243,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp conditional_cases do
     [
       test(
+        "conditional branches retain the original value and share the predicate's input cursor",
+        ~S'if inputs then ("then", ., inputs) else ("else", .) end',
+        ["else", "origin", "then", "origin", 5, 6],
+        inputs: ["origin", false, 0, 5, 6]
+      ),
+      test(
         "if branches use jq truthiness",
         ~S'if . then "yes" else "no" end',
         ["no", "no", "yes", "yes", "yes", "yes", "yes"],

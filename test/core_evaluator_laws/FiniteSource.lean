@@ -24,6 +24,7 @@ def executeStep (job : StreamJob) (pending : List StreamJob) (source : List Term
   | .advance => ([], ⟨pending, source⟩)
   | .emit value | .emitChanged value => continueWith job pending value source
   | .evaluate next following => ([], ⟨next :: following, source⟩)
+  | .subexpression next => ([], ⟨next :: pending, source⟩)
   | .readInputs allowance =>
     match source, allowance with
     | [], _ => ([], ⟨pending, []⟩)
@@ -51,7 +52,7 @@ theorem executes_observation (job : StreamJob) (pending : List StreamJob) (sourc
   rw [← streaming_step_preserves_trace]
   unfold executeStep
   cases job.next pending with
-  | advance | evaluate => rfl
+  | advance | evaluate | subexpression => rfl
   | emit value | emitChanged value => exact continued_outputs job pending value source
   | readInputs allowance =>
     cases source with
@@ -66,10 +67,12 @@ theorem executes_observation (job : StreamJob) (pending : List StreamJob) (sourc
 -- scheduler uses the same work bound as the pure core.
 mutual
   def streamWork : StreamFilter → Nat
-    | .identity | .literal _ => 2
+    | .identity | .literal _ | .boolean _ => 2
     | .empty | .inputs _ => 1
     | .pipe left right => streamWork left * streamWork right + 1
     | .comma children => streamBranchWork children + 1
+    | .conditional condition yes no => streamWork condition * (max (streamWork yes) (streamWork no) + 1) + 1
+    | .branch yes no _ => max (streamWork yes) (streamWork no) + 1
 
   def streamBranchWork : List StreamFilter → Nat
     | [] => 0
@@ -103,7 +106,7 @@ private theorem step_decreases (job : StreamJob) (pending : List StreamJob) (sou
   rcases job with ⟨filter, input, pipeline, context⟩
   have positive := streamContinuation_positive pipeline
   cases filter with
-  | identity | literal =>
+  | identity | literal | boolean =>
     cases pipeline <;> apply Prod.Lex.right <;>
       simp [executeStep, continueWith, StreamJob.next, streamQueueWork, StreamJob.cost,
         streamWork, streamContinuationWork] at positive ⊢ <;> omega
@@ -125,6 +128,20 @@ private theorem step_decreases (job : StreamJob) (pending : List StreamJob) (sou
     apply Prod.Lex.right
     simp [executeStep, StreamJob.next, streamQueueWork, StreamJob.cost, streamWork,
       streamContinuationWork, Nat.add_mul, Nat.mul_assoc, positive]
+  | conditional condition yes no =>
+    apply Prod.Lex.right
+    simp [executeStep, StreamJob.next, streamQueueWork, StreamJob.cost, streamWork,
+      streamContinuationWork, Nat.add_mul, Nat.mul_assoc, positive]
+  | branch yes no original =>
+    apply Prod.Lex.right
+    have belowYes : streamWork yes < max (streamWork yes) (streamWork no) + 1 :=
+      Nat.lt_succ_of_le (Nat.le_max_left _ _)
+    have belowNo : streamWork no < max (streamWork yes) (streamWork no) + 1 :=
+      Nat.lt_succ_of_le (Nat.le_max_right _ _)
+    cases test : jqTruthy input <;>
+      simp [executeStep, StreamJob.next, streamQueueWork, StreamJob.cost, streamWork, test]
+    · exact Nat.mul_lt_mul_of_pos_right belowNo positive
+    · exact Nat.mul_lt_mul_of_pos_right belowYes positive
   | comma children =>
     cases children with
     | nil =>
@@ -160,6 +177,8 @@ mutual
     | .inputs count => [count]
     | .pipe left right => allowances left ++ allowances right
     | .comma children => branchAllowances children
+    | .conditional condition yes no => allowances condition ++ (allowances yes ++ allowances no)
+    | .branch yes no _ => allowances yes ++ allowances no
     | _ => []
 
   def branchAllowances : List StreamFilter → List Nat
@@ -201,12 +220,25 @@ theorem input_allowance_preserved (job : StreamJob) (pending : List StreamJob) (
   obtain ⟨current, waiting⟩ := List.forall_mem_cons.mp ready
   rcases job with ⟨filter, input, pipeline, context⟩
   cases filter with
-  | identity | literal => exact continue_ready _ pending _ source current.2 waiting
+  | identity | literal | boolean => exact continue_ready _ pending _ source current.2 waiting
   | empty => exact waiting
   | pipe left right =>
     obtain ⟨leftBound, rightBound⟩ := List.forall_mem_append.mp current.1
     refine List.forall_mem_cons.mpr ⟨⟨leftBound, ?_⟩, waiting⟩
     exact List.forall_mem_append.mpr ⟨rightBound, current.2⟩
+  | conditional condition yes no =>
+    obtain ⟨conditionBound, branchBound⟩ := List.forall_mem_append.mp current.1
+    refine List.forall_mem_cons.mpr ⟨⟨conditionBound, ?_⟩, waiting⟩
+    exact List.forall_mem_append.mpr ⟨branchBound, current.2⟩
+  | branch yes no original =>
+    obtain ⟨yesBound, noBound⟩ := List.forall_mem_append.mp current.1
+    cases test : jqTruthy input
+    · simpa [executeStep, StreamJob.next, test, Configuration.ready, queueReady] using
+        (List.forall_mem_cons.mpr ⟨⟨noBound, current.2⟩, waiting⟩ :
+          queueReady (⟨no, original, pipeline, context⟩ :: pending) source.length)
+    · simpa [executeStep, StreamJob.next, test, Configuration.ready, queueReady] using
+        (List.forall_mem_cons.mpr ⟨⟨yesBound, current.2⟩, waiting⟩ :
+          queueReady (⟨yes, original, pipeline, context⟩ :: pending) source.length)
   | comma branches =>
     cases branches with
     | nil => exact waiting
@@ -248,6 +280,8 @@ mutual
     | .inputs _ => .inputs size
     | .pipe left right => .pipe (supply size left) (supply size right)
     | .comma children => .comma (supplyMany size children)
+    | .conditional condition yes no => .conditional (supply size condition) (supply size yes) (supply size no)
+    | .branch yes no original => .branch (supply size yes) (supply size no) original
     | filter => filter
 
   def supplyMany (size : Nat) : List StreamFilter → List StreamFilter
@@ -260,12 +294,23 @@ mutual
       (supply size filter).encode = filter.encode ∧
       (∀ limit ∈ allowances (supply size filter), size ≤ limit) := by
     cases filter with
-    | identity | literal | empty | inputs => simp [supply, StreamFilter.encode, allowances]
+    | identity | literal | boolean | empty | inputs => simp [supply, StreamFilter.encode, allowances]
     | pipe left right =>
       obtain ⟨leftEncoding, leftBound⟩ := supplied_filter size left
       obtain ⟨rightEncoding, rightBound⟩ := supplied_filter size right
       refine ⟨by simp [supply, StreamFilter.encode, leftEncoding, rightEncoding], ?_⟩
       exact List.forall_mem_append.mpr ⟨leftBound, rightBound⟩
+    | conditional condition yes no =>
+      obtain ⟨conditionEncoding, conditionBound⟩ := supplied_filter size condition
+      obtain ⟨yesEncoding, yesBound⟩ := supplied_filter size yes
+      obtain ⟨noEncoding, noBound⟩ := supplied_filter size no
+      refine ⟨by simp [supply, StreamFilter.encode, conditionEncoding, yesEncoding, noEncoding], ?_⟩
+      exact List.forall_mem_append.mpr ⟨conditionBound, List.forall_mem_append.mpr ⟨yesBound, noBound⟩⟩
+    | branch yes no original =>
+      obtain ⟨yesEncoding, yesBound⟩ := supplied_filter size yes
+      obtain ⟨noEncoding, noBound⟩ := supplied_filter size no
+      refine ⟨by simp [supply, StreamFilter.encode, yesEncoding, noEncoding], ?_⟩
+      exact List.forall_mem_append.mpr ⟨yesBound, noBound⟩
     | comma children =>
       obtain ⟨encoding, bound⟩ := supplied_many size children
       exact ⟨by simp [supply, StreamFilter.encode, encoding], bound⟩

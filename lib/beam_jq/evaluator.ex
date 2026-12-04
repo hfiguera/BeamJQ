@@ -1,6 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
+  import BeamJQ.Evaluator.Core, only: [truthy?: 1]
   import BeamJQ.Number, only: [is_numeric: 1]
 
   alias BeamJQ.{
@@ -118,8 +119,9 @@ defmodule BeamJQ.Evaluator do
     %{state | pending: [frame | state.pending]}
   end
 
-  defp evaluate(filter, current, pipeline, state) when filter in [:identity, :empty, :inputs],
-    do: evaluate_core(filter, current, pipeline, state)
+  defp evaluate(filter, current, pipeline, state)
+       when filter in [:identity, :empty, :inputs, :not, :truthy],
+       do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({tag, _} = filter, current, pipeline, state) when tag in [:literal, :comma],
     do: evaluate_core(filter, current, pipeline, state)
@@ -151,9 +153,6 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:halt_error, code}, current, pipeline, state) do
     subexpression(code, current, [{:halt_code, current} | pipeline], state)
   end
-
-  defp evaluate(:not, current, pipeline, state), do: emit(not truthy?(current), pipeline, state)
-  defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
 
   defp evaluate(:type, current, pipeline, state),
     do: emit_changed(Value.type(current), pipeline, state)
@@ -404,10 +403,8 @@ defmodule BeamJQ.Evaluator do
     call(closure, id, arguments, current, pipeline, state)
   end
 
-  defp evaluate({:conditional, condition, on_true, on_false}, current, pipeline, state) do
-    branch = {:condition_result, on_true, on_false, current}
-    subexpression(condition, current, [branch | pipeline], state)
-  end
+  defp evaluate({:conditional, _, _, _} = filter, current, pipeline, state),
+    do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({:alternative, left, right}, current, pipeline, state) do
     id = make_ref()
@@ -573,6 +570,9 @@ defmodule BeamJQ.Evaluator do
           fn value, state -> emit_changed(value, pipeline, %{state | pending: pending}) end,
           &advance/1
         )
+
+      {:subexpression, next, input, continuation} ->
+        subexpression(next, input, continuation, state)
 
       {:evaluate, next, input, continuation, pending} ->
         evaluate(next, input, continuation, %{state | pending: pending})
@@ -870,10 +870,8 @@ defmodule BeamJQ.Evaluator do
     handle_error(RuntimeError.from_value(value), pipeline, state)
   end
 
-  defp emit(value, [{:condition_result, on_true, on_false, current} | pipeline], state) do
-    filter = if truthy?(value), do: on_true, else: on_false
-    evaluate(filter, current, pipeline, state)
-  end
+  defp emit(value, [{:condition_result, _, _, _} = branch | pipeline], state),
+    do: evaluate_core(branch, value, pipeline, state)
 
   defp emit(value, [:negate_result | pipeline], state) do
     emit_operation(Operators.negate(value), pipeline, state)
@@ -979,8 +977,6 @@ defmodule BeamJQ.Evaluator do
     do: emit(value, pipeline, state)
 
   defp emit_path_edit(result, _path, pipeline, state), do: emit_operation(result, pipeline, state)
-
-  defp truthy?(value), do: value not in [false, nil]
 
   defp nth_result({[{:value, _}], scan} = result, index) do
     case Operators.binary(:subtract, index, 1) do
