@@ -296,7 +296,7 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:first, generator}, current, pipeline, state) do
     scan = isolate(generator, current, [], state, context(state))
-    finish_search(advance(scan), :empty, pipeline, state)
+    finish_search(Search.first(&advance/1, scan), :empty, pipeline, state)
   end
 
   defp evaluate({:last, generator}, current, pipeline, state) do

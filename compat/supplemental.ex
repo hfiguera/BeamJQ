@@ -2155,6 +2155,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[1, 1]]
       ),
       test(
+        "first keeps a false result and leaves later inputs unread",
+        ~S'first(input, error("skipped")), ., [inputs]',
+        [false, "root", [8, 9]],
+        inputs: ["root", false, 8, 9]
+      ),
+      test(
         "first and nth propagate errors encountered before the selected result",
         ~S'[try first((error("early"),1)) catch ., try nth(2; (1,error("early"),3)) catch .]',
         [["early", "early"]]

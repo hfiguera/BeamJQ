@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.Search do
   @moduledoc false
 
+  def first(advance, scan), do: advance.(scan)
+
   def last(advance, scan, caller_path) do
     last_result(advance, advance.(scan), {:halt, caller_path}, caller_path)
   end
