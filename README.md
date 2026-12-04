@@ -345,6 +345,12 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, and `inputs`. Each scheduler step preserves the specified order of values and input requests, including when a downstream filter reads before its upstream filter resumes. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
 
+#### Lynx translation limit
+
+Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.
+
+#### Object and path laws
+
 The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on paths through objects and arrays. The read and write laws cover mixed paths, creation from missing or null values, negative indices, and array growth with null padding. Sibling preservation compares distinct slots and covers negative sibling indices when the array length stays fixed.
 
 The `delpaths` laws verify removal of requested object fields and preservation of unrelated values along mixed paths. The sorter proofs establish ordering, preservation of every path, and stability for a total preorder. The integer-path laws verify the actual comparator and follow an unsorted alias batch through grouping, recursive writes, and deferred terminal removal.
