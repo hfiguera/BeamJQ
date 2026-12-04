@@ -6,6 +6,11 @@ BeamJQ is a pure Elixir library for running jq filters directly on JSON-compatib
 
 Target the full jq 1.8.2 filter language. Preserve each filter’s ordered outputs and errors, including the distinction between no output, a single null, and a single empty array. The library should support filters that consume multiple inputs. The project scope is the library API. Applications should be able to use it without installing jq, invoking a shell command, or loading native bindings.
 
+### Known compatibility limits
+
+- **Regular expressions.** jq uses Oniguruma’s Perl NG syntax. BeamJQ uses Erlang/OTP’s PCRE2-based engine and translates some Oniguruma constructs. Other constructs can produce different matches or raise a regex error. For example, `"ab-cab" | [match("(?~|c|.*)"; "g") | .string]` returns `["ab-","","ab",""]` in jq 1.8.2. BeamJQ raises a regex error for this absent expression.
+- **Specialized math.** jq uses the platform’s C math library. BeamJQ implements functions such as `lgamma` and the Bessel functions in Elixir, and their results can round differently. For example, `5 | lgamma | tostring` returns `"3.1780538303479453"` in the jq 1.8.2 macOS arm64 release and `"3.178053830347944"` in BeamJQ. These differences can affect exact equality and serialized output.
+
 ## Usage
 
 Compile a filter once and pass the compiled program to `BeamJQ.stream/2` with an enumerable of input values. Wrap a single input value in a list.
@@ -252,7 +257,7 @@ Enum.to_list(BeamJQ.stream(program, ["one,,three"]))
 # => ["one /  / three"]
 ```
 
-`split(pattern; flags)` splits at regular expression matches. Use `splits` to emit pieces individually, `test` to check for a match, `match` to inspect match positions and captures, and `capture` to return named captures as an object. Use `scan` to emit matched text or capture arrays, and `sub` and `gsub` to replace matches. Regex filters use the OTP regular expression engine with jq-compatible offsets and match progression. Some Oniguruma-specific syntax can behave differently.
+`split(pattern; flags)` splits at regular expression matches. Use `splits` to emit pieces individually, `test` to check for a match, `match` to inspect match positions and captures, and `capture` to return named captures as an object. Use `scan` to emit matched text or capture arrays, and `sub` and `gsub` to replace matches. See [Known compatibility limits](#known-compatibility-limits) for regex engine differences.
 
 Use `ascii_downcase` to change `A` through `Z` to lowercase and `ascii_upcase` to change `a` through `z` to uppercase. Other characters are preserved.
 
