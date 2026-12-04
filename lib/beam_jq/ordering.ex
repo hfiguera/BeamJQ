@@ -2,7 +2,7 @@ defmodule BeamJQ.Ordering do
   @moduledoc false
 
   alias BeamJQ.{Comparison, RuntimeError}
-  alias BeamJQ.Evaluator.{ArraySearch, Extrema}
+  alias BeamJQ.Evaluator.{ArraySearch, Extrema, OrderRuns}
 
   @extrema [:min, :max]
 
@@ -54,7 +54,7 @@ defmodule BeamJQ.Ordering do
   end
 
   defp sort_entries(mode, entries) do
-    sorted = Enum.sort(entries, &in_order?/2)
+    sorted = :lists.sort(&in_order?/2, entries)
     {:ok, {:array, collect(mode, sorted)}}
   catch
     :comparison_too_deep -> {:error, RuntimeError.comparison_too_deep()}
@@ -70,25 +70,9 @@ defmodule BeamJQ.Ordering do
   end
 
   defp collect(:sort, entries), do: Enum.map(entries, &elem(&1, 1))
-  defp collect(:unique, entries), do: unique(entries, [])
-  defp collect(:group, entries), do: groups(entries, [])
+  defp collect(mode, entries), do: OrderRuns.collect(mode, entries, &same_key?/2)
 
-  defp unique([], values), do: Enum.reverse(values)
-
-  defp unique([{key, value} | entries], values) do
-    remaining = Enum.drop_while(entries, &same_key?(key, &1))
-    unique(remaining, [value | values])
-  end
-
-  defp groups([], groups), do: Enum.reverse(groups)
-
-  defp groups([{key, first} | entries], groups) do
-    {matching, remaining} = Enum.split_while(entries, &same_key?(key, &1))
-    group = {:array, [first | Enum.map(matching, &elem(&1, 1))]}
-    groups(remaining, [group | groups])
-  end
-
-  defp same_key?(key, {other, _}) do
+  defp same_key?(key, other) do
     case Comparison.equal_bounded(key, other) do
       :too_deep -> throw(:equality_too_deep)
       equal? -> equal?

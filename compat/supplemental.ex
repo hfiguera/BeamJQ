@@ -3093,6 +3093,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp group_by_cases do
     [
       test(
+        "sort, group, and unique preserve the order of interleaved tied keys",
+        "[(sort_by(.k)|map(.id)),(group_by(.k)|map(map(.id))),(unique_by(.k)|map(.id))]",
+        [[["b", "d", "a", "c"], [["b", "d"], ["a", "c"]], ["b", "a"]]],
+        inputs: [
+          [
+            %{"k" => 2, "id" => "a"},
+            %{"k" => 1, "id" => "b"},
+            %{"k" => 2, "id" => "c"},
+            %{"k" => 1, "id" => "d"}
+          ]
+        ]
+      ),
+      test(
         "group_by orders groups by key and preserves source order within each group",
         "[group_by(.kind)[] | map(.id)]",
         [[["b", "d"], ["a", "c"]]],
