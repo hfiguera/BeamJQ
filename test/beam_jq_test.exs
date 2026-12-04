@@ -125,6 +125,31 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "any and all stop consuming an open input stream when they have a result" do
+    for {filter, expected} <- [
+          {"any(inputs; . == 2)", true},
+          {"all(inputs; . < 2)", false}
+        ] do
+      assert {:ok, program} = BeamJQ.compile(filter)
+
+      input =
+        Stream.resource(
+          fn -> 1 end,
+          fn value ->
+            send(self(), {:read, value})
+            {[value], value + 1}
+          end,
+          fn next -> send(self(), {:closed, next}) end
+        )
+
+      assert Enum.take(BeamJQ.stream(program, input, null_input: true), 1) == [expected]
+      assert_received {:read, 1}
+      assert_received {:read, 2}
+      assert_received {:closed, 3}
+      refute_received {:read, 3}
+    end
+  end
+
   test "extrema report comparison depth errors only when comparing multiple candidates" do
     too_deep = Enum.reduce(1..10_001, [], fn _, value -> [value] end)
 

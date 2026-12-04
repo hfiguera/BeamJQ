@@ -2,6 +2,8 @@ defmodule BeamJQ.Resolver do
   @moduledoc false
 
   @builtins %{
+    {"all", 0} => {:quantify, false, :iterate, :identity},
+    {"any", 0} => {:quantify, true, :iterate, :identity},
     {"empty", 0} => :empty,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
@@ -174,6 +176,15 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"min_by", 1}, [key]), do: {:ok, order_filter(:min, key)}
   defp resolve_builtin({"max_by", 1}, [key]), do: {:ok, order_filter(:max, key)}
 
+  defp resolve_builtin({"add", 0}, []), do: {:ok, add_filter(:iterate)}
+  defp resolve_builtin({"add", 1}, [generator]), do: {:ok, add_filter(generator)}
+
+  defp resolve_builtin({name, 1}, [condition]) when name in ["any", "all"],
+    do: {:ok, {:quantify, name == "any", :iterate, condition}}
+
+  defp resolve_builtin({name, 2}, [generator, condition]) when name in ["any", "all"],
+    do: {:ok, {:quantify, name == "any", generator, condition}}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
@@ -190,6 +201,13 @@ defmodule BeamJQ.Resolver do
   defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   defp map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
   defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
+
+  defp add_filter(generator) do
+    slot = make_ref()
+
+    {:fold, generator, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
+     :reduce}
+  end
 
   defp resolve_list(items, scope), do: resolve_each(items, &resolve(&1, scope), [])
   defp resolve_each([], _resolver, results), do: {:ok, Enum.reverse(results)}

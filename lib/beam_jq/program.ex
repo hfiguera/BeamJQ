@@ -58,6 +58,7 @@ defmodule BeamJQ.Program do
           | {:has, filter()}
           | {:order, :sort | :unique | :min | :max}
           | {:order_by, :sort | :group | :unique | :min | :max, filter()}
+          | {:quantify, boolean(), filter(), filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

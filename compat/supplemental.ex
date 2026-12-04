@@ -36,13 +36,230 @@ defmodule BeamJQ.Compatibility.Supplemental do
         has_cases() ++
         sort_cases() ++
         sort_by_cases() ++
-        group_by_cases() ++ unique_cases() ++ extrema_cases() ++ extrema_by_cases(),
+        group_by_cases() ++
+        unique_cases() ++
+        extrema_cases() ++ extrema_by_cases() ++ add_cases() ++ quantifier_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp add_cases do
+    [
+      test("add sums the members of an array", "add", [6], inputs: [[1, 2, 3]]),
+      test(
+        "add combines values through the existing addition operator",
+        "add",
+        [3, "ab", [1, 2]],
+        inputs: [[nil, 1, nil, 2], [nil, "a", nil, "b"], [[1], nil, [2]]]
+      ),
+      test(
+        "add merges objects in input order with the right-hand object winning collisions",
+        "add",
+        [%{"y" => 1, "a" => 3, "nested" => %{"b" => 2}}],
+        inputs: [
+          [%{"a" => 1, "y" => 1, "nested" => %{"a" => 1}}, %{"a" => 3, "nested" => %{"b" => 2}}]
+        ]
+      ),
+      test("add folds object values in insertion order", ~S'{z:"z",a:"a"}|add', ["za"]),
+      test("add returns null when there are no terms", "add", [nil, nil, nil],
+        inputs: [[], %{}, [nil, nil]]
+      ),
+      test(
+        "add(generator) sums all results and returns null for an empty generator",
+        "add(.[] | .n), add(empty)",
+        [7, nil],
+        inputs: [[%{"n" => 3}, %{}, %{"n" => 4}]]
+      ),
+      test("add(generator) can generate terms from scalar input", "add((., .+1))", [7],
+        inputs: [3]
+      ),
+      test(
+        "add preserves an exact numeric literal when it is the only term",
+        "[9007199254740993] | add",
+        [9_007_199_254_740_993]
+      ),
+      test(
+        "add evaluates its generator with the caller's variables and filter arguments",
+        "2 as $offset | def sum(f): add(f); sum(.[] | .+$offset)",
+        [8],
+        inputs: [[1, 3]]
+      ),
+      test("add consumes its generator from the shared input cursor", "add(inputs), .", [12, 0],
+        inputs: [0, 2, 4, 6]
+      ),
+      test(
+        "add leaves subsequent inputs available after an addition error",
+        "((try add(inputs) catch .), [inputs])",
+        [~S'number (1) and string ("x") cannot be added', [3]],
+        inputs: [1, "x", 3],
+        null_input: true
+      ),
+      test(
+        "add reports generator errors following earlier terms",
+        ~S'try add((1,2,error("terms"))) catch .',
+        ["terms"]
+      ),
+      test(
+        "add reports the iteration error for a scalar input",
+        "add",
+        [],
+        inputs: [nil],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot iterate over null (null)\n"
+      ),
+      test(
+        "a user definition can shadow add(generator) independently of add",
+        "def add(f): f; [([1,2]|add), add(1,2)]",
+        [[3, 1, 2]]
+      )
+    ]
+  end
+
+  defp quantifier_cases do
+    [
+      test(
+        "any and all return their defaults on empty arrays and objects",
+        "[any,all]",
+        [[false, true], [false, true]],
+        inputs: [[], %{}]
+      ),
+      test(
+        "any and all use jq truthiness for array values",
+        "[any,all]",
+        [[true, true], [false, false], [true, false]],
+        inputs: [[0, "", [], %{}], [nil, false], [0, false]]
+      ),
+      test("any and all iterate over object values", "[any,all]", [[true, false], [true, true]],
+        inputs: [%{"a" => nil, "b" => true}, %{"a" => [], "b" => 0}]
+      ),
+      test(
+        "the one-argument forms apply a predicate to each value",
+        "[any(. > 2), all(. > 0), all(. > 2)]",
+        [[true, true, false]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "quantifiers ignore predicates that produce no results",
+        "[any(empty), all(empty), all(if . == 0 then empty else . > 0 end)]",
+        [[false, true, true]],
+        inputs: [[0, 1]]
+      ),
+      test(
+        "quantifiers consider each result of a multi-result predicate",
+        "[any(false,true), all(true,false), any(false,null), all(true,0)]",
+        [[true, false, false, true]],
+        inputs: [[0]]
+      ),
+      test(
+        "explicit generators apply predicates to their outputs on scalar inputs",
+        "[any((., .+1); . == 4), all((., .+1); . < 5)]",
+        [[true, true]],
+        inputs: [3]
+      ),
+      test(
+        "an empty generator skips the predicate",
+        ~S'[any(empty; error("predicate")), all(empty; error("predicate"))]',
+        [[false, true]]
+      ),
+      test(
+        "any and all stop before later generator errors when the result is decided",
+        ~S'[any((1,error("later")); true), all((1,error("later")); false)]',
+        [[true, false]]
+      ),
+      test(
+        "any and all stop before later predicate branches when the result is decided",
+        ~S'[any((true,error("later"))), all((null,error("later")))]',
+        [[true, false]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "generator errors propagate before a decisive result",
+        ~S'[try any((1,error("any source")); false) catch ., try all((1,error("all source")); true) catch .]',
+        [["any source", "all source"]]
+      ),
+      test(
+        "predicate errors propagate before a decisive result",
+        ~S'[try any((false,error("any predicate"))) catch ., try all((true,error("all predicate"))) catch .]',
+        [["any predicate", "all predicate"]],
+        inputs: [[1]]
+      ),
+      test(
+        "any stops its generator and keeps surrounding output branches",
+        ~S'any((true,error("later")); .), .',
+        [true, 7],
+        inputs: [7]
+      ),
+      test(
+        "any leaves inputs after a truthy match on the shared cursor",
+        "[any(inputs; . >= 3), [inputs]]",
+        [[true, [4, 5]]],
+        inputs: [1, 2, 3, 4, 5],
+        null_input: true
+      ),
+      test(
+        "all leaves inputs after a falsy predicate result on the shared cursor",
+        "[all(inputs; . < 3), [inputs]]",
+        [[false, [4, 5]]],
+        inputs: [1, 2, 3, 4, 5],
+        null_input: true
+      ),
+      test(
+        "a condition can consume from the same cursor as its generator",
+        "[any(inputs; . == inputs), [inputs]]",
+        [[true, [8, 9]]],
+        inputs: [1, 2, 1, 8, 9],
+        null_input: true
+      ),
+      test(
+        "quantifiers work with caller variables and filter arguments",
+        "2 as $limit | def matches(f): any(.[];f); matches(.>$limit)",
+        [true],
+        inputs: [[0, 1, 3]]
+      ),
+      test(
+        "a decisive boolean keeps the generator and predicate path",
+        "[path(any(.a; .b)), path(all(.c; .d))]",
+        [[["a", "b"], ["c", "d"]]],
+        inputs: [%{"a" => %{"b" => true}, "c" => %{"d" => false}}]
+      ),
+      test(
+        "an exhausted quantifier restores the root path",
+        "(true | path(all(empty; .))), (try path(all(.a; .)) catch .)",
+        [[], "Invalid path expression with result true"],
+        inputs: [%{"a" => true}]
+      ),
+      test(
+        "invalid generator paths raise inside both quantifiers",
+        "[try path(any(true | .a?; .)) catch ., try path(all(true | .a?; .)) catch .]",
+        [
+          [
+            ~S'Invalid path expression near attempt to access element "a" of true',
+            ~S'Invalid path expression near attempt to access element "a" of true'
+          ]
+        ],
+        inputs: [false]
+      ),
+      test(
+        "the default quantifiers report jq's scalar iteration error",
+        "[try any catch ., try all(.) catch .]",
+        [["Cannot iterate over null (null)", "Cannot iterate over null (null)"]]
+      ),
+      test(
+        "a user definition of any(condition) leaves the other arities available",
+        ~S'def any(f): "custom"; [([true]|any), any(empty), any(true;.)]',
+        [[true, "custom", true]]
+      ),
+      test(
+        "nested quantifiers check each generated collection",
+        "[all(.[]; any), any(.[]; all)]",
+        [[true, true], [false, false]],
+        inputs: [[[true, false], [true]], [[false], [false, true]]]
+      )
+    ]
   end
 
   defp extrema_cases do

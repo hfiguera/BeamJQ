@@ -114,6 +114,20 @@ defmodule BeamJQ.Evaluator do
     subexpression(keys, current, [{:order_by_result, mode, current} | pipeline], state)
   end
 
+  defp evaluate({:quantify, decisive, generator, condition}, current, pipeline, state) do
+    # Keep the search's pending branches local so a match stops the search alone.
+    scan =
+      isolate(
+        generator,
+        current,
+        [condition, {:truthiness_match, decisive}],
+        state,
+        context(state)
+      )
+
+    finish_quantifier(advance(scan), decisive, pipeline, state)
+  end
+
   defp evaluate({:variable, slot}, _current, pipeline, state) do
     {value, origin} = Map.fetch!(state.scope.variables, slot)
     emit_binding_value(value, origin, pipeline, state)
@@ -435,6 +449,10 @@ defmodule BeamJQ.Evaluator do
     emit_order(mode, Ordering.order_by(mode, current, keys), pipeline, state)
   end
 
+  defp emit(value, [{:truthiness_match, decisive} | pipeline], state) do
+    if truthy?(value) == decisive, do: emit(decisive, pipeline, state), else: advance(state)
+  end
+
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
   defp emit(value, [{:alternative_result, _id} | _pipeline], state) when value in [false, nil],
@@ -508,6 +526,21 @@ defmodule BeamJQ.Evaluator do
   defp emit_path_edit(result, _path, pipeline, state), do: emit_operation(result, pipeline, state)
 
   defp truthy?(value), do: value not in [false, nil]
+
+  defp finish_quantifier({:halt, scan}, decisive, pipeline, state) do
+    emit(not decisive, pipeline, %{state | source: scan.source})
+  end
+
+  defp finish_quantifier({[{:value, result}], scan}, _decisive, pipeline, state) do
+    emit(result, pipeline, %{state | source: scan.source, path: scan.path})
+  end
+
+  defp finish_quantifier({[{:error, error}], scan}, _decisive, pipeline, state) do
+    handle_error(error, pipeline, %{state | source: scan.source})
+  end
+
+  defp finish_quantifier({[source_failure], scan}, _decisive, _pipeline, state),
+    do: {[source_failure], %{state | source: scan.source, pending: []}}
 
   defp isolate(filter, current, pipeline, state),
     do: isolate(filter, current, pipeline, state, {state.scope, nil})

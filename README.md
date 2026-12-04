@@ -159,6 +159,16 @@ Enum.to_list(BeamJQ.stream(program, [[%{"name" => "Ada", "score" => 4}, %{"name"
 # => ["Grace"]
 ```
 
+Use `add` to combine array elements or object values in order using the rules for `+`. Use `add(generator)` to combine the outputs of a filter. Both forms return `null` when there are no terms.
+
+Use `any` and `all` to test the truthiness of array elements or object values. The one-argument forms apply a condition to each value. The two-argument forms, `any(generator; condition)` and `all(generator; condition)`, apply it to the generator's outputs. Conditions that emit nothing contribute no result. `any` stops at the first truthy result and returns `false` for an empty search. `all` stops at the first `false` or `null` result and returns `true` for an empty search.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[add, any(. > 2), all(. > 0)]")
+Enum.to_list(BeamJQ.stream(program, [[1, 2, 3]]))
+# => [[6.0, true, true]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
