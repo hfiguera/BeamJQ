@@ -2,37 +2,39 @@ defmodule BeamJQ.PathLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Object, Path, RuntimeError}
+  import BeamJQ.Number, only: [is_numeric: 1]
+  alias BeamJQ.{Decimal, Number, Object, Path, RuntimeError}
 
-  laws "object paths" do
+  laws "object and array paths" do
     postlude("path_laws")
 
-    # These callees are reachable from array and string paths or plain Elixir maps.
-    # A cutoff raises in Lean, so the laws must reach their results without one.
-    cutoff(&Path.index/1)
+    # Cutoffs cover slices, array search, raw map conversion, and decimal rounding.
+    # A successful proof cannot reach a cutoff.
     cutoff(&Path.array_indexes/4)
     cutoff(&Path.slice_range/2)
-    cutoff(&Path.write_index/2)
     cutoff(&Enum.reduce/3)
-    cutoff(&Enum.at/2)
+    cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&Enum.slice/3)
     cutoff(&Enum.split/2)
     cutoff(&Enum.drop/2)
     cutoff(&List.to_string/1)
-    cutoff(&List.duplicate/2)
-    cutoff(&List.replace_at/3)
     cutoff(&String.to_charlist/1)
     cutoff(&RuntimeError.invalid_index/2)
     cutoff(&RuntimeError.invalid_path_update/2)
 
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.duplicate/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.do_replace_at/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.array_at_position/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.access/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.put/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.walk/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.replace/3, ~LEAN"partial_fixpoint")
-    termination_suffix(&__MODULE__.object_path?/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.sibling_path?/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.valid_path?/2, ~LEAN"partial_fixpoint")
 
     law(reads_back(root, path, value),
-      requires: object_path?(root, path) and within_path_limit?(path),
+      requires: valid_path?(root, path) and within_path_limit?(path),
       expects: read_back(root, path, value) === {:ok, value},
       proof: ~LEAN"""
       exact read_back_law root path value requires
@@ -41,8 +43,8 @@ defmodule BeamJQ.PathLawsTest do
 
     law(preserves_sibling(root, common_path, key, rest, sibling, value),
       requires:
-        is_binary(sibling) and sibling !== key and
-          valid_sibling_paths?(root, common_path ++ [key | rest], common_path ++ [sibling]),
+        valid_sibling_paths?(root, common_path ++ [key | rest], common_path ++ [sibling]) and
+          sibling_path?(root, common_path, key, sibling),
       expects:
         preserves_field?(root, common_path ++ [key | rest], common_path ++ [sibling], value),
       proof: ~LEAN"""
@@ -51,24 +53,103 @@ defmodule BeamJQ.PathLawsTest do
     )
   end
 
-  # A missing field reads as null and setpath can create objects along that branch.
-  defp object_path?(_root, []), do: true
+  test "mixed path laws admit array growth and negative indices" do
+    row = %Object{fields: %{"id" => 1, "name" => "old"}, reverse_keys: ["name", "id"]}
+    root = %Object{fields: %{"rows" => {:array, [row, row]}}, reverse_keys: ["rows"]}
 
-  defp object_path?(root, [key | rest]) do
-    is_binary(key) and
-      case root do
-        nil ->
-          object_path?(nil, rest)
-
-        %Object{fields: fields, reverse_keys: _keys} when is_map(fields) ->
-          not is_map_key(fields, :__struct__) and object_path?(Map.get(fields, key), rest)
-
-        _other ->
-          false
-      end
+    assert reads_back(nil, ["rows", Decimal.new("3", 3), "name"], "new")
+    assert reads_back(root, ["rows", -1, "name"], "new")
+    assert preserves_sibling(root, ["rows"], 0, ["name"], -1, "new")
+    assert preserves_sibling(root, ["rows"], 4, ["name"], 0, "new")
+    assert preserves_sibling(root, ["rows", -1], "name", [], "id", "new")
   end
 
-  defp object_path?(_root, _path), do: false
+  defp valid_path?(_root, []), do: true
+
+  defp valid_path?(root, [key | rest]) do
+    case path_child(root, key) do
+      {:ok, child} -> valid_path?(child, rest)
+      _invalid -> false
+    end
+  end
+
+  defp valid_path?(_root, _path), do: false
+
+  defp path_child(root, key) do
+    if is_binary(key) do
+      object_child(root, key)
+    else
+      case numeric_key?(key) do
+        true -> array_child(root, key)
+        false -> :invalid
+      end
+    end
+  end
+
+  defp numeric_key?(key), do: is_numeric(key)
+
+  defp object_child(root, key) do
+    case root do
+      nil ->
+        {:ok, nil}
+
+      %Object{fields: fields, reverse_keys: _keys}
+      when is_map(fields) and not is_map_key(fields, :__struct__) ->
+        {:ok, Map.get(fields, key)}
+
+      _other ->
+        :invalid
+    end
+  end
+
+  defp array_child(root, key) do
+    case Path.index(key) do
+      index when is_integer(index) ->
+        position = slot(index, length(array_items(root)))
+        if position >= 0 and position <= 536_870_911, do: Path.access(root, key), else: :invalid
+
+      _invalid ->
+        :invalid
+    end
+  end
+
+  defp array_items(nil), do: []
+  defp array_items({:array, items}), do: items
+  defp array_items(items), do: items
+
+  defp slot(index, size), do: if(index < 0, do: size + index, else: index)
+
+  defp sibling_path?(root, [head | rest], key, sibling) do
+    case path_child(root, head) do
+      {:ok, child} -> sibling_path?(child, rest, key, sibling)
+      _invalid -> false
+    end
+  end
+
+  defp sibling_path?(root, [], key, sibling), do: distinct_sibling?(root, key, sibling)
+  defp sibling_path?(_root, _path, _key, _sibling), do: false
+
+  defp distinct_sibling?(root, key, sibling) do
+    if is_binary(key) do
+      is_binary(sibling) and sibling !== key
+    else
+      numeric_key?(sibling) and distinct_array_sibling?(root, key, sibling)
+    end
+  end
+
+  defp distinct_array_sibling?(root, key, sibling) do
+    case {Path.index(key), Path.index(sibling)} do
+      {index, sibling_index} when is_integer(index) and is_integer(sibling_index) ->
+        size = length(array_items(root))
+        position = slot(index, size)
+
+        # A negative sibling selector is stable only when the write doesn't grow the array.
+        (sibling_index >= 0 or position < size) and slot(sibling_index, size) !== position
+
+      _invalid ->
+        false
+    end
+  end
 
   defp within_path_limit?(path), do: length(path) <= 10_000
 
@@ -78,7 +159,7 @@ defmodule BeamJQ.PathLawsTest do
   end
 
   defp valid_sibling_paths?(root, write_path, sibling_path) do
-    object_path?(root, write_path) and within_path_limit?(write_path) and
+    valid_path?(root, write_path) and within_path_limit?(write_path) and
       within_path_limit?(sibling_path)
   end
 

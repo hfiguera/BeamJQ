@@ -1,6 +1,6 @@
 module
 
-public import Elixir.BeamJQ.PathLawsTest
+public import ArrayPaths
 
 @[expose] public section
 
@@ -10,8 +10,6 @@ open Lynx (Term Exception)
 open Elixir.BeamJQ.Path
 open Erlang.erlang
 
-private def okTerm (value : Term) : Term := .tuple #[.atom "ok", value]
-private def null : Term := .atom "nil"
 private def structKey : Term := .atom "__struct__"
 private def fieldsKey : Term := .atom "fields"
 private def orderKey : Term := .atom "reverse_keys"
@@ -78,7 +76,8 @@ private theorem access_object {entries fields order key}
   rw [«access/2»] <;> try (intro item impossible; cases impossible)
   simp only [tagged]
   rw [«access/2»] <;> try (intro item impossible; cases impossible)
-  simp [untagged, «is_binary/1», «is_map/1», Lynx.Except.andAlso_true, map_get, okTerm]
+  simp [untagged, «is_binary/1», «is_map/1», «is_list/1», Term.false,
+    Lynx.Except.andAlso_true, map_get, okTerm]
 
 private theorem parts_from_keys {entries : Entries} {contents order : Term}
     (keys : Term.getMapKeys [structKey, fieldsKey, orderKey] (.map entries) =
@@ -167,8 +166,8 @@ private theorem write_key {root fields key} (obj : ObjectAt root fields)
     refine ⟨.map updated, ?_, .present _ _ order shape (plainAfter [] rfl)⟩
     rw [«put/3»] <;> try (intro item impossible; cases impossible)
     unfold fieldsKey orderKey structKey objectTag at writes
-    simp [null, okTerm, «is_map/1», «==/2», «is_binary/1», Term.isMember,
-      Term.false, Elixir.BeamJQ.Object.«from_map/1», Term.getMapKeys, writes]
+    simp [null, okTerm, «is_map/1», «==/2», «is_binary/1», «is_number/1», «is_tuple/1»,
+      Term.isMember, Term.false, Elixir.BeamJQ.Object.«from_map/1», Term.getMapKeys, writes]
   | present entries fields order shape plain =>
     obtain ⟨updated, newOrder, writes, newShape⟩ := write_fields shape (.bitstring bytes 0 valid) value
     refine ⟨.map updated, ?_, .present _ _ newOrder newShape (plainAfter fields plain)⟩
@@ -193,76 +192,168 @@ private theorem binary_spec (key : Term) : «is_binary/1» key = .ok Term.true �
     simp
   · simp [aligned]
 
-private theorem object_step {root key rest : Term}
-    (valid : «object_path?/2» root (.cons key rest) = .ok Term.true) :
-    ∃ fields, Binary key ∧ ObjectAt root fields ∧
-      «object_path?/2» (field fields key) rest = .ok Term.true := by
-  unfold «object_path?/2» at valid
-  simp only [Term.true, Lynx.Except.andAlso_eq_true] at valid
-  obtain ⟨binary, down⟩ := valid
-  have isBinary := (binary_spec key).mp binary
-  cases root with
-  | atom name =>
-    by_cases missing : name = "nil"
-    · subst name
-      exact ⟨[], isBinary, .missing, down⟩
-    · simp [missing, Term.getMapKeys] at down
-  | map entries =>
-    split at down
-    · rename_i impossible
-      cases impossible
-    · split at down
-      · rename_i fields order keys
+private theorem object_child_witness {root key child : Term}
+    (read : «object_child/2» root key = .ok (okTerm child)) :
+    ∃ fields, ObjectAt root fields ∧ child = field fields key := by
+  unfold «object_child/2» at read
+  split at read
+  · refine ⟨[], .missing, ?_⟩
+    change child = .atom "nil"
+    simpa [okTerm] using read.symm
+  · cases root with
+    | map entries =>
+      dsimp only at read
+      split at read
+      · rename_i contents order keys
         have views := parts_from_keys keys
+        cases contents <;>
+          simp only [«is_map/1», Term.true, Term.false, Lynx.Except.andAlso_false,
+            Lynx.Except.andAlso_true, Lynx.Except.guard_eq, Lynx.Except.tryWith_ok,
+            Pure.pure, Except.pure] at read <;> try (simp [okTerm] at read)
+        rename_i fields
         cases present : (fields.any fun entry =>
             Term.equalExact (Term.fuel structKey entry.1) structKey entry.1) <;>
           unfold structKey at present <;>
           simp only [«is_map_key/2», present, Bool.false_eq_true, ite_false, ite_true,
-            Term.true, Term.false, Lynx.Except.ok_bind, map_get] at down
+            Term.true, Term.false, Lynx.Except.ok_bind, «not/1», Lynx.Except.tryWith_ok,
+            map_get] at read
         · have absent : «is_map_key/2» structKey (.map fields) = .ok Term.false := by
             simp only [«is_map_key/2», structKey, present, Bool.false_eq_true, ite_false]
-          exact ⟨fields, isBinary, .present _ _ order views ((lookup_absent _ _).mp absent), down⟩
-        · simp at down
-      · simp at down
-  | _ => simp [Term.getMapKeys] at down
+          exact ⟨fields, .present _ _ order views ((lookup_absent _ _).mp absent),
+            by simpa [okTerm] using read.symm⟩
+        · simp at read
+      · simp [okTerm] at read
+    | _ => simp [Term.getMapKeys, okTerm] at read
 
-private theorem read_step {root fields key rest}
-    (obj : ObjectAt root fields) (binary : Binary key) :
-    «walk/2» root (.cons key rest) = «walk/2» (field fields key) rest := by
+private inductive Step (root key : Term) : Term → Prop
+  | object (fields : Entries) (shape : ObjectAt root fields) (binary : Binary key) :
+      Step root key (field fields key)
+  | array (items : List Term) (index : Int) (shape : ArrayAt root items)
+      (numeric : «numeric_key?/1» key = .ok Term.true)
+      (selector : «index/1» key = .ok (.integer index))
+      (lower : 0 ≤ arraySlot index items.length) (upper : arraySlot index items.length ≤ 536870911) :
+      Step root key (arrayElement items (arraySlot index items.length))
+
+private theorem child_step {root key child : Term}
+    (read : «path_child/2» root key = .ok (okTerm child)) :
+    Step root key child := by
+  unfold «path_child/2» at read
+  cases binary : «is_binary/1» key with
+  | error => simp [binary] at read
+  | ok test =>
+    simp only [binary, Lynx.Except.ok_bind] at read
+    split at read
+    · obtain ⟨isNumber, numeric, read⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp read
+      split at read
+      · obtain ⟨items, index, shape, selector, lower, upper, rfl⟩ := array_child_witness numeric read
+        exact .array items index shape numeric selector lower upper
+      · simp [okTerm] at read
+      · simp at read
+    · obtain ⟨fields, obj, rfl⟩ := object_child_witness read
+      exact .object fields obj ((binary_spec key).mp binary)
+    · simp at read
+
+private theorem valid_step {root key rest : Term}
+    (valid : «valid_path?/2» root (.cons key rest) = .ok Term.true) :
+    ∃ child, «path_child/2» root key = .ok (okTerm child) ∧ Step root key child ∧
+      «valid_path?/2» child rest = .ok Term.true := by
+  unfold «valid_path?/2» at valid
+  obtain ⟨result, read, valid⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp valid
+  split at valid
+  · rename_i child
+    exact ⟨child, read, child_step read, valid⟩
+  · simp [Term.true] at valid
+
+private theorem Step.access {root key child : Term} (step : Step root key child) :
+    «access/2» root key = .ok (okTerm child) := by
+  cases step with
+  | object _ obj binary => exact read_key obj binary
+  | array _ _ array numeric selector lower upper => exact read_array_index array numeric selector
+
+private theorem Step.check {root key child : Term} (step : Step root key child) :
+    «check_write/2» root key = .ok (.atom "ok") := by
+  cases step with
+  | object _ obj binary => exact allows_write obj binary
+  | array _ _ array numeric selector lower upper =>
+    exact check_array_write array numeric selector lower upper
+
+private theorem Step.write {root key child : Term} (step : Step root key child) (value : Term) :
+    ∃ updated, «put/3» root key value = .ok (okTerm updated) ∧
+      «access/2» updated key = .ok (okTerm value) := by
+  cases step with
+  | object fields obj binary =>
+    obtain ⟨updated, written, updatedObj⟩ := write_key obj binary value
+    refine ⟨updated, written, ?_⟩
+    simpa [field, lookup_cons, Term.equalExact_eq_decide] using read_key updatedObj binary
+  | array _ _ array numeric selector lower upper =>
+    exact read_updated_array array numeric selector lower upper value
+
+private theorem different_exact {left right : Term}
+    (different : «=/=/2» left right = .ok Term.true) :
+    Term.equalExact (Term.fuel left right) left right = false := by
+  cases eq : Term.equalExact (Term.fuel left right) left right with
+  | false => rfl
+  | true => simp only [«=/=/2», eq, ite_true, Term.true, Term.false] at different; simp at different
+
+private theorem Step.sibling {root key child sibling : Term} (step : Step root key child)
+    (distinct : «distinct_sibling?/3» root key sibling = .ok Term.true) (value : Term) :
+    ∃ updated original, «put/3» root key value = .ok (okTerm updated) ∧
+      «access/2» root sibling = .ok (okTerm original) ∧
+      «access/2» updated sibling = .ok (okTerm original) := by
+  cases step with
+  | object fields obj binary =>
+    have isBinary : «is_binary/1» key = .ok Term.true := (binary_spec key).mpr binary
+    simp only [«distinct_sibling?/3», isBinary, Term.true, Lynx.Except.ok_bind,
+      Lynx.Except.andAlso_eq_true] at distinct
+    obtain ⟨siblingIsBinary, different⟩ := distinct
+    have siblingBinary := (binary_spec sibling).mp siblingIsBinary
+    have separate := different_exact different
+    obtain ⟨updated, written, updatedObj⟩ := write_key obj binary value
+    refine ⟨updated, field fields sibling, written, read_key obj siblingBinary, ?_⟩
+    simpa only [field, lookup_cons, separate, Bool.false_eq_true, ite_false] using
+      read_key updatedObj siblingBinary
+  | array items index array numeric selector lower upper =>
+    simp only [«distinct_sibling?/3», numeric_is_not_binary numeric, Term.false, Term.true,
+      Lynx.Except.ok_bind, Lynx.Except.andAlso_eq_true] at distinct
+    obtain ⟨numericSibling, distinct⟩ := distinct
+    obtain ⟨siblingIndex, siblingSelector, stable, distinct⟩ :=
+      distinct_array_slots array selector distinct
+    exact preserve_array_sibling array numeric selector lower upper numericSibling siblingSelector
+      stable distinct value
+
+private theorem walk_step {root key rest child : Term}
+    (read : «access/2» root key = .ok (okTerm child)) :
+    «walk/2» root (.cons key rest) = «walk/2» child rest := by
   rw [«walk/2»]
-  simp [read_key obj binary, okTerm]
+  simp [read, okTerm]
 
-private theorem write_step {root key rest value child : Term}
-    {entries : Entries} (obj : ObjectAt root entries) (binary : Binary key)
-    (replaced : «replace/3» (field entries key) rest value = .ok (okTerm child)) :
-    «replace/3» root (.cons key rest) value = «put/3» root key child := by
+private theorem replace_step {root key rest value child updatedChild : Term}
+    (step : Step root key child)
+    (replaced : «replace/3» child rest value = .ok (okTerm updatedChild)) :
+    «replace/3» root (.cons key rest) value = «put/3» root key updatedChild := by
   rw [«replace/3»]
-  simp [read_key obj binary, allows_write obj binary, replaced, okTerm]
+  simp [step.access, step.check, replaced, okTerm]
 
 -- Induct on the path and show that each updated parent points to the updated child.
 private theorem replace_and_walk (root path value : Term)
-    (valid : «object_path?/2» root path = .ok Term.true) :
+    (valid : «valid_path?/2» root path = .ok Term.true) :
     ∃ updated, «replace/3» root path value = .ok (okTerm updated) ∧
       «walk/2» updated path = .ok (okTerm value) := by
   cases path with
   | nil => exact ⟨value, by rw [«replace/3»]; rfl, by rw [«walk/2»]; rfl⟩
   | cons key rest =>
-    obtain ⟨fields, binary, obj, validTail⟩ := object_step valid
-    obtain ⟨child, replaced, read⟩ := replace_and_walk (field fields key) rest value validTail
-    obtain ⟨updated, writes, updatedObj⟩ := write_key obj binary child
-    refine ⟨updated, (write_step obj binary replaced).trans writes, ?_⟩
-    rw [read_step updatedObj binary]
-    simpa [field, lookup_cons, Term.equalExact_eq_decide] using read
-  | _ => unfold «object_path?/2» at valid; simp [Term.true] at valid
+    obtain ⟨child, _, step, validTail⟩ := valid_step valid
+    obtain ⟨changedChild, replaced, read⟩ := replace_and_walk child rest value validTail
+    obtain ⟨updated, writes, readChild⟩ := step.write changedChild
+    exact ⟨updated, (replace_step step replaced).trans writes, (walk_step readChild).trans read⟩
+  | _ => unfold «valid_path?/2» at valid; simp [Term.true] at valid
 termination_by sizeOf path
 
-private def arrayPath (path : Term) : Term := .tuple #[.atom "array", path]
-
-private theorem validate_object_path {path : Term}
+private theorem validate_path_limit {path : Term}
     (depth : «within_path_limit?/1» path = .ok Term.true) :
-    «validate_path/1» (arrayPath path) = .ok (okTerm path) := by
+    «validate_path/1» (arrayTerm path) = .ok (okTerm path) := by
   unfold «within_path_limit?/1» at depth
-  unfold «validate_path/1» «validate_depth/1» arrayPath
+  unfold «validate_path/1» «validate_depth/1» arrayTerm
   simp [«is_list/1», «is_tuple/1», «tuple_size/1», «element/2», «items/1»,
     «==/2», depth, okTerm, Term.true]
 
@@ -272,18 +363,16 @@ theorem read_back_law (root path value : Term)
   simp only [«reads_back:requires/3», Term.true, Lynx.Except.andAlso_eq_true] at required
   obtain ⟨valid, depth⟩ := required
   obtain ⟨updated, replaced, read⟩ := replace_and_walk root path value valid
-  have validated := validate_object_path depth
-  simp [«reads_back:ensures/3», «read_back/3», «get/2», «set/3», okTerm,
-    show «validate_path/1» (.tuple #[.atom "array", path]) = .ok (okTerm path) from validated,
-    replaced, read]
+  have validated := validate_path_limit depth
+  unfold arrayTerm at validated
+  simp [«reads_back:ensures/3», «read_back/3», «get/2», «set/3», okTerm, validated, replaced, read]
 
--- The two paths share the prefix, then diverge at distinct keys in the same object.
+-- Traverse the shared prefix before comparing two sibling slots at the same parent.
 private theorem sibling_after_replace (root commonPath key rest sibling value writePath siblingPath : Term)
     (writePathIs : «++/2» commonPath (.cons key rest) = .ok writePath)
     (siblingPathIs : «++/2» commonPath (.cons sibling .nil) = .ok siblingPath)
-    (valid : «object_path?/2» root writePath = .ok Term.true)
-    (binarySibling : Binary sibling)
-    (distinct : Term.equalExact (Term.fuel sibling key) sibling key = false) :
+    (valid : «valid_path?/2» root writePath = .ok Term.true)
+    (siblingValid : «sibling_path?/4» root commonPath key sibling = .ok Term.true) :
     ∃ updated original, «replace/3» root writePath value = .ok (okTerm updated) ∧
       «walk/2» root siblingPath = .ok (okTerm original) ∧
       «walk/2» updated siblingPath = .ok (okTerm original) := by
@@ -291,14 +380,15 @@ private theorem sibling_after_replace (root commonPath key rest sibling value wr
   | nil =>
     simp only [«++/2», Except.ok.injEq] at writePathIs siblingPathIs
     subst writePath siblingPath
-    obtain ⟨fields, binaryKey, obj, validTail⟩ := object_step valid
-    obtain ⟨child, replaced, _⟩ := replace_and_walk (field fields key) rest value validTail
-    obtain ⟨updated, writes, updatedObj⟩ := write_key obj binaryKey child
-    refine ⟨updated, field fields sibling, (write_step obj binaryKey replaced).trans writes, ?_, ?_⟩
-    · rw [read_step obj binarySibling, «walk/2»]
+    unfold «sibling_path?/4» at siblingValid
+    obtain ⟨child, _, step, validTail⟩ := valid_step valid
+    obtain ⟨changedChild, replaced, _⟩ := replace_and_walk child rest value validTail
+    obtain ⟨updated, original, writes, oldSibling, newSibling⟩ := step.sibling siblingValid changedChild
+    refine ⟨updated, original, (replace_step step replaced).trans writes, ?_, ?_⟩
+    · rw [walk_step oldSibling, «walk/2»]
       rfl
-    · rw [read_step updatedObj binarySibling, «walk/2»]
-      simp only [okTerm, field, lookup_cons, distinct, Bool.false_eq_true, ite_false, Pure.pure, Except.pure]
+    · rw [walk_step newSibling, «walk/2»]
+      rfl
   | cons head tail =>
     simp only [«++/2»] at writePathIs siblingPathIs
     obtain ⟨writeTail, writeAppended, writeCons⟩ :=
@@ -307,40 +397,32 @@ private theorem sibling_after_replace (root commonPath key rest sibling value wr
       (Lynx.Except.bind_eq_ok _ _ _).mp siblingPathIs
     simp only [Except.ok.injEq] at writeCons siblingCons
     subst writePath siblingPath
-    obtain ⟨fields, binaryHead, obj, validTail⟩ := object_step valid
-    obtain ⟨child, siblingValue, replaced, oldRead, newRead⟩ :=
-      sibling_after_replace (field fields head) tail key rest sibling value writeTail siblingTail
-        writeAppended siblingAppended validTail binarySibling distinct
-    obtain ⟨updated, writes, updatedObj⟩ := write_key obj binaryHead child
-    refine ⟨updated, siblingValue, (write_step obj binaryHead replaced).trans writes, ?_, ?_⟩
-    · rw [read_step obj binaryHead, oldRead]
-    · rw [read_step updatedObj binaryHead]
-      simpa [field, lookup_cons, Term.equalExact_eq_decide] using newRead
+    obtain ⟨child, pathChild, step, validTail⟩ := valid_step valid
+    unfold «sibling_path?/4» at siblingValid
+    simp [pathChild, okTerm] at siblingValid
+    obtain ⟨changedChild, siblingValue, replaced, oldRead, newRead⟩ :=
+      sibling_after_replace child tail key rest sibling value writeTail siblingTail
+        writeAppended siblingAppended validTail siblingValid
+    obtain ⟨updated, writes, readChild⟩ := step.write changedChild
+    exact ⟨updated, siblingValue, (replace_step step replaced).trans writes,
+      (walk_step step.access).trans oldRead, (walk_step readChild).trans newRead⟩
   | _ => simp [«++/2»] at writePathIs
 termination_by sizeOf commonPath
 
 theorem preserves_sibling_law (root commonPath key rest sibling value : Term)
     (required : «preserves_sibling:requires/6» root commonPath key rest sibling value = .ok Term.true) :
     «preserves_sibling:ensures/6» root commonPath key rest sibling value = .ok Term.true := by
-  simp only [«preserves_sibling:requires/6», Term.true, Lynx.Except.andAlso_eq_true] at required
-  obtain ⟨⟨binary, distinct⟩, paths⟩ := required
-  have binarySibling := (binary_spec sibling).mp binary
-  have different : Term.equalExact (Term.fuel sibling key) sibling key = false := by
-    cases equal : Term.equalExact (Term.fuel sibling key) sibling key with
-    | false => rfl
-    | true =>
-      simp only [«=/=/2», equal, ite_true, Term.true, Term.false] at distinct
-      simp at distinct
-  obtain ⟨writePath, writePathIs, paths⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp paths
+  unfold «preserves_sibling:requires/6» at required
+  obtain ⟨writePath, writePathIs, paths⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp required
   obtain ⟨siblingPath, siblingPathIs, paths⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp paths
-  simp only [«valid_sibling_paths?/3», Lynx.Except.andAlso_eq_true] at paths
-  obtain ⟨⟨valid, writeDepth⟩, siblingDepth⟩ := paths
+  simp only [«valid_sibling_paths?/3», Term.true, Lynx.Except.andAlso_eq_true] at paths
+  obtain ⟨⟨⟨valid, writeDepth⟩, siblingDepth⟩, siblingValid⟩ := paths
   obtain ⟨updated, original, replaced, oldRead, newRead⟩ :=
     sibling_after_replace root commonPath key rest sibling value writePath siblingPath
-      writePathIs siblingPathIs valid binarySibling different
-  have writeValidated := validate_object_path writeDepth
-  have siblingValidated := validate_object_path siblingDepth
-  unfold arrayPath at writeValidated siblingValidated
+      writePathIs siblingPathIs valid siblingValid
+  have writeValidated := validate_path_limit writeDepth
+  have siblingValidated := validate_path_limit siblingDepth
+  unfold arrayTerm at writeValidated siblingValidated
   simp [«preserves_sibling:ensures/6», writePathIs, siblingPathIs, «preserves_field?/4»,
     «get/2», «set/3», writeValidated, siblingValidated, replaced, oldRead, newRead, okTerm]
 

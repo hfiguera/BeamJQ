@@ -138,14 +138,18 @@ defmodule BeamJQ.Decimal do
   def arithmetic_value({:decimal, digits, exponent, negative?, _value})
       when is_binary(digits) and byte_size(digits) > @binary_precision do
     # jq reduces exact decimals to 17 significant digits before converting to binary64.
+    rounded_arithmetic_value(digits, exponent, negative?)
+  end
+
+  def arithmetic_value(decimal), do: value(decimal)
+
+  defp rounded_arithmetic_value(digits, exponent, negative?) do
     <<coefficient::binary-size(@binary_precision), next, rest::binary>> = digits
     coefficient = String.to_integer(coefficient)
     rounded = if round_up?(coefficient, next, rest), do: coefficient + 1, else: coefficient
     exponent = exponent + byte_size(digits) - @binary_precision
     storage_value(Integer.to_string(rounded), exponent, negative?)
   end
-
-  def arithmetic_value(decimal), do: value(decimal)
 
   defp round_up?(_coefficient, next, _rest) when next > ?5, do: true
 

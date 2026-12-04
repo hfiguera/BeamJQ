@@ -17,17 +17,18 @@ defmodule BeamJQ.Path do
     %Object{} |> Object.put("start", first) |> Object.put("end", last)
   end
 
-  def access(nil, key) when is_binary(key) or is_numeric(key) or is_map(key), do: {:ok, nil}
-  def access(%Object{fields: fields}, key) when is_binary(key), do: access(fields, key)
-  def access(map, key) when is_map(map) and is_binary(key), do: {:ok, Map.get(map, key)}
+  def access(nil, key) when is_binary(key) or is_map(key) or is_numeric(key), do: {:ok, nil}
   def access({:array, items}, key), do: access(items, key)
 
   def access(items, key) when is_list(items) and is_numeric(key) do
     case index(key) do
       :nan -> {:ok, nil}
-      index -> {:ok, Enum.at(items, index)}
+      index -> {:ok, array_at(items, index)}
     end
   end
+
+  def access(%Object{fields: fields}, key) when is_binary(key), do: access(fields, key)
+  def access(map, key) when is_map(map) and is_binary(key), do: {:ok, Map.get(map, key)}
 
   def access(items, key) when is_list(items) and is_array(key) do
     array_indexes(items, items(key), 0, [])
@@ -48,6 +49,15 @@ defmodule BeamJQ.Path do
   end
 
   def access(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
+
+  def index(key) do
+    case Number.double(key) do
+      :nan -> :nan
+      :negative_infinity -> @min_index
+      :positive_infinity -> @max_index
+      number -> number |> trunc() |> max(@min_index) |> min(@max_index)
+    end
+  end
 
   def get(root, path) do
     with {:ok, path} <- validate_path(path), do: walk(root, path)
@@ -136,24 +146,15 @@ defmodule BeamJQ.Path do
     end
   end
 
+  defp put({:array, items}, key, value), do: put(items, key, value)
+  defp put(nil, key, value) when is_map(key) or is_numeric(key), do: put([], key, value)
+
   defp put(root, key, value) when (is_map(root) or is_nil(root)) and is_binary(key) do
     {:ok, Object.put(Object.from_map(root || %{}), key, value)}
   end
 
-  defp put({:array, items}, key, value), do: put(items, key, value)
-  defp put(nil, key, value) when is_numeric(key) or is_map(key), do: put([], key, value)
-
-  defp put(items, key, value) when is_list(items) and is_numeric(key) do
-    size = length(items)
-
-    with {:ok, position} <- write_index(key, size) do
-      if position < size do
-        {:ok, {:array, List.replace_at(items, position, value)}}
-      else
-        {:ok, {:array, items ++ List.duplicate(nil, position - size) ++ [value]}}
-      end
-    end
-  end
+  defp put(items, key, value) when is_list(items) and is_numeric(key),
+    do: put_index(items, key, value)
 
   defp put(items, key, value) when is_list(items) and is_map(key) do
     with {:ok, start, count} <- slice_range(length(items), key) do
@@ -171,12 +172,24 @@ defmodule BeamJQ.Path do
 
   defp put(value, key, _replacement), do: {:error, RuntimeError.invalid_path_update(value, key)}
 
-  defp check_write(value, key) when is_array(value) and is_array(key),
-    do: {:error, RuntimeError.invalid_path_update(value, key)}
+  defp put_index(items, key, value) do
+    size = length(items)
+
+    with {:ok, position} <- write_index(key, size) do
+      if position < size do
+        {:ok, {:array, List.replace_at(items, position, value)}}
+      else
+        {:ok, {:array, items ++ List.duplicate(nil, position - size) ++ [value]}}
+      end
+    end
+  end
 
   defp check_write(value, key) when (is_array(value) or is_nil(value)) and is_numeric(key) do
     with {:ok, _} <- write_index(key, length(items(value || []))), do: :ok
   end
+
+  defp check_write(value, key) when is_array(value) and is_array(key),
+    do: {:error, RuntimeError.invalid_path_update(value, key)}
 
   defp check_write(_value, _key), do: :ok
 
@@ -246,14 +259,16 @@ defmodule BeamJQ.Path do
   defp delete_positions(_positions, key, items, _size),
     do: {:error, RuntimeError.invalid_path_delete(items, key)}
 
-  defp index(key) do
-    case Number.double(key) do
-      :nan -> :nan
-      :negative_infinity -> @min_index
-      :positive_infinity -> @max_index
-      number -> number |> trunc() |> max(@min_index) |> min(@max_index)
-    end
+  defp array_at(items, index) when index < 0 do
+    position = normalize_index(index, length(items))
+    if position < 0, do: nil, else: array_at_position(items, position)
   end
+
+  defp array_at(items, position), do: array_at_position(items, position)
+
+  defp array_at_position([], _position), do: nil
+  defp array_at_position([value | _rest], 0), do: value
+  defp array_at_position([_value | rest], position), do: array_at_position(rest, position - 1)
 
   defp normalize_index(index, size) when index < 0, do: size + index
   defp normalize_index(index, _size), do: index

@@ -343,7 +343,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
-The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on object-only paths. The path laws cover nested string keys and intermediate objects created from missing or null values. Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test --only laws` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
+The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on paths through objects and arrays. The path laws cover mixed paths, creation from missing or null values, negative indices, and array growth with null padding. Sibling preservation compares distinct slots and covers negative sibling indices when the array length stays fixed. Slices, array searches, and the high-precision decimal rounding branch are outside the proofs. Install Elan and run `lean --version` from the repository root to select the version in `lean-toolchain`. Run `mix test --only laws` to check just the proofs. [Elan setup](https://github.com/leanprover/elan)
 
 ```sh
 mix format --check-formatted
