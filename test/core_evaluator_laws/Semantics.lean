@@ -1,0 +1,117 @@
+module
+
+public import Elixir.BeamJQ.Evaluator.Core
+
+@[expose] public section
+
+namespace Elixir.BeamJQ.CoreEvaluatorLawsTest
+
+open Lynx (Term)
+open Elixir.BeamJQ.Evaluator.Core
+
+inductive Filter where
+  | identity
+  | empty
+  | literal (value : Term)
+  | comma (filters : List Filter)
+  | pipe (left right : Filter)
+
+mutual
+  def Filter.encode : Filter → Term
+    | .identity => .atom "identity"
+    | .empty => .atom "empty"
+    | .literal value => .tuple #[.atom "literal", value]
+    | .comma filters => .tuple #[.atom "comma", encodeFilters filters]
+    | .pipe left right => .tuple #[.atom "pipe", left.encode, right.encode]
+
+  def encodeFilters : List Filter → Term
+    | [] => .nil
+    | first :: rest => .cons first.encode (encodeFilters rest)
+end
+
+-- Each filter denotes an ordered sequence for a single current value.
+-- Comma evaluates every branch on that value, while a pipe applies its
+-- right operand to each output of the left operand in order.
+mutual
+  def outputs : Filter → Term → List Term
+    | .identity, value => [value]
+    | .empty, _ => []
+    | .literal value, _ => [value]
+    | .comma filters, value => outputsMany filters value
+    | .pipe left right, value => (outputs left value).flatMap (outputs right)
+
+  def outputsMany : List Filter → Term → List Term
+    | [], _ => []
+    | first :: rest, value => outputs first value ++ outputsMany rest value
+end
+
+def through : List Filter → Term → List Term
+  | [], value => [value]
+  | first :: rest, value => (outputs first value).flatMap (through rest)
+
+structure Job where
+  filter : Filter
+  input : Term
+  pipeline : List Filter
+  context : Term
+
+def Job.encode (job : Job) : Term :=
+  .tuple #[job.filter.encode, job.input, encodeFilters job.pipeline, job.context]
+
+def Job.results (job : Job) : List Term :=
+  (outputs job.filter job.input).flatMap (through job.pipeline)
+
+def queueResults (jobs : List Job) : List Term := jobs.flatMap Job.results
+
+inductive Operation where
+  | advance
+  | emit (value : Term)
+  | emitChanged (value : Term)
+  | evaluate (job : Job) (pending : List Job)
+
+def Operation.encode : Operation → Term
+  | .advance => .atom "advance"
+  | .emit value => .tuple #[.atom "emit", value]
+  | .emitChanged value => .tuple #[.atom "emit_changed", value]
+  | .evaluate job pending =>
+    .tuple #[.atom "evaluate", job.filter.encode, job.input, encodeFilters job.pipeline,
+      Term.list (pending.map Job.encode)]
+
+def Operation.results (original : Job) (pending : List Job) : Operation → List Term
+  | .advance => queueResults pending
+  | .emit value | .emitChanged value => through original.pipeline value ++ queueResults pending
+  | .evaluate job following => job.results ++ queueResults following
+
+theorem core_step_preserves_outputs (job : Job) (pending : List Job) :
+    ∃ operation : Operation,
+      «step/5» job.filter.encode job.input (encodeFilters job.pipeline)
+        (Term.list (pending.map Job.encode)) job.context = .ok operation.encode ∧
+      operation.results job pending = job.results ++ queueResults pending := by
+  rcases job with ⟨filter, input, pipeline, context⟩
+  cases filter with
+  | identity =>
+    exact ⟨.emit input, rfl, by simp [Operation.results, Job.results, outputs]⟩
+  | empty =>
+    exact ⟨.advance, rfl, by simp [Operation.results, Job.results, outputs]⟩
+  | literal value =>
+    exact ⟨.emitChanged value, rfl, by simp [Operation.results, Job.results, outputs]⟩
+  | pipe left right =>
+    refine ⟨.evaluate ⟨left, input, right :: pipeline, context⟩ pending, rfl, ?_⟩
+    simp [Operation.results, Job.results, outputs, through, List.flatMap_assoc]
+  | comma children =>
+    cases children with
+    | nil =>
+      exact ⟨.advance, rfl, by simp [Operation.results, Job.results, outputs, outputsMany]⟩
+    | cons first rest =>
+      cases rest with
+      | nil =>
+        exact ⟨.evaluate ⟨first, input, pipeline, context⟩ pending, rfl,
+          by simp [Operation.results, Job.results, outputs, outputsMany]⟩
+      | cons second rest =>
+        let next : Job := ⟨first, input, pipeline, context⟩
+        let later : Job := ⟨.comma (second :: rest), input, pipeline, context⟩
+        refine ⟨.evaluate next (later :: pending), rfl, ?_⟩
+        simp [Operation.results, Job.results, queueResults, next, later, outputs, outputsMany,
+          List.flatMap_append, List.append_assoc]
+
+end Elixir.BeamJQ.CoreEvaluatorLawsTest

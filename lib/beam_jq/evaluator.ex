@@ -24,6 +24,8 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
+  alias BeamJQ.Evaluator.Core
+
   @empty_scope %{variables: %{}, functions: %{}}
 
   @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, keyword()) ::
@@ -116,8 +118,14 @@ defmodule BeamJQ.Evaluator do
     %{state | pending: [frame | state.pending]}
   end
 
-  defp evaluate(:identity, current, pipeline, state), do: emit(current, pipeline, state)
-  defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
+  defp evaluate(filter, current, pipeline, state) when filter in [:identity, :empty],
+    do: evaluate_core(filter, current, pipeline, state)
+
+  defp evaluate({tag, _} = filter, current, pipeline, state) when tag in [:literal, :comma],
+    do: evaluate_core(filter, current, pipeline, state)
+
+  defp evaluate({:pipe, _, _} = filter, current, pipeline, state),
+    do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate(:new_label, _current, pipeline, state) do
     # Isolated collectors share the counter with the stream that created them.
@@ -143,9 +151,6 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:halt_error, code}, current, pipeline, state) do
     subexpression(code, current, [{:halt_code, current} | pipeline], state)
   end
-
-  defp evaluate({:literal, value}, _current, pipeline, state),
-    do: emit_changed(value, pipeline, state)
 
   defp evaluate(:not, current, pipeline, state), do: emit(not truthy?(current), pipeline, state)
   defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
@@ -561,17 +566,20 @@ defmodule BeamJQ.Evaluator do
     evaluate({:try, filter, :empty}, current, pipeline, state)
   end
 
-  defp evaluate({:comma, []}, _current, _pipeline, state), do: advance(state)
+  defp evaluate_core(filter, current, pipeline, state) do
+    case Core.step(filter, current, pipeline, state.pending, context(state)) do
+      {:emit, value} ->
+        emit(value, pipeline, state)
 
-  defp evaluate({:comma, [last]}, current, pipeline, state),
-    do: evaluate(last, current, pipeline, state)
+      {:emit_changed, value} ->
+        emit_changed(value, pipeline, state)
 
-  defp evaluate({:comma, [first | rest]}, current, pipeline, state) do
-    evaluate(first, current, pipeline, defer({:comma, rest}, current, pipeline, state))
-  end
+      :advance ->
+        advance(state)
 
-  defp evaluate({:pipe, left, right}, current, pipeline, state) do
-    evaluate(left, current, [right | pipeline], state)
+      {:evaluate, next, input, continuation, pending} ->
+        evaluate(next, input, continuation, %{state | pending: pending})
+    end
   end
 
   defp emit(value, [], state), do: {[{:value, value}], state}
