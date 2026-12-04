@@ -629,6 +629,29 @@ defmodule BeamJQTest do
     end
   end
 
+  test "halt_error preserves its payload and terminates the whole input stream" do
+    assert {:ok, program} = BeamJQ.compile(~S'., [try ({"failure": .} | halt_error(17)) catch .]')
+
+    assert [
+             1,
+             {:error, %BeamJQ.RuntimeError{exit_status: 17, payload: {:value, %{"failure" => 1}}}}
+           ] =
+             Enum.to_list(BeamJQ.stream(program, [1, 2], on_error: :emit))
+  end
+
+  test "debug and stderr deliver values through library callbacks" do
+    assert {:ok, program} = BeamJQ.compile(~S'{x: .} | debug(.x, .x + 1) | stderr')
+    debug = fn value -> send(self(), {:debug, value}) end
+    stderr = fn value -> send(self(), {:stderr, value}) end
+
+    assert [%{"x" => 1}] =
+             Enum.to_list(BeamJQ.stream(program, [1], on_debug: debug, on_stderr: stderr))
+
+    assert_received {:debug, 1}
+    assert_received {:debug, 2.0}
+    assert_received {:stderr, %{"x" => 1}}
+  end
+
   test "iteration evaluates downstream filters only as their results are requested" do
     assert {:ok, program} = BeamJQ.compile(".[] | .name")
     results = BeamJQ.stream(program, [[%{"name" => "Ada"}, false, %{"name" => "Grace"}]])

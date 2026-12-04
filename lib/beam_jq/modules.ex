@@ -49,7 +49,7 @@ defmodule BeamJQ.Modules do
     end
   end
 
-  def metadata(name, context) do
+  def metadata(name, context) when is_binary(name) do
     with {:ok, path} <- find(name, context.paths, ".jq", context),
          {:ok, unit} <- read(path) do
       imports = Enum.map(unit.imports, &dependency/1)
@@ -63,6 +63,9 @@ defmodule BeamJQ.Modules do
       {:error, reason} -> {:error, RuntimeError.from_value(import_error(name, reason))}
     end
   end
+
+  def metadata(_value, _context),
+    do: {:error, RuntimeError.from_value("modulemeta input module name must be a string")}
 
   def signatures({:declare, name, params, _body, continuation}),
     do: [{name, length(params)} | signatures(continuation)]

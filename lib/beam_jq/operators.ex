@@ -7,6 +7,7 @@ defmodule BeamJQ.Operators do
   @arithmetic [:add, :subtract, :multiply, :divide, :remainder]
   @max_repeat 2_147_483_647
   @max_string_bytes @max_repeat - 8
+  @max_merge_depth 10_000
 
   defguardp is_array(value)
             when is_list(value) or
@@ -41,17 +42,19 @@ defmodule BeamJQ.Operators do
     do: {:ok, {:array, items(left) ++ items(right)}}
 
   def binary(:add, left, right) when is_map(left) and is_map(right),
-    do: {:ok, merge_objects(left, right, :shallow)}
+    do: {:ok, Enum.reduce(Object.entries(right), Object.from_map(left), &put_member/2)}
 
   def binary(:subtract, left, right) when is_array(left) and is_array(right) do
     excluded = items(right)
 
     remaining =
       Enum.reject(items(left), fn value ->
-        Enum.any?(excluded, &(Comparison.compare(value, &1) == :eq))
+        Enum.any?(excluded, &equal_or_throw(value, &1))
       end)
 
     {:ok, {:array, remaining}}
+  catch
+    :equality_too_deep -> {:error, RuntimeError.equality_too_deep()}
   end
 
   def binary(:multiply, string, count) when is_binary(string) and is_numeric(count),
@@ -60,8 +63,11 @@ defmodule BeamJQ.Operators do
   def binary(:multiply, count, string) when is_numeric(count) and is_binary(string),
     do: repeat(string, count)
 
-  def binary(:multiply, left, right) when is_map(left) and is_map(right),
-    do: {:ok, merge_objects(left, right, :recursive)}
+  def binary(:multiply, left, right) when is_map(left) and is_map(right) do
+    {:ok, merge_objects(left, right, 0)}
+  catch
+    :merge_too_deep -> {:error, RuntimeError.from_value("Object merge too deep")}
+  end
 
   def binary(:divide, string, separator) when is_binary(string) and is_binary(separator),
     do: Value.split(string, separator)
@@ -69,11 +75,20 @@ defmodule BeamJQ.Operators do
   def binary(operator, left, right) when operator in @arithmetic,
     do: {:error, RuntimeError.invalid_arithmetic(left, right, description(operator))}
 
-  def binary(operator, left, right),
-    do: {:ok, matches?(operator, Comparison.compare(left, right))}
+  def binary(operator, left, right) when operator in [:eq, :neq] do
+    case Comparison.equal_bounded(left, right) do
+      :too_deep -> {:error, RuntimeError.equality_too_deep()}
+      equal? -> {:ok, equal? == (operator == :eq)}
+    end
+  end
 
-  defp matches?(:eq, order), do: order == :eq
-  defp matches?(:neq, order), do: order != :eq
+  def binary(operator, left, right) do
+    case Comparison.compare_bounded(left, right) do
+      :too_deep -> {:error, RuntimeError.comparison_too_deep()}
+      order -> {:ok, matches?(operator, order)}
+    end
+  end
+
   defp matches?(:lt, order), do: order == :lt
   defp matches?(:lte, order), do: order != :gt
   defp matches?(:gt, order), do: order == :gt
@@ -101,15 +116,27 @@ defmodule BeamJQ.Operators do
 
   defp copy_string(string, times), do: {:ok, :binary.copy(string, times)}
 
-  defp merge_objects(left, right, mode) do
+  defp equal_or_throw(left, right) do
+    case Comparison.equal_bounded(left, right) do
+      :too_deep -> throw(:equality_too_deep)
+      equal? -> equal?
+    end
+  end
+
+  defp put_member({key, value}, object), do: Object.put(object, key, value)
+
+  defp merge_objects(_left, _right, depth) when depth > @max_merge_depth,
+    do: throw(:merge_too_deep)
+
+  defp merge_objects(left, right, depth) do
     Enum.reduce(Object.entries(right), Object.from_map(left), fn {key, value}, object ->
       previous = Map.get(object.fields, key)
-      Object.put(object, key, merge_member(previous, value, mode))
+      Object.put(object, key, merge_member(previous, value, depth + 1))
     end)
   end
 
-  defp merge_member(left, right, :recursive) when is_map(left) and is_map(right),
-    do: merge_objects(left, right, :recursive)
+  defp merge_member(left, right, depth) when is_map(left) and is_map(right),
+    do: merge_objects(left, right, depth)
 
-  defp merge_member(_left, right, _mode), do: right
+  defp merge_member(_left, right, _depth), do: right
 end

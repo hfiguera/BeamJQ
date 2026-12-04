@@ -311,6 +311,8 @@ Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `imp
 
 The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`.
 
+Use `halt` to end a stream and `halt_error(code)` to end it with a `BeamJQ.RuntimeError` carrying the exit status and current value. Supply `on_debug` and `on_stderr` callbacks to receive the corresponding filter values while consuming the stream.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.

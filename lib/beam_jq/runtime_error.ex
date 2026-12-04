@@ -3,9 +3,13 @@ defmodule BeamJQ.RuntimeError do
 
   alias BeamJQ.{JSON, Value}
 
-  defexception [:message, payload: :message]
+  defexception [:message, :exit_status, payload: :message]
 
-  @type t :: %__MODULE__{message: String.t(), payload: :message | {:value, term()}}
+  @type t :: %__MODULE__{
+          message: String.t(),
+          payload: :message | {:value, term()},
+          exit_status: integer() | nil
+        }
 
   @doc false
   def from_value(value) when is_binary(value),

@@ -173,14 +173,14 @@ defmodule BeamJQ.Number do
     if negative?(left) == negative?(right), do: :positive_infinity, else: :negative_infinity
   end
 
-  defp negative?(:negative_infinity), do: true
+  def negative?(:negative_infinity), do: true
 
-  defp negative?(value) when is_float(value) do
+  def negative?(value) when is_float(value) do
     <<sign::1, _::63>> = <<value::float>>
     sign == 1
   end
 
-  defp negative?(value), do: is_number(value) and value < 0
+  def negative?(value), do: is_number(value) and value < 0
 
   defp truncate_int64(:negative_infinity), do: @min_int64
   defp truncate_int64(:positive_infinity), do: @max_int64

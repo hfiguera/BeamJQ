@@ -131,6 +131,15 @@ defmodule BeamJQ.Value do
   def split(_value, _separator),
     do: {:error, RuntimeError.from_value("split input and separator must be strings")}
 
+  def strindices(string, pattern) when is_binary(string) and is_binary(pattern),
+    do: {:ok, string_indices(string, pattern)}
+
+  def strindices(string, _pattern) when not is_binary(string),
+    do: {:error, RuntimeError.invalid_type(string, "cannot be searched, as it is not a string")}
+
+  def strindices(_string, pattern),
+    do: {:error, RuntimeError.invalid_type(pattern, "is not a string")}
+
   def join_value(nil), do: ""
   def join_value(value) when is_numeric(value) or is_boolean(value), do: JSON.encode(value)
   def join_value(value), do: value

@@ -1,7 +1,7 @@
 defmodule BeamJQ.Compatibility.Supplemental do
   @moduledoc false
 
-  alias BeamJQ.RuntimeError
+  alias BeamJQ.{Builtins, RuntimeError}
 
   def cases do
     Enum.map(
@@ -62,10 +62,41 @@ defmodule BeamJQ.Compatibility.Supplemental do
         conversion_cases() ++
         json_cases() ++
         formats_cases() ++
-        escaping_cases() ++ library_cases() ++ module_cases() ++ time_cases(),
+        escaping_cases() ++
+        library_cases() ++
+        module_cases() ++
+        time_cases() ++
+        runtime_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp runtime_cases do
+    [
+      test("builtin introspection matches the pinned signature order", "builtins", [
+        Builtins.signatures()
+      ]),
+      test(
+        "input metadata follows the shared input cursor",
+        "[input_filename,input_line_number], input, [input_filename,input_line_number], [inputs], [input_filename,input_line_number]",
+        [[nil, 0], 1, ["<stdin>", 1], [2], ["<stdin>", 2]],
+        null_input: true,
+        inputs: [1, 2]
+      ),
+      test(
+        "halt stops collectors and all remaining input values",
+        ~S'1,[2,try halt catch "caught"],3',
+        [1],
+        inputs: [nil, 2]
+      ),
+      test(
+        "bsearch returns the found index or encodes the insertion position",
+        "[bsearch(1,2,3,4,5,6)]",
+        [[-1, 0, -2, 1, -3, 2]],
+        inputs: [[2, 4, 6]]
+      )
+    ]
   end
 
   defp time_cases do
@@ -156,6 +187,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "arithmetic converts exact literals to binary64 while formatting preserves them",
         "[1e1000 | tostring, (isinfinite), (1e-324 | isnormal)]",
         [["1E+1000", true, false]]
+      ),
+      test(
+        "gamma and Bessel functions agree at representative finite inputs",
+        "[(5|tgamma), (-0.5|lgamma_r|[(.[0]*1e12|round),.[1]]), (jn(2;1)*1e12|round), (yn(2;1)*1e12|round), (30|j0*1e12|round)]",
+        [[24, [1_265_512_123_485, -1], 114_903_484_932, -1_650_682_606_816, -86_367_983_581]]
       )
     ]
   end

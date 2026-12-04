@@ -3,6 +3,18 @@ defmodule BeamJQ.CompatibilityTest do
 
   alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental}
 
+  test "every advertised builtin signature resolves" do
+    for signature <- BeamJQ.Builtins.signatures() do
+      [name, arity] = String.split(signature, "/")
+      count = String.to_integer(arity)
+
+      filter =
+        if count == 0, do: name, else: "#{name}(#{Enum.join(List.duplicate(".", count), ";")})"
+
+      assert {:ok, _program} = BeamJQ.compile(filter)
+    end
+  end
+
   test "fixture parsing preserves case lines, output counts, and jq-specific literals" do
     fixture = """
     # Comment

@@ -40,8 +40,11 @@ defmodule BeamJQ.Program do
           | :explode
           | :flatten
           | :fromjson
+          | :halt
           | :implode
           | :input
+          | :input_filename
+          | :input_line_number
           | :inputs
           | :iterate
           | :join_value
@@ -75,6 +78,9 @@ defmodule BeamJQ.Program do
           | {:module_metadata, map()}
           | {:time, :gmtime | :localtime | :mktime}
           | {:time_format, :strptime | :strftime | :strflocaltime, filter()}
+          | {:halt_error, filter()}
+          | {:report, :debug | :stderr}
+          | {:lookup, :bsearch | :strindices, filter()}
           | {:path, filter()}
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}

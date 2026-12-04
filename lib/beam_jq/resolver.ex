@@ -6,6 +6,7 @@ defmodule BeamJQ.Resolver do
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
+    {"debug", 0} => {:report, :debug},
     {"empty", 0} => :empty,
     {"env", 0} => :env,
     {"explode", 0} => :explode,
@@ -15,9 +16,12 @@ defmodule BeamJQ.Resolver do
     {"flatten", 0} => :flatten,
     {"fromjson", 0} => :fromjson,
     {"gmtime", 0} => {:time, :gmtime},
+    {"halt", 0} => :halt,
     {"implode", 0} => :implode,
     {"infinite", 0} => {:literal, {:number, :positive_infinity}},
     {"input", 0} => :input,
+    {"input_filename", 0} => :input_filename,
+    {"input_line_number", 0} => :input_line_number,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
     {"keys_unsorted", 0} => :keys_unsorted,
@@ -37,6 +41,7 @@ defmodule BeamJQ.Resolver do
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"rtrim", 0} => {:trim, :right},
     {"sort", 0} => {:order, :sort},
+    {"stderr", 0} => {:report, :stderr},
     {"tojson", 0} => :tojson,
     {"toboolean", 0} => :toboolean,
     {"tonumber", 0} => :tonumber,
@@ -240,6 +245,9 @@ defmodule BeamJQ.Resolver do
   defp resolve_context_builtin({"get_prog_origin", 0}, [], scope),
     do: {:ok, {:literal, scope.modules.root}}
 
+  defp resolve_context_builtin({"get_jq_origin", 0}, [], _scope),
+    do: {:ok, {:literal, :beamjq |> :code.lib_dir() |> List.to_string()}}
+
   defp resolve_context_builtin(signature, arguments, _scope),
     do: resolve_builtin(signature, arguments)
 
@@ -307,6 +315,13 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
+
+  defp resolve_builtin({"builtins", 0}, []),
+    do: {:ok, {:literal, {:array, Builtins.signatures()}}}
+
+  defp resolve_builtin({"halt_error", 1}, [code]), do: {:ok, {:halt_error, code}}
+  defp resolve_builtin({"bsearch", 1}, [target]), do: {:ok, {:lookup, :bsearch, target}}
+  defp resolve_builtin({"_strindices", 1}, [target]), do: {:ok, {:lookup, :strindices, target}}
   defp resolve_builtin({"format", 1}, [name]), do: {:ok, {:format_filter, name}}
 
   defp resolve_builtin({"strptime", 1}, [pattern]), do: {:ok, {:time_format, :strptime, pattern}}

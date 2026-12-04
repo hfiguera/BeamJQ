@@ -26,16 +26,16 @@ defmodule BeamJQ.Evaluator do
 
   @empty_scope %{variables: %{}, functions: %{}}
 
-  @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, String.t() | nil) ::
+  @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, keyword()) ::
           Enumerable.t()
-  def stream(program, values, null_input, on_error, zone) do
+  def stream(program, values, null_input, on_error, options) do
     program
-    |> events(values, null_input, zone)
-    |> Stream.map(&output(&1, on_error))
+    |> events(values, null_input, options)
+    |> Stream.flat_map(&output(&1, on_error))
   end
 
-  @spec events(Program.t(), Enumerable.t(), boolean(), String.t() | nil) :: Enumerable.t()
-  def events(%Program{filter: filter}, values, null_input, zone) do
+  @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
+  def events(%Program{filter: filter}, values, null_input, options) do
     Stream.resource(
       fn ->
         pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []
@@ -44,8 +44,10 @@ defmodule BeamJQ.Evaluator do
           source: {:unopened, values},
           pending: pending,
           filter: filter,
-          labels: :atomics.new(1, signed: false),
-          time_zone: zone,
+          counters: :atomics.new(2, signed: false),
+          time_zone: options[:time_zone],
+          input_filename: options[:input_filename],
+          callbacks: %{debug: options[:on_debug], stderr: options[:on_stderr]},
           each_input?: not null_input,
           scope: @empty_scope,
           path: nil
@@ -56,6 +58,7 @@ defmodule BeamJQ.Evaluator do
     )
   end
 
+  defp advance(%{source: {:stopped, _}} = state), do: {:halt, state}
   defp advance(%{pending: [], each_input?: false} = state), do: {:halt, state}
 
   defp advance(%{pending: [], filter: filter} = state) do
@@ -118,8 +121,27 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:new_label, _current, pipeline, state) do
     # Isolated collectors share the counter with the stream that created them.
-    number = :atomics.add_get(state.labels, 1, 1) - 1
+    number = :atomics.add_get(state.counters, 1, 1) - 1
     emit_changed(Object.put(%Object{}, "__jq", {:number, number}), pipeline, state)
+  end
+
+  defp evaluate(:input_filename, _current, pipeline, state) do
+    filename = if :atomics.get(state.counters, 2) > 0, do: state.input_filename
+    emit_changed(filename, pipeline, state)
+  end
+
+  defp evaluate(:input_line_number, _current, pipeline, state),
+    do: emit_changed({:number, :atomics.get(state.counters, 2)}, pipeline, state)
+
+  defp evaluate({:report, channel}, current, pipeline, state) do
+    if callback = Map.fetch!(state.callbacks, channel), do: callback.(to_value(current))
+    emit(current, pipeline, state)
+  end
+
+  defp evaluate(:halt, _current, _pipeline, state), do: stop(:halt, state)
+
+  defp evaluate({:halt_error, code}, current, pipeline, state) do
+    subexpression(code, current, [{:halt_code, current} | pipeline], state)
   end
 
   defp evaluate({:literal, value}, _current, pipeline, state),
@@ -168,6 +190,10 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:time_format, mode, pattern}, current, pipeline, state) do
     subexpression(pattern, current, [{:time_format_result, mode, current} | pipeline], state)
+  end
+
+  defp evaluate({:lookup, mode, target}, current, pipeline, state) do
+    subexpression(target, current, [{:lookup_result, mode, current} | pipeline], state)
   end
 
   defp evaluate(:explode, current, pipeline, state),
@@ -554,6 +580,20 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [], state), do: {[{:value, value}], state}
 
+  defp emit(code, [{:halt_code, current} | _pipeline], state) when is_numeric(code) do
+    status = halt_status(Number.double(code))
+    error = %{RuntimeError.from_value(current) | exit_status: status}
+    stop({:halt_error, error}, state)
+  end
+
+  defp emit(_code, [{:halt_code, current} | pipeline], state) do
+    handle_error(
+      RuntimeError.invalid_type(current, "halt_error/1: number required"),
+      pipeline,
+      state
+    )
+  end
+
   defp emit(value, [{:restore_scope, scope} | pipeline], state) do
     emit(value, pipeline, %{state | scope: scope})
   end
@@ -726,6 +766,12 @@ defmodule BeamJQ.Evaluator do
   defp emit(pattern, [{:time_format_result, mode, current} | pipeline], state) do
     emit_operation(Time.format(mode, current, pattern, state.time_zone), pipeline, state)
   end
+
+  defp emit(target, [{:lookup_result, :bsearch, current} | pipeline], state),
+    do: emit_operation(Ordering.search(current, target), pipeline, state)
+
+  defp emit(pattern, [{:lookup_result, :strindices, current} | pipeline], state),
+    do: emit_operation(Value.strindices(current, pattern), pipeline, state)
 
   defp emit(pattern, [{:string_predicate_result, name, current} | pipeline], state) do
     emit_operation(Value.string_predicate(name, current, pattern), pipeline, state)
@@ -1329,10 +1375,10 @@ defmodule BeamJQ.Evaluator do
   defp read_input(state, on_value, on_end) do
     case pull(state.source) do
       {:suspended, {:value, value}, next} ->
-        on_value.(value, %{state | source: {:suspended, next}})
+        consume_input(value, {:suspended, next}, on_value, state)
 
       {tag, {:value, value}} when tag in [:done, :halted] ->
-        on_value.(value, %{state | source: :done})
+        consume_input(value, :done, on_value, state)
 
       {tag, :unread} when tag in [:done, :halted] ->
         on_end.(%{state | source: :done})
@@ -1341,6 +1387,18 @@ defmodule BeamJQ.Evaluator do
         {[{:source_failure, kind, reason, stack}], %{state | source: :done, pending: []}}
     end
   end
+
+  defp consume_input(value, source, on_value, state) do
+    :atomics.add(state.counters, 2, 1)
+    on_value.(value, %{state | source: source})
+  end
+
+  defp halt_status(code) when is_float(code) and code >= -2_147_483_648 and code < 2_147_483_648,
+    do: trunc(code)
+
+  defp halt_status(_code), do: -2_147_483_648
+
+  defp stop(event, state), do: {[event], %{state | source: {:stopped, state.source}, pending: []}}
 
   # The suspended reduction is shared by top-level inputs and inputs inside a filter.
   # A bounded stream can halt with its final value in the accumulator.
@@ -1359,11 +1417,14 @@ defmodule BeamJQ.Evaluator do
     kind, reason -> {:source_failure, kind, reason, __STACKTRACE__}
   end
 
+  defp close(%{source: {:stopped, source}} = state), do: close(%{state | source: source})
   defp close(%{source: {:suspended, next}}), do: next.({:halt, :unread})
   defp close(_state), do: :ok
 
-  defp output({:value, value}, _on_error), do: to_value(value)
-  defp output({:error, error}, :emit), do: {:error, external_error(error)}
+  defp output(:halt, _on_error), do: []
+  defp output({:halt_error, error}, on_error), do: output({:error, error}, on_error)
+  defp output({:value, value}, _on_error), do: [to_value(value)]
+  defp output({:error, error}, :emit), do: [{:error, external_error(error)}]
   defp output({:error, error}, :raise), do: raise(external_error(error))
 
   defp output({:source_failure, kind, reason, stack}, _on_error),

@@ -56,6 +56,9 @@ defmodule BeamJQ do
 
   Pass a time_zone name to use for local date and time filters.
 
+  Pass unary functions as on_debug and on_stderr to receive values from the
+  corresponding jq filters. Set input_filename to describe the input source.
+
   Evaluation errors raise BeamJQ.RuntimeError as the stream is consumed. With
   on_error: :emit, errors are emitted as {:error, exception} and evaluation
   continues with the next input value.
@@ -67,7 +70,10 @@ defmodule BeamJQ do
       Keyword.validate!(options,
         null_input: false,
         on_error: :raise,
-        time_zone: System.get_env("TZ")
+        time_zone: System.get_env("TZ"),
+        input_filename: "<stdin>",
+        on_debug: nil,
+        on_stderr: nil
       )
 
     null_input = options[:null_input]
@@ -81,6 +87,6 @@ defmodule BeamJQ do
       raise ArgumentError, "expected :on_error to be :raise or :emit, got: #{inspect(on_error)}"
     end
 
-    Evaluator.stream(program, values, null_input, on_error, options[:time_zone])
+    Evaluator.stream(program, values, null_input, on_error, options)
   end
 end

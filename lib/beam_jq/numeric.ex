@@ -3,14 +3,17 @@ defmodule BeamJQ.Numeric do
 
   import BeamJQ.Number, only: [is_numeric: 1]
   import Bitwise
-  alias BeamJQ.{Number, RuntimeError}
+  alias BeamJQ.{Bessel, Gamma, Number, RuntimeError}
 
   @libm ~w(acos acosh asin asinh atan atanh ceil cos cosh erf erfc exp floor
            log log10 log2 sin sinh sqrt tan tanh)a
-  @unary @libm ++ ~w(cbrt exp2 exp10 expm1 fabs frexp log1p logb modf nearbyint
+  @gamma ~w(gamma lgamma lgamma_r tgamma)a
+  @bessel ~w(j0 j1 y0 y1)a
+  @unary @libm ++
+           @gamma ++ @bessel ++ ~w(cbrt exp2 exp10 expm1 fabs frexp log1p logb modf nearbyint
                      rint round significand trunc)a
   @binary ~w(atan2 copysign drem fdim fmax fmin fmod hypot ldexp nextafter
-             nexttoward pow remainder scalb scalbln)a
+             nexttoward pow remainder scalb scalbln jn yn)a
   @ternary [:fma]
   @operations Map.new(
                 for {arity, names} <- [{0, @unary}, {2, @binary}, {3, @ternary}],
@@ -64,6 +67,9 @@ defmodule BeamJQ.Numeric do
   defp calculate(:fmin, [x, y]), do: extreme(x, y, :min)
   defp calculate(:hypot, [x, y]) when x in @infinities or y in @infinities, do: :positive_infinity
   defp calculate(:pow, [x, y]) when x == 1.0 or y == 0.0, do: 1.0
+  defp calculate(operation, [x]) when operation in @gamma, do: Gamma.run(operation, x)
+  defp calculate(operation, [x]) when operation in @bessel, do: Bessel.run(operation, x)
+  defp calculate(operation, [n, x]) when operation in [:jn, :yn], do: Bessel.run(operation, n, x)
   defp calculate(_operation, [:nan | _]), do: :nan
   defp calculate(_operation, [_, :nan | _]), do: :nan
   defp calculate(_operation, [_, _, :nan]), do: :nan
@@ -364,22 +370,13 @@ defmodule BeamJQ.Numeric do
   defp copy_sign(:nan, _), do: :nan
 
   defp copy_sign(value, sign) when value in @infinities do
-    if negative?(sign), do: :negative_infinity, else: :positive_infinity
+    if Number.negative?(sign), do: :negative_infinity, else: :positive_infinity
   end
 
   defp copy_sign(value, sign) do
     magnitude = abs(:erlang.float(value))
-    if negative?(sign), do: -magnitude, else: magnitude
+    if Number.negative?(sign), do: -magnitude, else: magnitude
   end
-
-  defp negative?(:negative_infinity), do: true
-
-  defp negative?(value) when is_float(value) do
-    <<bits::64>> = <<value::float>>
-    bits >>> 63 == 1
-  end
-
-  defp negative?(_value), do: false
 
   defp atan2(x, y) when x in @infinities and y in @infinities,
     do: :math.atan2(copy_sign(1.0, x), copy_sign(1.0, y))
