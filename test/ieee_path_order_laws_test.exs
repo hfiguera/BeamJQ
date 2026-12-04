@@ -65,6 +65,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&ArrayDeletion.collect/2, ~LEAN"partial_fixpoint")
     termination_suffix(&ArrayDeletion.mark/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.without_at/2, ~LEAN"partial_fixpoint")
 
     law(orders_ieee_paths(first_nan_tail, second_nan_tail),
       expects:
@@ -88,10 +89,11 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       """
     )
 
-    law(deletes_ieee_aliases(unrelated, first, second, third, fourth),
+    law(deletes_ieee_aliases(unrelated, inner, inner_length),
+      requires: length(inner) === inner_length,
       expects:
         Path.delete(
-          {:array, [unrelated, {:array, [first, second, third, fourth]}]},
+          {:array, [unrelated, {:array, inner}]},
           {:array,
            [
              [1, 1],
@@ -101,40 +103,58 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
              [-1, 0],
              [{:number, :negative_infinity}]
            ]}
-        ) === {:ok, {:array, [{:array, [second, fourth]}]}, true},
+        ) === {:ok, {:array, [{:array, without_at(without_at(inner, 0), 1)}]}, true},
       proof: ~LEAN"""
-      exact ⟨0, fun depth _ => deletes_ieee_aliases depth _ _ _ _ _⟩
+      exact ⟨0, fun depth _ => deletes_ieee_aliases depth _ _ _ requires⟩
       """
     )
 
-    law(deletes_inside_ieee_slice(first, second, third, fourth),
+    law(deletes_ieee_fractional_aliases(inner, siblings, inner_length, sibling_count),
+      requires: length(inner) === inner_length and length(siblings) === sibling_count,
       expects:
         Path.delete(
-          {:array, [first, second, third, fourth]},
+          {:array, [{:array, inner} | siblings]},
+          {:array, [[0, 1], [{:number, -0.5}, 0], [{:number, :nan}, 0]]}
+        ) === {:ok, {:array, [{:array, without_at(without_at(inner, 0), 1)} | siblings]}, true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_ieee_fractional_aliases depth _ _ _ _ requires⟩
+      """
+    )
+
+    law(deletes_inside_ieee_slice(items, size),
+      requires: length(items) === size,
+      expects:
+        Path.delete(
+          {:array, items},
           {:array,
            [
              [Path.slice_key({:number, :nan}, {:number, :positive_infinity}), 1],
              [2],
              [{:number, :nan}]
            ]}
-        ) === {:ok, {:array, [first, third]}, true},
+        ) === {:ok, {:array, without_at(without_at(items, 1), 2)}, true},
       proof: ~LEAN"""
-      exact ⟨0, fun depth _ => deletes_inside_ieee_slice depth _ _ _ _⟩
+      exact ⟨0, fun depth _ => deletes_inside_ieee_slice depth _ _ requires⟩
       """
     )
 
-    law(deletes_full_ieee_slice(first, second, third, fourth),
+    law(deletes_full_ieee_slice(items, size),
+      requires: length(items) === size,
       expects:
         Path.delete(
-          {:array, [first, second, third, fourth]},
+          {:array, items},
           {:array,
            [
              [Path.slice_key({:number, :negative_infinity}, {:number, :nan})]
            ]}
         ) === {:ok, {:array, []}, true},
       proof: ~LEAN"""
-      exact ⟨0, fun depth _ => deletes_full_ieee_slice depth _ _ _ _⟩
+      exact ⟨0, fun depth _ => deletes_full_ieee_slice depth _ _ requires⟩
       """
     )
   end
+
+  defp without_at([], _index), do: []
+  defp without_at([_ | tail], 0), do: tail
+  defp without_at([head | tail], index), do: [head | without_at(tail, index - 1)]
 end

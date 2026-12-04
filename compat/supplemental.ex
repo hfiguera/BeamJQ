@@ -4076,20 +4076,32 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test(
         "delpaths applies nested alias edits with IEEE selectors in the batch",
         "delpaths([[1,1],[nan],[0],[infinite],[-1,0],[-infinite]])",
-        [[[7, 9]]],
-        inputs: [[10, [6, 7, 8, 9]]]
+        [[[]], [[]], [[7]], [[7, 9]], [[7, 9, 10, 11]]],
+        inputs: [
+          [10, []],
+          [10, [6]],
+          [10, [6, 7]],
+          [10, [6, 7, 8, 9]],
+          [10, [6, 7, 8, 9, 10, 11]]
+        ]
+      ),
+      test(
+        "delpaths applies fractional alias edits while preserving the remaining parent slots",
+        "delpaths([[0,1],[-1/2,0],[nan,0]])",
+        [[[7, 9], [10], 11], [[], 5], [[7, 9, 10]]],
+        inputs: [[[6, 7, 8, 9], [10], 11], [[], 5], [[6, 7, 8, 9, 10]]]
       ),
       test(
         "delpaths defaults NaN slice bounds and clips infinite bounds",
         "delpaths([[{start:-infinite,end:nan}]]), delpaths([[{start:1,end:infinite}]])",
-        [[], [0]],
-        inputs: [[0, 1, 2, 3]]
+        [[], [], [], [0], [], [0], [], [0]],
+        inputs: [[], [0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5]]
       ),
       test(
         "delpaths writes an IEEE slice edit back before applying terminal selectors",
         "delpaths([[{start:nan,end:infinite},1],[2],[nan]])",
-        [[0, 2]],
-        inputs: [[0, 1, 2, 3]]
+        [[], [0], [0], [0, 2], [0, 2], [0, 2, 4, 5]],
+        inputs: [[], [0], [0, 1], [0, 1, 2], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5]]
       ),
       test(
         "an empty path array keeps the root and a root path deletes it",
