@@ -259,6 +259,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ~S'[match("(?<=(.))";"g") | [.offset,.length,.string,.captures[0].string]]',
         [[[1, 0, "", ""], [0, 2, "�", "é"], [2, 0, "", ""]]],
         inputs: ["aé"]
+      ),
+      test(
+        "absent repeaters stop before a match of their nested pattern",
+        ~S'[match("(?~(c))";"g") | [.offset,.length,.string,[.captures[].string]]]',
+        [[[0, 3, "ab-", [nil]], [3, 0, "", [nil]], [4, 2, "ab", [nil]], [6, 0, "", [nil]]]],
+        inputs: ["ab-cab"]
       )
     ]
   end

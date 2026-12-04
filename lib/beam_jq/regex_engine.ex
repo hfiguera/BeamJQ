@@ -8,7 +8,7 @@ defmodule BeamJQ.RegexEngine do
   @group_tokens ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<([^>=!]+)>|\(\x27([^\x27]+)\x27|\((?!\?)/s
   @extended_tokens Regex.compile!("#[^\n]*|" <> Regex.source(@group_tokens), "s")
   @escape_tokens ~r/\\Q.*?\\E|\\[pP]\{[^}]+\}|\\./s
-  @parentheses ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<=|[()]/s
+  @parentheses ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<=|\(\?~(?!\|)|[()]/s
   @extended_parentheses Regex.compile!("#[^\n]*|" <> Regex.source(@parentheses), "s")
   @diagnostics %{
     ~c"missing terminating ] for character class" => "premature end of char-class",
@@ -31,10 +31,15 @@ defmodule BeamJQ.RegexEngine do
   defp find(string, pattern, flags, test?) do
     with :ok <- validate(string, pattern, flags),
          {:ok, options, run, longest?, global?} <- regex_options(flags || ""),
-         translated = Regex.replace(@escape_tokens, pattern, &translate_escape/1),
+         translated = translate(pattern, options),
          {:ok, compiled} <- compile(translated, options) do
       matches(string, translated, compiled, options, run, longest?, global? and not test?)
     end
+  end
+
+  defp translate(pattern, options) do
+    escaped = Regex.replace(@escape_tokens, pattern, &translate_escape/1)
+    if String.contains?(escaped, "(?~"), do: translate_absent(escaped, options), else: escaped
   end
 
   defp translate_escape(<<"\\", kind, "{Word}">>) when kind in [?p, ?P],
@@ -181,14 +186,11 @@ defmodule BeamJQ.RegexEngine do
   end
 
   defp lookbehind_ends(pattern, options) do
-    tokens = if :extended in options, do: @extended_parentheses, else: @parentheses
-
     {_, positions} =
-      tokens
-      |> Regex.scan(pattern, capture: :first, return: :index)
-      |> Enum.reduce({[], []}, fn [{offset, size}], state ->
-        close_position = offset + size
-        group_token(binary_part(pattern, offset, size), close_position, state)
+      pattern
+      |> parentheses(options)
+      |> Enum.reduce({[], []}, fn {token, offset}, state ->
+        group_token(token, offset + byte_size(token), state)
       end)
 
     Enum.reverse(positions)
@@ -199,6 +201,42 @@ defmodule BeamJQ.RegexEngine do
   defp group_token(")", position, {[true | groups], ends}), do: {groups, [position | ends]}
   defp group_token(")", _position, {[false | groups], ends}), do: {groups, ends}
   defp group_token(_token, _position, state), do: state
+
+  defp parentheses(pattern, options) do
+    tokens = if :extended in options, do: @extended_parentheses, else: @parentheses
+
+    for [{offset, size}] <- Regex.scan(tokens, pattern, capture: :first, return: :index),
+        do: {binary_part(pattern, offset, size), offset}
+  end
+
+  defp translate_absent(pattern, options) do
+    {_, replacements} =
+      pattern
+      |> parentheses(options)
+      |> Enum.reduce({[], []}, &absent_token/2)
+
+    {chunks, offset} =
+      replacements
+      |> Enum.reverse()
+      |> Enum.map_reduce(0, fn {start, width, text}, previous ->
+        {[binary_part(pattern, previous, start - previous), text], start + width}
+      end)
+
+    IO.iodata_to_binary([chunks, binary_part(pattern, offset, byte_size(pattern) - offset)])
+  end
+
+  # An absent repeater consumes characters only while its subexpression fails.
+  defp absent_token({"(?~", offset}, {groups, edits}),
+    do: {[true | groups], [{offset, 3, "(?:(?!(?:"} | edits]}
+
+  defp absent_token({")", offset}, {[true | groups], edits}),
+    do: {groups, [{offset, 1, "))[\\s\\S])*"} | edits]}
+
+  defp absent_token({token, _offset}, {groups, edits}) when token in ["(", "(?<="],
+    do: {[false | groups], edits}
+
+  defp absent_token({")", _offset}, {[false | groups], edits}), do: {groups, edits}
+  defp absent_token(_token, state), do: state
 
   defp continuation_pattern(%{compiled: compiled, continuation: {_, _, []}}, _suffix, _size),
     do: compiled
