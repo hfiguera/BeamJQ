@@ -357,6 +357,8 @@ The resolved variable-binding laws verify that writes retain the value and its o
 
 The array iteration cursor proof covers finite arrays of any length. It yields each element at its original index, resumes with the same continuation and context, and preserves the caller's pending work.
 
+The constructed-object cursor visits the stored insertion-order keys and reads each corresponding field exactly once. The `map` lowering and finite trace proof connect ordered iteration to per-element filter results. Every result is kept in order, and the next element receives the input cursor left by the preceding element.
+
 The recursion scheduling proof verifies that a node is emitted before the step filter runs. Given a finite model of the step filter's ordered children, the traversal visits each subtree before the next sibling and preserves the caller's pending work.
 
 The `any` and `all` laws verify the decision over a finite trace of predicate results and errors. Each quantifier returns on its first decisive value or error, leaving later events unexamined. With no decisive event, `any` returns false and `all` returns true.

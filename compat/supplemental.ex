@@ -3536,6 +3536,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp map_cases do
     [
+      test(
+        "map visits overwritten object keys in insertion order and shares the input cursor",
+        "({z:1,a:2,z:3} | map(.,input)), [inputs]",
+        [[3, 8, 2, 9], [10]],
+        inputs: [0, 8, 9, 10]
+      ),
       test("map transforms each array element", "map(.+1)", [[2, 3, 4]], inputs: [[1, 2, 3]]),
       test(
         "map collects object values in insertion order",

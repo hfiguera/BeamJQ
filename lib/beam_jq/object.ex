@@ -19,7 +19,7 @@ defmodule BeamJQ.Object do
     }
   end
 
-  def keys(%__MODULE__{reverse_keys: keys}), do: Enum.reverse(keys)
+  def keys(%__MODULE__{reverse_keys: keys}), do: :lists.reverse(keys, [])
 
   def fields(%__MODULE__{fields: fields}), do: fields
   def fields(map), do: map

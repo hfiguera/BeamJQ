@@ -552,13 +552,11 @@ defmodule BeamJQ.Evaluator do
     emit_item(value, key, :object_items, {rest, remaining - 1}, pipeline, state)
   end
 
-  defp evaluate(:constructed_items, {[key], fields}, pipeline, state) do
-    value = Map.fetch!(fields, key)
-    emit(value, pipeline, append_path(state, key, value))
-  end
+  defp evaluate(:constructed_items, {keys, fields}, pipeline, state) do
+    {key, value, pending} =
+      Core.object_item(keys, fields, pipeline, state.pending, context(state))
 
-  defp evaluate(:constructed_items, {[key | rest], fields}, pipeline, state) do
-    emit_item(Map.fetch!(fields, key), key, :constructed_items, {rest, fields}, pipeline, state)
+    emit(value, pipeline, append_path(%{state | pending: pending}, key, value))
   end
 
   defp evaluate({:optional_access, :iterate}, current, pipeline, state),

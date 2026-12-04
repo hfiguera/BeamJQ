@@ -8,6 +8,26 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(object_keys_read_in_insertion_order(first, second),
+      expects:
+        BeamJQ.Object.keys(%BeamJQ.Object{reverse_keys: [second, first]}) === [first, second],
+      proof: ~LEAN"exact object_key_order_law _ _"
+    )
+
+    law(object_item_preserves_cursor(key, next, rest, fields, pipeline, pending, context),
+      requires: is_map_key(fields, key),
+      expects:
+        Core.object_item([key, next | rest], fields, pipeline, pending, context) ===
+          {key, :erlang.map_get(key, fields),
+           [{:constructed_items, {[next | rest], fields}, pipeline, context} | pending]},
+      proof: ~LEAN"exact object_item_law _ _ _ _ _ _ _ requires"
+    )
+
+    law(lowers_map(filter),
+      expects: BeamJQ.Resolver.map_filter(filter) === {:array, {:pipe, :iterate, filter}},
+      proof: ~LEAN"exact map_lowering_law _"
+    )
+
     law(schedules_pipe(left, right, value, pipeline, pending, context),
       expects:
         Core.step({:pipe, left, right}, value, pipeline, pending, context) ===

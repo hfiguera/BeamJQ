@@ -49,6 +49,14 @@ defmodule BeamJQ.Evaluator.Core do
     {:emit, value, [resume | pending]}
   end
 
+  def object_item([key], fields, _pipeline, pending, _context),
+    do: {key, Map.fetch!(fields, key), pending}
+
+  def object_item([key, next | rest], fields, pipeline, pending, context) do
+    resume = {:constructed_items, {[next | rest], fields}, pipeline, context}
+    {key, Map.fetch!(fields, key), [resume | pending]}
+  end
+
   def schedule_recursion(step, current, pipeline, pending, context) do
     explore = {step, current, [{:recurse, step} | pipeline], context}
     {current, [explore | pending]}
