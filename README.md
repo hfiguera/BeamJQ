@@ -216,6 +216,14 @@ Enum.to_list(BeamJQ.stream(program, [["report-weekly.json", "notes.json", "repor
 # => ["report-weekly.json"]
 ```
 
+Use `ltrimstr(prefix)` to remove one matching prefix and `rtrimstr(suffix)` to remove one matching suffix. Both require strings and return the input unchanged when the requested prefix or suffix is absent or empty.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'ltrimstr("report-") | rtrimstr(".json")')
+Enum.to_list(BeamJQ.stream(program, ["report-weekly.json"]))
+# => ["weekly"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

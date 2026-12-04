@@ -45,13 +45,125 @@ defmodule BeamJQ.Compatibility.Supplemental do
         flatten_cases() ++
         range_cases() ++
         limit_cases() ++
-        position_cases() ++ search_cases() ++ containment_cases() ++ string_predicate_cases(),
+        position_cases() ++
+        search_cases() ++ containment_cases() ++ string_predicate_cases() ++ string_trim_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp string_trim_cases do
+    [
+      test(
+        "ltrimstr and rtrimstr remove a match only at the requested end",
+        ~S'[.[] | ltrimstr("foo")], [.[] | rtrimstr("foo")]',
+        [["fo", "", "barfoo", "bar", "afoo"], ["fo", "", "bar", "foobar", "a"]],
+        inputs: [["fo", "foo", "barfoo", "foobar", "afoo"]]
+      ),
+      test(
+        "both trimmers remove just one copy of a repeated match",
+        ~S'[ltrimstr("foo"), rtrimstr("foo"), (ltrimstr("foo") | rtrimstr("foo"))]',
+        [["foofoo", "foofoo", "foo"], ["foo", "foo", ""]],
+        inputs: ["foofoofoo", "foofoo"]
+      ),
+      test(
+        "empty or longer affixes preserve the input",
+        ~S'[ltrimstr(""), rtrimstr(""), ltrimstr("abc"), rtrimstr("abc")]',
+        [["a", "a", "a", "a"], ["", "", "", ""], ["abc", "abc", "", ""]],
+        inputs: ["a", "", "abc"]
+      ),
+      test(
+        "string trimming compares exact case and Unicode sequences",
+        ~S'[ltrimstr("é"), rtrimstr("💻"), ltrimstr("é"), rtrimstr("👩‍💻"), ltrimstr("É")]',
+        [
+          ["/👩‍💻", "é/👩‍", "é/👩‍💻", "é/", "é/👩‍💻"],
+          ["e\u0301/é", "e\u0301/é", "/é", "e\u0301/é", "e\u0301/é"],
+          ["👩‍💻", "👩‍", "👩‍💻", "", "👩‍💻"]
+        ],
+        inputs: ["é/👩‍💻", "e\u0301/é", "👩‍💻"]
+      ),
+      test(
+        "trimmers match and preserve embedded null bytes",
+        ~S'[ltrimstr("a\u0000"), rtrimstr("\u0000a"), ltrimstr("a\u0000b"), rtrimstr("a\u0000b")]',
+        [
+          ["ba\0a", "a\0ba", "a\0a", "a\0ba\0a"],
+          ["b", "a\0b", "", ""],
+          ["ab\0", "ab\0", "ab\0", "ab\0"]
+        ],
+        inputs: ["a\0ba\0a", "a\0b", "ab\0"]
+      ),
+      test(
+        "each trimming argument result receives the original string",
+        ~S'[ltrimstr((.[0:1], "z", "")), rtrimstr((.[-1:], "z", ""))]',
+        [["bc", "abc", "abc", "ab", "abc", "abc"]],
+        inputs: ["abc"]
+      ),
+      test(
+        "trimming arguments are evaluated once and share the input cursor",
+        "ltrimstr(first(inputs)), rtrimstr(first(inputs)), [inputs]",
+        ["bc", "ab", ["rest"]],
+        inputs: ["abc", "a", "c", "rest"]
+      ),
+      test(
+        "trimmers work with caller variables and filter arguments",
+        "def name(p; s): ltrimstr(p) | rtrimstr(s); .prefix as $p | .suffix as $s | .file | name($p; $s)",
+        ["weekly"],
+        inputs: [%{"prefix" => "report-", "suffix" => ".json", "file" => "report-weekly.json"}]
+      ),
+      test(
+        "user-defined predicates and length leave the built-in trimmers intact",
+        ~S'def startswith(p): false; def endswith(s): false; def length: 99; [ltrimstr("a"), rtrimstr("c")]',
+        [["bc", "ab"]],
+        inputs: ["abc"]
+      ),
+      test(
+        "top-level trimming rejects nonstring inputs even for an empty affix",
+        ~S'[try ltrimstr("") catch ., try rtrimstr("") catch .]',
+        List.duplicate(
+          ["startswith() requires string inputs", "endswith() requires string inputs"],
+          5
+        ),
+        inputs: [nil, false, 2, [], %{}]
+      ),
+      test(
+        "invalid affix values preserve preceding results and use jq's predicate errors",
+        ~S'[try ltrimstr(("a",1,"b")) catch ., try rtrimstr(("c",null,"b")) catch .]',
+        [
+          ["bc", "startswith() requires string inputs", "ab", "endswith() requires string inputs"]
+        ],
+        inputs: ["abc"]
+      ),
+      test(
+        "an empty trimming argument skips validation and errors from argument filters propagate",
+        ~S'[ltrimstr(empty), rtrimstr(empty), try ltrimstr(error("prefix")) catch ., try rtrimstr(error("suffix")) catch .]',
+        [["prefix", "suffix"]],
+        inputs: [nil]
+      ),
+      test(
+        "matching trimmers record codepoint slice bounds in path expressions",
+        ~S'[path(.a | ltrimstr(.[0:1])), path(.a | rtrimstr(.[-1:]))]',
+        [[["a", %{"start" => 1, "end" => nil}], ["a", %{"start" => nil, "end" => 2}]]],
+        inputs: [%{"a" => "é💡é"}]
+      ),
+      test(
+        "unmatched trimmers preserve the path and empty matches still record a slice",
+        ~S'[path(ltrimstr("z")), path(rtrimstr("z")), path(ltrimstr("")), path(rtrimstr(""))]',
+        [
+          [[], [], [%{"start" => 0, "end" => nil}], [%{"start" => nil, "end" => 2}]],
+          [[], [], [%{"start" => 0, "end" => nil}], [%{"start" => nil, "end" => 0}]]
+        ],
+        inputs: ["é💡", ""]
+      ),
+      test(
+        "trim paths have the same assignment behavior as their slices",
+        ~S'[try (ltrimstr("a") = "z") catch ., try (rtrimstr("c") = "z") catch ., (ltrimstr("z") = "new")]',
+        [["Cannot update string slices", "Cannot update string slices", "new"]],
+        inputs: ["abc"]
+      )
+    ]
   end
 
   defp string_predicate_cases do

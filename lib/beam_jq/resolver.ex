@@ -220,6 +220,9 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"endswith", 1}, [suffix]),
     do: {:ok, {:string_predicate, :endswith, suffix}}
 
+  defp resolve_builtin({"ltrimstr", 1}, [prefix]), do: {:ok, trim_string(:startswith, prefix)}
+  defp resolve_builtin({"rtrimstr", 1}, [suffix]), do: {:ok, trim_string(:endswith, suffix)}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
@@ -236,6 +239,21 @@ defmodule BeamJQ.Resolver do
   defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   defp map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
   defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
+
+  defp trim_string(predicate, pattern) do
+    slot = make_ref()
+    pattern_value = {:variable, slot}
+    pattern_length = {:pipe, pattern_value, :length}
+    {first, last} = trim_bounds(predicate, pattern_length)
+    key = {:object, [{{:literal, "start"}, first}, {{:literal, "end"}, last}]}
+    trim = {:index, :identity, key, false}
+    condition = {:string_predicate, predicate, pattern_value}
+
+    {:bind, slot, pattern, {:conditional, condition, trim, :identity}}
+  end
+
+  defp trim_bounds(:startswith, size), do: {size, {:literal, nil}}
+  defp trim_bounds(:endswith, size), do: {{:literal, nil}, {:binary, :subtract, :length, size}}
 
   defp add_filter(generator) do
     slot = make_ref()
