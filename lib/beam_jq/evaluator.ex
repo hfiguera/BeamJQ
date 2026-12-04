@@ -2,7 +2,6 @@ defmodule BeamJQ.Evaluator do
   @moduledoc false
 
   import BeamJQ.Evaluator.Bindings, only: [restore_scope: 2]
-  import BeamJQ.Evaluator.Core, only: [truthy?: 1]
   import BeamJQ.Number, only: [is_numeric: 1]
 
   alias BeamJQ.{
@@ -263,7 +262,7 @@ defmodule BeamJQ.Evaluator do
         context(state)
       )
 
-    finish_search(advance(scan), {:literal, not decisive}, pipeline, state)
+    finish_search(advance(scan), Core.quantifier_default(decisive), pipeline, state)
   end
 
   defp evaluate(:flatten, current, pipeline, state),
@@ -778,7 +777,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(value, [{:truthiness_match, decisive} | pipeline], state) do
-    if truthy?(value) == decisive, do: emit(decisive, pipeline, state), else: advance(state)
+    case Core.quantifier_result(value, decisive) do
+      {:emit, result} -> emit(result, pipeline, state)
+      :advance -> advance(state)
+    end
   end
 
   defp emit(depth, [{:flatten_depth, current} | pipeline], state) do

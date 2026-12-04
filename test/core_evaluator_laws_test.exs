@@ -90,5 +90,28 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       exact defers_recursion_until_after_current_law _ _ _ _ _
       """
     )
+
+    law(accepts_decisive_predicate_result(value),
+      expects:
+        if Core.truthy?(value) do
+          Core.quantifier_result(value, true) === {:emit, true} and
+            Core.quantifier_result(value, false) === :advance
+        else
+          Core.quantifier_result(value, false) === {:emit, false} and
+            Core.quantifier_result(value, true) === :advance
+        end,
+      proof: ~LEAN"""
+      exact accepts_decisive_predicate_result_law _
+      """
+    )
+
+    law(exhausted_quantifier_defaults(),
+      expects:
+        Core.quantifier_default(true) === {:literal, false} and
+          Core.quantifier_default(false) === {:literal, true},
+      proof: ~LEAN"""
+      rfl
+      """
+    )
   end
 end

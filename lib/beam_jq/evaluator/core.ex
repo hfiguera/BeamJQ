@@ -54,6 +54,12 @@ defmodule BeamJQ.Evaluator.Core do
     {current, [explore | pending]}
   end
 
+  def quantifier_result(value, decisive) do
+    if truthy?(value) == decisive, do: {:emit, decisive}, else: :advance
+  end
+
+  def quantifier_default(decisive), do: {:literal, not decisive}
+
   def schedule_alternative(id, right, current, pipeline, pending, context) do
     fallback = {id, :alternative_fallback, right, current, pipeline, context}
     {[{:alternative_result, id} | pipeline], [fallback | pending]}

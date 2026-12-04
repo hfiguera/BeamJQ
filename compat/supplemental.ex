@@ -2628,6 +2628,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         null_input: true
       ),
       test(
+        "a truthy predicate skips both remaining predicate results and generator branches",
+        ~S'any((1, input, error("later source")); if . == 2 then false, "", error("later predicate") else false end), [inputs]',
+        [true, [3, 4]],
+        inputs: [0, 2, 3, 4]
+      ),
+      test(
         "quantifiers work with caller variables and filter arguments",
         "2 as $limit | def matches(f): any(.[];f); matches(.>$limit)",
         [true],
