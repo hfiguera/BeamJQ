@@ -214,6 +214,12 @@ defmodule BeamJQ.Resolver do
     {:ok, {:bind, slot, :identity, {:pipe, container, {:contains, {:variable, slot}}}}}
   end
 
+  defp resolve_builtin({"startswith", 1}, [prefix]),
+    do: {:ok, {:string_predicate, :startswith, prefix}}
+
+  defp resolve_builtin({"endswith", 1}, [suffix]),
+    do: {:ok, {:string_predicate, :endswith, suffix}}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do

@@ -56,6 +56,15 @@ defmodule BeamJQ.Value do
 
   def has(value, key), do: {:error, RuntimeError.invalid_has(value, key)}
 
+  def string_predicate(:startswith, string, prefix) when is_binary(string) and is_binary(prefix),
+    do: {:ok, String.starts_with?(string, prefix)}
+
+  def string_predicate(:endswith, string, suffix) when is_binary(string) and is_binary(suffix),
+    do: {:ok, String.ends_with?(string, suffix)}
+
+  def string_predicate(name, _string, _pattern),
+    do: {:error, RuntimeError.from_value("#{name}() requires string inputs")}
+
   def string_indices(_string, ""), do: {:array, []}
 
   def string_indices(string, pattern) do

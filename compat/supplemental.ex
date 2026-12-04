@@ -44,13 +44,135 @@ defmodule BeamJQ.Compatibility.Supplemental do
         quantifier_cases() ++
         flatten_cases() ++
         range_cases() ++
-        limit_cases() ++ position_cases() ++ search_cases() ++ containment_cases(),
+        limit_cases() ++
+        position_cases() ++ search_cases() ++ containment_cases() ++ string_predicate_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp string_predicate_cases do
+    [
+      test(
+        "startswith and endswith only match at the requested end",
+        ~S'[.[] | startswith("foo")], [.[] | endswith("foo")]',
+        [[false, true, false, true, false], [false, true, true, false, false]],
+        inputs: [["fo", "foo", "barfoo", "foobar", "barfoob"]]
+      ),
+      test(
+        "empty prefixes and suffixes match every string including the empty string",
+        ~S'[startswith(""), endswith(""), startswith("aba"), endswith("aba")]',
+        [
+          [true, true, false, false],
+          [true, true, true, true],
+          [true, true, false, false],
+          [true, true, true, true],
+          [true, true, true, false],
+          [true, true, false, true]
+        ],
+        inputs: ["", "aba", "ab", "ababa", "ababc", "caba"]
+      ),
+      test(
+        "prefix and suffix matching is case-sensitive",
+        ~S'[startswith("FOO"), startswith("foo"), endswith("bar"), endswith("BAR")]',
+        [[true, false, false, true], [false, true, true, false]],
+        inputs: ["FOOBAR", "foobar"]
+      ),
+      test(
+        "string end checks match exact Unicode sequences including parts of a grapheme",
+        ~S'[startswith("é"), endswith("é"), startswith("é"), endswith("é"), startswith("👩"), endswith("💻")]',
+        [
+          [true, false, false, true, false, false],
+          [false, true, true, false, false, false],
+          [false, false, false, false, true, true]
+        ],
+        inputs: ["é/e\u0301", "e\u0301/é", "👩‍💻"]
+      ),
+      test(
+        "string end checks compare bytes past embedded null characters",
+        ~S'[startswith("a\u0000b"), endswith("a\u0000b"), startswith("a\u0000x"), endswith("x\u0000b"), endswith("\u0000b")]',
+        [[true, true, false, false, true], [true, false, false, false, true]],
+        inputs: ["a\0ba\0b", "a\0b\0b"]
+      ),
+      test(
+        "each emitted pattern is compared with the original string",
+        ~S'[startswith((.[0:1],"y")), endswith((.[-1:],"y"))]',
+        [[true, false, true, false]],
+        inputs: ["abc"]
+      ),
+      test(
+        "string end checks consume argument inputs and leave later values available",
+        "startswith(first(inputs)), endswith(first(inputs)), [inputs]",
+        [true, true, ["rest"]],
+        inputs: ["abc", "ab", "bc", "rest"]
+      ),
+      test(
+        "an empty argument filter skips string validation and argument errors propagate",
+        ~S'[startswith(empty), endswith(empty), try startswith(error("prefix")) catch ., try endswith(error("suffix")) catch .]',
+        [["prefix", "suffix"]],
+        inputs: [nil]
+      ),
+      test(
+        "both string end checks reject nonstring inputs even with empty patterns",
+        ~S'[try startswith("") catch ., try endswith("") catch .]',
+        List.duplicate(
+          ["startswith() requires string inputs", "endswith() requires string inputs"],
+          5
+        ),
+        inputs: [nil, false, 2, [], %{}]
+      ),
+      test(
+        "both string end checks reject every nonstring pattern kind",
+        ~S'[(null,false,2,[],{}) as $p | (try startswith($p) catch .), (try endswith($p) catch .)]',
+        [
+          List.duplicate(
+            ["startswith() requires string inputs", "endswith() requires string inputs"],
+            5
+          )
+          |> List.flatten()
+        ],
+        inputs: ["abc"]
+      ),
+      test(
+        "a later invalid pattern preserves earlier boolean results",
+        ~S'[try startswith(("a",1,"b")) catch ., try endswith(("x",null,"c")) catch .]',
+        [
+          [
+            true,
+            "startswith() requires string inputs",
+            false,
+            "endswith() requires string inputs"
+          ]
+        ],
+        inputs: ["abc"]
+      ),
+      test(
+        "string end checks compose with select and caller-defined filters",
+        ~S'.prefix as $prefix | def matches(s): startswith($prefix) and endswith(s); [.names[] | select(matches(".json"))]',
+        [["report-weekly.json"]],
+        inputs: [
+          %{
+            "prefix" => "report-",
+            "names" => ["report-weekly.json", "notes.json", "report-monthly.csv"]
+          }
+        ]
+      ),
+      test(
+        "a caller definition shadows the matching string predicate",
+        ~S'def startswith(p): p; [startswith("user"), endswith("c")]',
+        [["user", true]],
+        inputs: ["abc"]
+      ),
+      test(
+        "computed booleans from string end checks are invalid path results",
+        "[try path(.a | startswith(.[0:1])) catch ., try path(.a | endswith(.[-1:])) catch .]",
+        [List.duplicate("Invalid path expression with result true", 2)],
+        inputs: [%{"a" => "a"}]
+      )
+    ]
   end
 
   defp containment_cases do

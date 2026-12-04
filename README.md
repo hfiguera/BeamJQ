@@ -208,6 +208,14 @@ Enum.to_list(BeamJQ.stream(program, [input]))
 # => [true]
 ```
 
+Use `startswith(prefix)` and `endswith(suffix)` to test the beginning or end of a string. Both require a string input and a string argument. The match is case-sensitive, and an empty prefix or suffix matches every string.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'.[] | select(startswith("report-") and endswith(".json"))')
+Enum.to_list(BeamJQ.stream(program, [["report-weekly.json", "notes.json", "report-monthly.csv"]]))
+# => ["report-weekly.json"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

@@ -196,6 +196,10 @@ defmodule BeamJQ.Evaluator do
     subexpression(pattern, current, [{:contains_result, current} | pipeline], state)
   end
 
+  defp evaluate({:string_predicate, name, pattern}, current, pipeline, state) do
+    subexpression(pattern, current, [{:string_predicate_result, name, current} | pipeline], state)
+  end
+
   defp evaluate({:variable, slot}, _current, pipeline, state) do
     {value, origin} = Map.fetch!(state.scope.variables, slot)
     emit_binding_value(value, origin, pipeline, state)
@@ -520,6 +524,10 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(pattern, [{:contains_result, current} | pipeline], state) do
     emit_operation(Containment.check(current, pattern), pipeline, state)
+  end
+
+  defp emit(pattern, [{:string_predicate_result, name, current} | pipeline], state) do
+    emit_operation(Value.string_predicate(name, current, pattern), pipeline, state)
   end
 
   defp emit(key, [{:has_result, current} | pipeline], state) do
