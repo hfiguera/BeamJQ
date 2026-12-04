@@ -343,7 +343,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
-The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, and `inputs`. Each scheduler step preserves the specified order of values and input requests, including when a downstream filter reads before its upstream filter resumes. The pure core's complete-run law proves that the scheduler model drains finite job queues and emits exactly the specified sequence. These laws start with resolved filters and describe ordinary value evaluation.
+The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, and `inputs`. Each scheduler step preserves the specified order of values and input requests, including when a downstream filter reads before its upstream filter resumes. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
 
 The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on paths through objects and arrays. The read and write laws cover mixed paths, creation from missing or null values, negative indices, and array growth with null padding. Sibling preservation compares distinct slots and covers negative sibling indices when the array length stays fixed.
 
