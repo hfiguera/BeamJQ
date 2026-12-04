@@ -131,6 +131,14 @@ Enum.to_list(BeamJQ.stream(program, [%{"a" => nil, "b" => true, "c" => false}]))
 # => [%{"b" => true}]
 ```
 
+Use `length` to count array elements, object fields, or Unicode code points in a string. For a number it returns the absolute value, and for `null` it returns zero. Use `type` to get the JSON type name, `keys` to list sorted object keys or array indices, and `has(key)` to check for a field or index even when its value is `null`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'[type, length, keys, has("a")]')
+Enum.to_list(BeamJQ.stream(program, [%{"b" => 2, "a" => nil}]))
+# => [["object", 2, ["a", "b"], true]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

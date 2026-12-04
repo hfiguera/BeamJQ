@@ -1,7 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  alias BeamJQ.{Decimal, Number, Object, Operators, Path, Program, RuntimeError}
+  alias BeamJQ.{Decimal, Number, Object, Operators, Path, Program, RuntimeError, Value}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -89,6 +89,23 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:not, current, pipeline, state), do: emit(not truthy?(current), pipeline, state)
   defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
+
+  defp evaluate(:type, current, pipeline, state),
+    do: emit_changed(Value.type(current), pipeline, state)
+
+  defp evaluate(:keys, current, pipeline, state),
+    do: emit_operation(Value.keys(current), pipeline, state)
+
+  # A computed number keeps its jq identity if its magnitude is already unchanged.
+  defp evaluate(:length, {:number, _} = current, pipeline, state),
+    do: emit(Number.absolute(current), pipeline, state)
+
+  defp evaluate(:length, current, pipeline, state),
+    do: emit_operation(Value.length(current), pipeline, state)
+
+  defp evaluate({:has, key}, current, pipeline, state) do
+    subexpression(key, current, [{:has_result, current} | pipeline], state)
+  end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
     {value, origin} = Map.fetch!(state.scope.variables, slot)
@@ -401,6 +418,10 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(container, [{:index_result, key, optional?} | pipeline], state) do
     access_path(container, key, optional?, pipeline, state)
+  end
+
+  defp emit(key, [{:has_result, current} | pipeline], state) do
+    emit_operation(Value.has(current, key), pipeline, state)
   end
 
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)

@@ -26,13 +26,277 @@ defmodule BeamJQ.Compatibility.Supplemental do
         getpath_cases() ++
         setpath_cases() ++
         delpaths_cases() ++
-        recursion_cases() ++ select_cases() ++ map_cases() ++ map_values_cases(),
+        recursion_cases() ++
+        select_cases() ++
+        map_cases() ++
+        map_values_cases() ++
+        length_cases() ++
+        type_cases() ++
+        keys_cases() ++ has_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp length_cases do
+    [
+      test(
+        "length counts array elements and object fields, and returns zero for null",
+        "map(length)",
+        [[2, 2, 0, 0, 0]],
+        inputs: [[[nil, false], %{"a" => nil, "b" => []}, nil, [], %{}]]
+      ),
+      test(
+        "length counts Unicode codepoints and embedded null characters",
+        "map(length)",
+        [[0, 3, 6, 3]],
+        inputs: [["", "e\u0301🙂", "e\u0301🙂👩‍💻", "a\u0000b"]]
+      ),
+      test("length counts distinct fields in a constructed object", "{a:1,a:2,b:null} | length", [
+        2
+      ]),
+      test("length gives the absolute value of a number", "map(length)", [[5, 1.5, 0, 3]],
+        inputs: [[-5, -1.5, 0, 3]]
+      ),
+      test(
+        "length preserves the exact magnitude of numeric literals",
+        "(-9007199254740993 | length), (-1.0000000000000000001 | length > 1)",
+        [9_007_199_254_740_993, true]
+      ),
+      test(
+        "length handles negative infinity and NaN from arithmetic",
+        "((-1e308)*1e308 | length > 1e308), (0*(1e308*1e308) | length)",
+        [true, nil]
+      ),
+      test("length raises jq's error for a boolean", "length", [],
+        inputs: [true],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): boolean (true) has no length\n"
+      ),
+      test(
+        "length errors are catchable as values",
+        "try length catch .",
+        ["boolean (false) has no length"],
+        inputs: [false]
+      ),
+      test(
+        "an unchanged computed magnitude can retain its path",
+        "((1+1) | path(length)), (try (2 | path(length)) catch .)",
+        [[], "Invalid path expression with result 2"]
+      ),
+      test(
+        "a caller can shadow length by defining the same arity",
+        "def length: 9; [length, .]",
+        [[9, [1, 2]]],
+        inputs: [[1, 2]]
+      )
+    ]
+  end
+
+  defp type_cases do
+    [
+      test(
+        "type recognizes all JSON value kinds",
+        "map(type)",
+        [["number", "boolean", "array", "object", "null", "string", "boolean"]],
+        inputs: [[0, false, [], %{}, nil, "hello", true]]
+      ),
+      test(
+        "type recognizes numeric literals and computed numbers",
+        "[1.25, (1 + 2), (1e308*1e308), (0*(1e308*1e308))] | map(type)",
+        [["number", "number", "number", "number"]]
+      ),
+      test(
+        "type works on constructed objects and arrays",
+        "{x:1} as $doc | [($doc | type), ([.a] | type)]",
+        [["object", "array"]]
+      ),
+      test(
+        "type can select paths during recursive descent",
+        ~S'[path(.. | select(type == "number"))]',
+        [[["a", 0], ["a", 2, "b"]]],
+        inputs: [%{"a" => [1, false, %{"b" => 2}], "z" => nil}]
+      ),
+      test(
+        "type produces a new string even when it equals the input",
+        "try path(type) catch .",
+        [~S'Invalid path expression with result "string"'],
+        inputs: ["string"]
+      ),
+      test(
+        "a user definition of type can be passed as a filter",
+        ~S'def type: "custom"; map(type)',
+        [["custom", "custom"]],
+        inputs: [[1, false]]
+      )
+    ]
+  end
+
+  defp keys_cases do
+    [
+      test(
+        "keys yields every array index, including positions containing null",
+        "keys",
+        [[0, 1, 2]],
+        inputs: [[1, nil, false]]
+      ),
+      test("keys returns an empty array for either empty container", "keys", [[], []],
+        inputs: [[], %{}]
+      ),
+      test(
+        "keys sorts object fields independently of their insertion order",
+        "{z:0,abc:1,abcd:2,Foo:3} | keys",
+        [["Foo", "abc", "abcd", "z"]]
+      ),
+      test(
+        "keys uses Unicode codepoint order without normalization",
+        "keys",
+        [["\u0000", "A", "e\u0301", "z", "å", "é", "𐀀", "💡", "😀"]],
+        inputs: [
+          %{
+            "z" => 0,
+            "é" => 1,
+            "💡" => 2,
+            "e\u0301" => 3,
+            "😀" => 4,
+            "å" => 5,
+            "\u0000" => 6,
+            "A" => 7,
+            "𐀀" => 8
+          }
+        ]
+      ),
+      test("keys keeps numeric-looking object field names as strings", "keys", [["01", "1", "2"]],
+        inputs: [%{"2" => 0, "1" => 0, "01" => 0}]
+      ),
+      test(
+        "keys indices work in arithmetic and type filters",
+        "keys as $k | [($k | map(.+1)), ($k | map(type))]",
+        [[[1, 2, 3], ["number", "number", "number"]]],
+        inputs: [[nil, false, "x"]]
+      ),
+      test(
+        "keys can drive dynamic access using the original container",
+        "[keys[] as $key | [$key, .[$key], has($key)]]",
+        [[[0, nil, true], [1, false, true]], [["a", nil, true], ["z", false, true]]],
+        inputs: [[nil, false], %{"z" => false, "a" => nil}]
+      ),
+      test(
+        "keys rejects values that are not arrays or objects",
+        "map(try keys catch .)",
+        [
+          [
+            ~S'string ("abc") has no keys',
+            "null (null) has no keys",
+            "boolean (false) has no keys",
+            "number (2) has no keys"
+          ]
+        ],
+        inputs: [["abc", nil, false, 2]]
+      ),
+      test(
+        "indices and container lengths remain computed numbers in subsequent paths",
+        "[length | path(length)], [keys[] | path(length)]",
+        [[[]], [[], []]],
+        inputs: [[1, 2]]
+      ),
+      test("a user-defined keys filter can shadow the builtin", "def keys: [9]; keys", [[9]],
+        inputs: [%{"a" => 1}]
+      )
+    ]
+  end
+
+  defp has_cases do
+    [
+      test(
+        "has finds object keys with null and false values",
+        ~S'[has("a"), has("b"), has("missing")]',
+        [[true, true, false]],
+        inputs: [%{"a" => nil, "b" => false}]
+      ),
+      test(
+        "has can read a dynamic key from the original object",
+        "has(.key)",
+        [true, false],
+        inputs: [%{"key" => "a", "a" => nil}, %{"key" => "a", "b" => nil}]
+      ),
+      test(
+        "has tests indices rather than their values",
+        "[has(0), has(1), has(2), has(-1)]",
+        [[true, true, false, false]],
+        inputs: [[nil, false]]
+      ),
+      test(
+        "has truncates fractional array indices toward zero",
+        "[has(-1.01), has(-0.99), has(0.99), has(1.99), has(2.01)]",
+        [[false, true, true, true, false]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "has returns false for oversized and nonfinite array indices",
+        "[has(2147483648), has(4294967296), has(1e100), has(1e308*1e308), has(0*(1e308*1e308))]",
+        [[false, false, false, false, false]],
+        inputs: [[1]]
+      ),
+      test("has returns false on null for every evaluated key", "[has(false,null,1,{},[])]", [
+        [false, false, false, false, false]
+      ]),
+      test("has emits nothing if its key filter does not produce a value", "has(empty)", [],
+        inputs: [[1]]
+      ),
+      test(
+        "has evaluates its key filter even on a null input",
+        ~S'try has(error("key")) catch .',
+        ["key"]
+      ),
+      test(
+        "has can produce earlier results before an invalid key type",
+        ~S'try has("a",1,"b") catch .',
+        [true, "Cannot check whether object has a number key"],
+        inputs: [%{"a" => nil, "b" => true}]
+      ),
+      test(
+        "has reports incompatible container and key types",
+        ~S'map(try has("0") catch .)',
+        [
+          [
+            "Cannot check whether array has a string key",
+            "Cannot check whether string has a string key",
+            "Cannot check whether number has a string key",
+            "Cannot check whether boolean has a string key"
+          ]
+        ],
+        inputs: [[[1], "x", 0, false]]
+      ),
+      test(
+        "has handles an embedded null character in an object key",
+        ~S'has("\u0000")',
+        [true],
+        inputs: [%{"\u0000" => nil}]
+      ),
+      test("has can be used as a map callback", ~S'map(has("id"))', [[true, false, false]],
+        inputs: [[%{"id" => nil}, %{"other" => true}, nil]]
+      ),
+      test(
+        "has and type can choose paths without changing their input",
+        ~S'[path(.. | select(type == "object" and has("id")))]',
+        [[[], ["rows", 0]]],
+        inputs: [%{"id" => nil, "rows" => [%{"id" => false}, %{"other" => 1}]}]
+      ),
+      test(
+        "has consumes keys from the shared input cursor",
+        "([1,2] | [has(inputs)]), [inputs]",
+        [[true, false, true], []],
+        inputs: [0, 2, 1],
+        null_input: true
+      ),
+      test("a user-defined has filter can shadow the builtin", "def has(k): k; has(2)", [2],
+        inputs: [%{}]
+      )
+    ]
   end
 
   defp select_cases do

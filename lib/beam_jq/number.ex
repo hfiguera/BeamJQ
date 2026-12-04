@@ -21,11 +21,19 @@ defmodule BeamJQ.Number do
     end
   end
 
-  def negate({:number, value}), do: {:number, opposite(value)}
+  def negate({:number, _} = value), do: {:number, opposite(double(value))}
   def negate({:decimal, _, _, _, _} = value), do: Decimal.negate(value)
   def negate(value) when is_float(value) and value == 0.0, do: 0.0
   def negate(value), do: -value
 
+  def absolute({:number, :negative_infinity}), do: {:number, :positive_infinity}
+  def absolute({:number, value}) when is_number(value), do: {:number, abs(value)}
+  def absolute({:number, _special} = value), do: value
+  def absolute({:decimal, _, _, true, _} = value), do: Decimal.negate(value)
+  def absolute({:decimal, _, _, false, _} = value), do: value
+  def absolute(value), do: abs(value)
+
+  def double({:number, value}) when is_integer(value), do: :erlang.float(value)
   def double({:number, value}), do: value
   def double({:decimal, _, _, _, _} = value), do: Decimal.to_float(value)
   def double(value) when is_float(value), do: value
@@ -56,6 +64,7 @@ defmodule BeamJQ.Number do
   def display(:nan), do: "null"
 
   def display(value) when value in @infinities, do: display(to_value(value))
+  def display(value) when is_integer(value), do: Integer.to_string(value)
 
   def display(value) do
     sign = if negative?(value), do: "-", else: ""

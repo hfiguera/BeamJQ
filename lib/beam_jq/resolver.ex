@@ -4,8 +4,11 @@ defmodule BeamJQ.Resolver do
   @builtins %{
     {"empty", 0} => :empty,
     {"inputs", 0} => :inputs,
+    {"keys", 0} => :keys,
+    {"length", 0} => :length,
     {"not", 0} => :not,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
+    {"type", 0} => :type,
     {"error", 0} => {:raise, :identity}
   }
 
@@ -154,6 +157,7 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
   defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
+  defp resolve_builtin({"has", 1}, [key]), do: {:ok, {:has, key}}
   defp resolve_builtin({"select", 1}, [predicate]), do: {:ok, select_filter(predicate)}
   defp resolve_builtin({"map", 1}, [filter]), do: {:ok, {:array, {:pipe, :iterate, filter}}}
 

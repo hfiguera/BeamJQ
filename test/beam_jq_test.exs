@@ -125,6 +125,26 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "has streams computed keys without reading ahead" do
+    assert {:ok, program} = BeamJQ.compile("[null, false] | has(inputs)")
+
+    input =
+      Stream.resource(
+        fn -> 0 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input, null_input: true), 2) == [true, true]
+    assert_received {:read, 0}
+    assert_received {:read, 1}
+    assert_received {:closed, 2}
+    refute_received {:read, 2}
+  end
+
   test "select can stop after the first truthy predicate result without reading ahead" do
     assert {:ok, program} = BeamJQ.compile("7 | select(inputs > 1)")
 

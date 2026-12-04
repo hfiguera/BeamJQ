@@ -36,8 +36,11 @@ defmodule BeamJQ.Program do
           | :empty
           | :inputs
           | :iterate
+          | :keys
+          | :length
           | :not
           | :truthy
+          | :type
           | {:literal, literal()}
           | {:array, filter()}
           | {:object, [{filter(), filter()}]}
@@ -52,6 +55,7 @@ defmodule BeamJQ.Program do
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}
           | {:delpaths, filter()}
+          | {:has, filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

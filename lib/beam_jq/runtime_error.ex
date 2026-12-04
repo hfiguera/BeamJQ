@@ -1,8 +1,7 @@
 defmodule BeamJQ.RuntimeError do
   @moduledoc "An error produced while evaluating a compiled filter."
 
-  import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, Number, Object}
+  alias BeamJQ.{Decimal, Number, Object, Value}
 
   defexception [:message, payload: :message]
 
@@ -20,13 +19,13 @@ defmodule BeamJQ.RuntimeError do
 
   @doc false
   def invalid_index(value, key) do
-    index_error(value, kind(key), key |> encode() |> truncate())
+    index_error(value, Value.type(key), display(key))
   end
 
   @doc false
   def invalid_iteration(value) do
     display = value |> encode() |> truncate()
-    %__MODULE__{message: "Cannot iterate over #{kind(value)} (#{display})"}
+    %__MODULE__{message: "Cannot iterate over #{Value.type(value)} (#{display})"}
   end
 
   @doc false
@@ -49,15 +48,17 @@ defmodule BeamJQ.RuntimeError do
 
   @doc false
   def invalid_path_update(value, key) do
-    %__MODULE__{message: "Cannot update field at #{kind(key)} index of #{kind(value)}"}
+    %__MODULE__{
+      message: "Cannot update field at #{Value.type(key)} index of #{Value.type(value)}"
+    }
   end
 
   @doc false
   def invalid_path_delete(value, key) do
     message =
-      case kind(value) do
-        "array" -> "Cannot delete #{kind(key)} element of array"
-        "object" -> "Cannot delete #{kind(key)} field of object"
+      case Value.type(value) do
+        "array" -> "Cannot delete #{Value.type(key)} element of array"
+        "object" -> "Cannot delete #{Value.type(key)} field of object"
         type -> "Cannot delete fields from #{type}"
       end
 
@@ -66,36 +67,39 @@ defmodule BeamJQ.RuntimeError do
 
   @doc false
   def invalid_deletion_path(value) do
-    %__MODULE__{message: "Path must be specified as array, not #{kind(value)}"}
+    %__MODULE__{message: "Path must be specified as array, not #{Value.type(value)}"}
   end
 
   @doc false
   def invalid_object_key(key) do
     display = key |> encode() |> truncate()
-    %__MODULE__{message: "Cannot use #{kind(key)} (#{display}) as object key"}
+    %__MODULE__{message: "Cannot use #{Value.type(key)} (#{display}) as object key"}
   end
 
   @doc false
   def invalid_negation(value), do: %__MODULE__{message: "#{describe(value)} cannot be negated"}
 
   @doc false
+  def invalid_length(value), do: %__MODULE__{message: "#{describe(value)} has no length"}
+
+  @doc false
+  def invalid_keys(value), do: %__MODULE__{message: "#{describe(value)} has no keys"}
+
+  @doc false
+  def invalid_has(value, key) do
+    %__MODULE__{message: "Cannot check whether #{Value.type(value)} has a #{Value.type(key)} key"}
+  end
+
+  @doc false
   def invalid_arithmetic(left, right, description) do
     %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
   end
 
-  defp describe(value), do: "#{kind(value)} (#{value |> encode() |> truncate()})"
+  defp describe(value), do: "#{Value.type(value)} (#{display(value)})"
 
   defp index_error(value, key_kind, display) do
-    %__MODULE__{message: "Cannot index #{kind(value)} with #{key_kind} (#{display})"}
+    %__MODULE__{message: "Cannot index #{Value.type(value)} with #{key_kind} (#{display})"}
   end
-
-  defp kind(nil), do: "null"
-  defp kind(value) when is_map(value), do: "object"
-  defp kind(value) when is_list(value), do: "array"
-  defp kind({:array, _items}), do: "array"
-  defp kind(value) when is_binary(value), do: "string"
-  defp kind(value) when is_numeric(value), do: "number"
-  defp kind(value) when is_boolean(value), do: "boolean"
 
   defp truncate(encoded) when byte_size(encoded) <= 29, do: encoded
   defp truncate(<<"\"", _::binary>> = encoded), do: utf8_prefix(encoded, 25) <> "...\""
