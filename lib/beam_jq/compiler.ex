@@ -1,9 +1,10 @@
 defmodule BeamJQ.Compiler do
   @moduledoc false
 
-  alias BeamJQ.Program
+  alias BeamJQ.{Object, Program, RuntimeError}
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
+  @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
 
   def compile(source) do
     with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)) do
@@ -14,10 +15,10 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp parse_pipe(source) do
-    case parse_comma(source, []) do
+  defp parse_pipe(source, context \\ :query) do
+    case parse_expression(source, context) do
       {:ok, left, <<"|", rest::binary>>} ->
-        with {:ok, right, rest} <- parse_pipe(skip_whitespace(rest)) do
+        with {:ok, right, rest} <- parse_pipe(skip_whitespace(rest), context) do
           {:ok, {:pipe, left, right}, rest}
         end
 
@@ -26,9 +27,11 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp parse_expression(source, :query), do: parse_comma(source, [])
+  defp parse_expression(source, :member), do: parse_term(source)
+
   defp parse_comma(source, branches) do
-    with {:ok, filter, rest} <- read_term(source),
-         {:ok, filter, rest} <- read_accessors(filter, skip_whitespace(rest)) do
+    with {:ok, filter, rest} <- parse_term(source) do
       case rest do
         <<",", rest::binary>> ->
           parse_comma(skip_whitespace(rest), [filter | branches])
@@ -37,10 +40,26 @@ defmodule BeamJQ.Compiler do
           {:ok, filter, rest}
 
         _ ->
-          {:ok, {:comma, Enum.reverse([filter | branches])}, rest}
+          {:ok, {:comma, flatten_commas(Enum.reverse([filter | branches]))}, rest}
       end
     end
   end
+
+  defp flatten_commas(filters) do
+    Enum.flat_map(filters, fn
+      {:comma, branches} -> branches
+      filter -> [filter]
+    end)
+  end
+
+  defp parse_term(source) do
+    with {:ok, filter, rest} <- read_term(source) do
+      read_accessors(filter, skip_whitespace(rest))
+    end
+  end
+
+  defp read_term(<<".", digit, _::binary>> = source) when digit in ?0..?9,
+    do: number_literal(source)
 
   defp read_term(<<".", rest::binary>>) do
     case read_dot(:identity, rest) do
@@ -52,26 +71,154 @@ defmodule BeamJQ.Compiler do
   defp read_term(<<"empty", rest::binary>>), do: {:ok, :empty, rest}
   defp read_term(<<"inputs", rest::binary>>), do: {:ok, :inputs, rest}
   defp read_term(<<"null", rest::binary>>), do: {:ok, {:literal, nil}, rest}
+  defp read_term(<<"true", rest::binary>>), do: {:ok, {:literal, true}, rest}
+  defp read_term(<<"false", rest::binary>>), do: {:ok, {:literal, false}, rest}
 
-  defp read_term(<<"(", rest::binary>>) do
-    with {:ok, filter, rest} <- parse_pipe(skip_whitespace(rest)),
+  defp read_term(<<"\"", _::binary>> = source) do
+    with {:ok, string, rest} <- read_string(source), do: {:ok, {:literal, string}, rest}
+  end
+
+  defp read_term(<<"(", rest::binary>>), do: read_group(rest)
+  defp read_term(<<"[", rest::binary>>), do: read_array(skip_whitespace(rest))
+  defp read_term(<<"{", rest::binary>>), do: read_object(skip_whitespace(rest), [])
+
+  defp read_term(<<first, _::binary>> = source) when first in ?0..?9 or first == ?-,
+    do: number_literal(source)
+
+  defp read_term(source), do: syntax_error("expected a supported filter", source)
+
+  defp number_literal(<<"-", rest::binary>>) do
+    with {:ok, {:literal, number}, rest} <- unsigned_literal(skip_whitespace(rest)) do
+      {:ok, {:literal, -number}, rest}
+    end
+  end
+
+  defp number_literal(source), do: unsigned_literal(source)
+
+  defp unsigned_literal(source) do
+    case Regex.run(@number, source, return: :index) do
+      [{0, size}] ->
+        <<literal::binary-size(^size), rest::binary>> = source
+
+        with {:ok, number} <- parse_number(literal), do: {:ok, {:literal, number}, rest}
+
+      nil ->
+        syntax_error("expected a number", source)
+    end
+  end
+
+  defp parse_number(literal) do
+    case Integer.parse(literal) do
+      {number, ""} -> {:ok, number}
+      _ -> parse_float(literal)
+    end
+  end
+
+  defp parse_float(literal) do
+    normalized =
+      literal
+      |> String.replace(~r/\A\./, "0.")
+      |> String.replace(~r/\.(?=[eE]|\z)/, ".0")
+
+    case Float.parse(normalized) do
+      {number, ""} -> {:ok, number}
+      _ -> syntax_error("number is outside the supported range", literal)
+    end
+  end
+
+  defp read_group(source) do
+    with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)),
          {:ok, rest} <- close(rest, ")") do
       {:ok, filter, rest}
     end
   end
 
-  defp read_term(<<"[", rest::binary>>) do
-    case skip_whitespace(rest) do
-      <<"]", rest::binary>> -> {:ok, {:literal, []}, rest}
-      rest -> syntax_error("expected ']' for the empty array literal", rest)
+  defp read_array(<<"]", rest::binary>>), do: {:ok, {:literal, {:array, []}}, rest}
+
+  defp read_array(source) do
+    with {:ok, filter, rest} <- parse_pipe(source),
+         {:ok, rest} <- close(rest, "]") do
+      {:ok, array(filter), rest}
     end
   end
 
-  defp read_term(<<first, _::binary>> = source) when first in ?0..?9 or first == ?- do
-    with {:ok, number, rest} <- read_integer(source), do: {:ok, {:literal, number}, rest}
+  defp array({:literal, value}), do: {:literal, {:array, [value]}}
+
+  defp array({:comma, filters} = filter) do
+    case Enum.split_with(filters, &match?({:literal, _}, &1)) do
+      {literals, []} -> {:literal, {:array, Enum.map(literals, &elem(&1, 1))}}
+      _ -> {:array, filter}
+    end
   end
 
-  defp read_term(source), do: syntax_error("expected a supported filter", source)
+  defp array(filter), do: {:array, filter}
+
+  defp read_object(<<"}", rest::binary>>, members), do: {:ok, object(Enum.reverse(members)), rest}
+
+  defp read_object(source, members) do
+    with {:ok, member, rest} <- read_member(source) do
+      members = [member | members]
+
+      case skip_whitespace(rest) do
+        <<",", rest::binary>> -> read_object(skip_whitespace(rest), members)
+        <<"}", _::binary>> = rest -> read_object(rest, members)
+        rest -> syntax_error("expected ',' or '}'", rest)
+      end
+    end
+  end
+
+  defp read_member(<<"(", rest::binary>>) do
+    with {:ok, key, rest} <- read_group(rest),
+         :ok <- validate_key(key),
+         {:ok, rest} <- close(skip_whitespace(rest), ":") do
+      read_member_value(key, rest)
+    end
+  end
+
+  defp read_member(source) do
+    with {:ok, key, rest} <- read_static_key(source) do
+      literal = {:literal, key}
+
+      case skip_whitespace(rest) do
+        <<":", rest::binary>> -> read_member_value(literal, rest)
+        rest -> {:ok, {literal, {:access, key}}, rest}
+      end
+    end
+  end
+
+  defp read_member_value(key, source) do
+    with {:ok, value, rest} <- parse_pipe(skip_whitespace(source), :member) do
+      {:ok, {key, value}, rest}
+    end
+  end
+
+  defp validate_key({:literal, value}) when not is_binary(value) do
+    {:error, RuntimeError.invalid_object_key(value).message}
+  end
+
+  defp validate_key(_key), do: :ok
+
+  defp read_static_key(<<"\"", _::binary>> = source), do: read_string(source)
+
+  defp read_static_key(source) do
+    case take_identifier(source) do
+      :none -> syntax_error("expected an object key", source)
+      key -> key
+    end
+  end
+
+  defp object(members) do
+    constant =
+      Enum.reduce_while(members, %Object{}, fn
+        {{:literal, key}, {:literal, value}}, object -> {:cont, Object.put(object, key, value)}
+        _member, _object -> {:halt, :dynamic}
+      end)
+
+    case constant do
+      :dynamic -> {:object, members}
+      object -> {:literal, object}
+    end
+  end
 
   defp read_accessors(filter, <<"[", rest::binary>>) do
     with {:ok, next, rest} <- read_bracket(filter, rest) do
@@ -94,13 +241,20 @@ defmodule BeamJQ.Compiler do
   defp read_accessors(filter, rest), do: {:ok, filter, rest}
 
   defp read_dot(filter, source) do
+    case take_identifier(source) do
+      {:ok, key, rest} -> accessor(filter, {:access, key}, rest)
+      :none -> read_dot_suffix(filter, skip_whitespace(source))
+    end
+  end
+
+  defp take_identifier(source) do
     case Regex.run(@identifier, source, return: :index) do
       [{0, length}] ->
         <<key::binary-size(^length), rest::binary>> = source
-        accessor(filter, {:access, key}, rest)
+        {:ok, key, rest}
 
       nil ->
-        read_dot_suffix(filter, skip_whitespace(source))
+        :none
     end
   end
 
@@ -165,7 +319,7 @@ defmodule BeamJQ.Compiler do
   defp read_string(source) do
     case JSON.decode(source, nil, []) do
       {key, nil, rest} when is_binary(key) -> {:ok, key, rest}
-      {:error, _reason} -> syntax_error("expected a JSON string key", source)
+      {:error, _reason} -> syntax_error("expected a JSON string", source)
     end
   end
 

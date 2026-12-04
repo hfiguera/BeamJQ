@@ -25,6 +25,17 @@ Enum.to_list(BeamJQ.stream(program, [input]))
 # => ["Grace"]
 ```
 
+Wrap a filter in brackets to collect all its results into one array. An object constructor can copy fields with `{name}`, rename fields with `{title: .name}`, or compute keys with `{(.name): .value}`. If several fields each produce multiple results, the constructor emits one object per combination in filter order.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S({names: [.team[] | .name?], "team-size": .size}))
+input = %{"team" => [%{"name" => "Ada"}, false, %{"name" => "Grace"}], "size" => 3}
+Enum.to_list(BeamJQ.stream(program, [input]))
+# => [%{"names" => ["Ada", "Grace"], "team-size" => 3}]
+```
+
+Constructed objects preserve field order when a later filter iterates them. BeamJQ returns those objects as Elixir maps. Decimal literals use Elixir floating-point values.
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.

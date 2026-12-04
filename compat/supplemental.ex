@@ -5,7 +5,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   def cases do
     Enum.map(
-      evaluator_cases() ++ navigation_cases() ++ collection_cases(),
+      evaluator_cases() ++ navigation_cases() ++ collection_cases() ++ constructor_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
@@ -16,6 +16,136 @@ defmodule BeamJQ.Compatibility.Supplemental do
           stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
         )
       ] ++ shell_cases()
+  end
+
+  defp constructor_cases, do: array_constructor_cases() ++ object_constructor_cases()
+
+  defp array_constructor_cases do
+    [
+      test(
+        "array literals collect scalar and nested values",
+        ~S'[1, "name", true, false, null, [], [.5, -1.25e1]]',
+        [[1, "name", true, false, nil, [], [0.5, -12.5]]]
+      ),
+      test(
+        "an array constructor runs once per current input",
+        "[., .]",
+        [[1, 1], [nil, nil], [[], []]],
+        inputs: [1, nil, []]
+      ),
+      test("array collection preserves every generator result", "[.[] | .name?]", [[1, nil, 2]],
+        inputs: [[%{"name" => 1}, false, %{}, %{"name" => 2}]]
+      ),
+      test("array collection distinguishes empty from null", "[empty], [null], [[], empty]", [
+        [],
+        [nil],
+        [[]]
+      ]),
+      test("collecting inputs consumes the original input cursor", "[inputs], .", [[1, 2, 3], 0],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "nested collections keep their results separate",
+        "[[inputs], [inputs]]",
+        [[[1, 2], []]],
+        inputs: [1, 2],
+        null_input: true
+      ),
+      test("a collected array can be sliced and iterated", "[.[] | ., .][1:3][]", [1, 2],
+        inputs: [[1, 2]]
+      ),
+      test("an error discards the partial collection", "1, [.[] | .name], 2", [1],
+        inputs: [[%{"name" => "Ada"}, false]],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index boolean with string ("name")\n'
+      ),
+      test(
+        "optional collection discards partial results after an error",
+        "([.[] | .name])?, 9",
+        [9],
+        inputs: [[%{"name" => "Ada"}, false]]
+      )
+    ]
+  end
+
+  defp object_constructor_cases do
+    [
+      test("constructs an empty object", "{}", [%{}]),
+      test("object literals support bare and quoted keys", ~S'{ok: true, "a-b": "value",}', [
+        %{"ok" => true, "a-b" => "value"}
+      ]),
+      test(
+        "object shorthand copies fields and preserves missing nulls",
+        ~S'{name, "a-b", missing}',
+        [%{"name" => "Ada", "a-b" => 1, "missing" => nil}],
+        inputs: [%{"name" => "Ada", "a-b" => 1}]
+      ),
+      test(
+        "field values use pipes on the original input",
+        "{first: .items | .[0], count: .count}",
+        [%{"first" => 8, "count" => 2}],
+        inputs: [%{"items" => [8, 9], "count" => 2}]
+      ),
+      test("object members produce an ordered product", "{a: (1, 2), b: (3, 4)}", [
+        %{"a" => 1, "b" => 3},
+        %{"a" => 1, "b" => 4},
+        %{"a" => 2, "b" => 3},
+        %{"a" => 2, "b" => 4}
+      ]),
+      test("a member emitting no result yields no objects", "{a: 1, b: empty}, 9", [9]),
+      test(
+        "computed key filters can emit multiple keys",
+        "{(.keys[]): (.left, .right)}",
+        [%{"z" => 1}, %{"z" => 2}, %{"a" => 1}, %{"a" => 2}],
+        inputs: [%{"keys" => ["z", "a"], "left" => 1, "right" => 2}]
+      ),
+      test("an empty key generator skips its value", "{(empty): .bad[]}, 9", [9], inputs: [1]),
+      test("computed keys are validated only when their value emits", "{(.key): empty}, 9", [9],
+        inputs: [%{"key" => 1}]
+      ),
+      test("a nonstring computed key is a runtime error", "{(.key): .value}", [],
+        inputs: [%{"key" => 1, "value" => 2}],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot use number (1) as object key\n"
+      ),
+      test(
+        "a constructed object used as a key retains its order in the diagnostic",
+        "{({z: .key, a: 2}): .value}",
+        [],
+        inputs: [%{"key" => 7, "value" => 2}],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot use object ({"z":7,"a":2}) as object key\n'
+      ),
+      test(
+        "duplicate keys keep their first position and last value",
+        "{z: .[0], a: 2, z: 3} | .[]",
+        [3, 2],
+        inputs: [[1]]
+      ),
+      test(
+        "constructed objects nested in arrays preserve iteration order",
+        "[{z: 1, a: 2}][0][]",
+        [1, 2]
+      ),
+      test(
+        "objects and arrays can nest in the output",
+        "{people: [.[] | {name}], meta: {ok: true}}",
+        [%{"people" => [%{"name" => "Ada"}, %{"name" => "Grace"}], "meta" => %{"ok" => true}}],
+        inputs: [[%{"name" => "Ada"}, %{"name" => "Grace"}]]
+      ),
+      test(
+        "object fields share the source as they backtrack",
+        "{a: (1, 2), b: inputs}",
+        [%{"a" => 1, "b" => 5}, %{"a" => 1, "b" => 6}],
+        inputs: [0, 5, 6]
+      ),
+      test(
+        "each object field can take from the same source",
+        "{a: inputs, b: inputs}",
+        [%{"a" => 1, "b" => 2}, %{"a" => 1, "b" => 3}],
+        inputs: [0, 1, 2, 3]
+      )
+    ]
   end
 
   defp collection_cases, do: iteration_cases() ++ optional_cases() ++ slicing_cases()

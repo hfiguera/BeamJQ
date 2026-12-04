@@ -1,7 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  alias BeamJQ.{Program, RuntimeError}
+  alias BeamJQ.{Object, Program, RuntimeError}
 
   def stream(%Program{filter: filter}, values, null_input, on_error) do
     Stream.resource(
@@ -43,6 +43,22 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
   defp evaluate({:literal, value}, _current, pipeline, state), do: emit(value, pipeline, state)
 
+  defp evaluate({:array, filter}, current, pipeline, state) do
+    collection = %{state | pending: [{filter, current, []}], each_input?: false}
+    {result, source} = collect_array(collection, [])
+    state = %{state | source: source}
+
+    case result do
+      {:value, array} -> emit(array, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
+      source_failure -> {[source_failure], %{state | pending: []}}
+    end
+  end
+
+  defp evaluate({:object, members}, current, pipeline, state) do
+    build_object(members, %Object{}, current, pipeline, state)
+  end
+
   defp evaluate(:inputs, current, pipeline, state) do
     read_input(
       state,
@@ -71,6 +87,12 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:iterate, array, pipeline, state) when is_list(array),
     do: evaluate(:array_items, array, pipeline, state)
 
+  defp evaluate(:iterate, {:array, items}, pipeline, state),
+    do: evaluate(:array_items, items, pipeline, state)
+
+  defp evaluate(:iterate, %Object{fields: fields} = object, pipeline, state),
+    do: evaluate(:constructed_items, {Object.keys(object), fields}, pipeline, state)
+
   defp evaluate(:iterate, object, pipeline, state) when is_map(object),
     do: evaluate(:object_items, :maps.iterator(object), pipeline, state)
 
@@ -88,6 +110,12 @@ defmodule BeamJQ.Evaluator do
       {_key, value, rest} -> emit_item(value, :object_items, rest, pipeline, state)
       :none -> advance(state)
     end
+  end
+
+  defp evaluate(:constructed_items, {[], _fields}, _pipeline, state), do: advance(state)
+
+  defp evaluate(:constructed_items, {[key | rest], fields}, pipeline, state) do
+    emit_item(Map.fetch!(fields, key), :constructed_items, {rest, fields}, pipeline, state)
   end
 
   defp evaluate({:optional, filter}, current, pipeline, state) do
@@ -114,8 +142,37 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:optional_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
+  defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
+    field = {:object_value, key, object, members, current}
+    evaluate(value, current, [field | pipeline], state)
+  end
+
+  defp emit(value, [{:object_value, key, object, members, current} | pipeline], state)
+       when is_binary(key) do
+    build_object(members, Object.put(object, key, value), current, pipeline, state)
+  end
+
+  defp emit(_value, [{:object_value, key, _object, _members, _current} | pipeline], state) do
+    handle_error(RuntimeError.invalid_object_key(key), pipeline, state)
+  end
+
   defp emit(value, [filter | pipeline], state) do
     evaluate(filter, value, pipeline, state)
+  end
+
+  defp collect_array(state, items) do
+    case advance(state) do
+      {:halt, state} -> {{:value, {:array, Enum.reverse(items)}}, state.source}
+      {[{:value, value}], state} -> collect_array(state, [value | items])
+      {[error], state} -> {error, state.source}
+    end
+  end
+
+  defp build_object([], object, _current, pipeline, state), do: emit(object, pipeline, state)
+
+  defp build_object([{key, value} | members], object, current, pipeline, state) do
+    field = {:object_key, value, object, members, current}
+    evaluate(key, current, [field | pipeline], state)
   end
 
   defp emit_item(value, filter, cursor, pipeline, state) do
@@ -136,16 +193,23 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp lookup(nil, _key), do: {:ok, nil}
+
+  defp lookup(%Object{fields: fields}, key) when is_binary(key), do: {:ok, Map.get(fields, key)}
+
   defp lookup(map, key) when is_map(map) and is_binary(key), do: {:ok, Map.get(map, key)}
 
   defp lookup(list, index) when is_list(list) and is_integer(index),
     do: {:ok, Enum.at(list, index)}
+
+  defp lookup({:array, items}, index) when is_integer(index), do: {:ok, Enum.at(items, index)}
 
   defp lookup(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
 
   defp slice(nil, _first, _last), do: {:ok, nil}
 
   defp slice(array, first, last) when is_list(array), do: {:ok, slice_list(array, first, last)}
+
+  defp slice({:array, items}, first, last), do: {:ok, {:array, slice_list(items, first, last)}}
 
   defp slice(string, first, last) when is_binary(string) do
     codepoints = string |> String.to_charlist() |> slice_list(first, last)
@@ -197,10 +261,17 @@ defmodule BeamJQ.Evaluator do
   defp close(%{source: {:suspended, next}}), do: next.({:halt, nil})
   defp close(_state), do: :ok
 
-  defp output({:value, value}, _on_error), do: value
+  defp output({:value, value}, _on_error), do: to_value(value)
   defp output({:error, error}, :emit), do: {:error, error}
   defp output({:error, error}, :raise), do: raise(error)
 
   defp output({:source_failure, kind, reason, stack}, _on_error),
     do: :erlang.raise(kind, reason, stack)
+
+  defp to_value(%Object{fields: fields}) do
+    Map.new(fields, fn {key, value} -> {key, to_value(value)} end)
+  end
+
+  defp to_value({:array, items}), do: Enum.map(items, &to_value/1)
+  defp to_value(value), do: value
 end

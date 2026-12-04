@@ -2,9 +2,9 @@ defmodule BeamJQ do
   @moduledoc """
   Compile jq filters and stream their results over Elixir values.
 
-  Supports identity, empty output, null, the empty array, integer literals,
-  object fields, indexing, iteration, slicing, optional filters, comma and pipe
-  expressions, and the inputs builtin.
+  Supports scalar literals, array and object constructors, field access,
+  indexing, iteration, slicing, optional filters, comma and pipe expressions,
+  and the inputs builtin.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}

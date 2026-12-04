@@ -57,9 +57,47 @@ defmodule BeamJQTest do
   end
 
   test "compile reports unsupported syntax before a stream is created" do
-    for source <- ["", ",1", "1,", "1 2", "1.0", "[1]", "inputs()", ".a[", "(.a", ".a |"] do
+    for source <- ["", ",1", "1,", "1 2", "1e", "[1,]", "inputs()", ".a[", "(.a", ".a |"] do
       assert {:error, message} = BeamJQ.compile(source)
       assert is_binary(message) and message != ""
+    end
+  end
+
+  test "malformed object members and constant nonstring keys fail at compile time" do
+    for source <- ["{a:}", "{a:1,,}", "{.a: 1}", "{(.name)}"] do
+      assert {:error, _} = BeamJQ.compile(source)
+    end
+
+    assert {:error, "Cannot use number (1) as object key"} = BeamJQ.compile("{(1): 2}")
+
+    assert {:error, "Cannot use array ([1,2,3]) as object key"} =
+             BeamJQ.compile("{([(1, 2), 3]): 4}")
+  end
+
+  test "a collecting filter discards partial arrays when its body raises" do
+    assert {:ok, program} = BeamJQ.compile("1, [.[] | .name], 2")
+    results = BeamJQ.stream(program, [[%{"name" => "Ada"}, false]])
+    assert Enum.take(results, 1) == [1]
+
+    assert [
+             1,
+             {:error,
+              %BeamJQ.RuntimeError{message: ~s'Cannot index boolean with string ("name")'}}
+           ] =
+             Enum.to_list(BeamJQ.stream(program, [[%{"name" => "Ada"}, false]], on_error: :emit))
+  end
+
+  test "object fields generate each combination lazily" do
+    assert {:ok, program} = BeamJQ.compile("{name: .[] | .name, value: (1, 2)}")
+    results = BeamJQ.stream(program, [[%{"name" => "Ada"}, false]])
+
+    assert Enum.take(results, 2) == [
+             %{"name" => "Ada", "value" => 1},
+             %{"name" => "Ada", "value" => 2}
+           ]
+
+    assert_raise BeamJQ.RuntimeError, ~s'Cannot index boolean with string ("name")', fn ->
+      Enum.take(results, 3)
     end
   end
 
