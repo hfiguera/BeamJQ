@@ -407,13 +407,17 @@ defmodule BeamJQ.Evaluator do
     do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({:alternative, left, right}, current, pipeline, state) do
-    id = make_ref()
-    fallback = {id, :alternative_fallback, right, current, pipeline, context(state)}
+    {continuation, pending} =
+      Core.schedule_alternative(
+        make_ref(),
+        right,
+        current,
+        pipeline,
+        state.pending,
+        context(state)
+      )
 
-    evaluate(left, current, [{:alternative_result, id} | pipeline], %{
-      state
-      | pending: [fallback | state.pending]
-    })
+    evaluate(left, current, continuation, %{state | pending: pending})
   end
 
   defp evaluate({:try, body, handler}, current, pipeline, state) do
@@ -858,12 +862,11 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
-  defp emit(value, [{:alternative_result, _id} | _pipeline], state) when value in [false, nil],
-    do: advance(state)
-
   defp emit(value, [{:alternative_result, id} | pipeline], state) do
-    # Once the left emits a truthy result, only its remaining branches may run.
-    emit(value, pipeline, %{state | pending: List.keydelete(state.pending, id, 0)})
+    case Core.alternative_output(value, id, state.pending) do
+      :advance -> advance(state)
+      {:emit, value, pending} -> emit(value, pipeline, %{state | pending: pending})
+    end
   end
 
   defp emit(value, [:raise_result | pipeline], state) do

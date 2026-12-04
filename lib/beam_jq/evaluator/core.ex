@@ -38,4 +38,13 @@ defmodule BeamJQ.Evaluator.Core do
     filter = if truthy?(value), do: on_true, else: on_false
     {:evaluate, filter, current, pipeline, pending}
   end
+
+  def schedule_alternative(id, right, current, pipeline, pending, context) do
+    fallback = {id, :alternative_fallback, right, current, pipeline, context}
+    {[{:alternative_result, id} | pipeline], [fallback | pending]}
+  end
+
+  def alternative_output(value, id, pending) do
+    if truthy?(value), do: {:emit, value, List.keydelete(pending, id, 0)}, else: :advance
+  end
 end

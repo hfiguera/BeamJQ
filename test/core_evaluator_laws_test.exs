@@ -6,6 +6,7 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
 
   laws "core evaluator transitions" do
     postlude("core_evaluator_laws")
+    termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
     law(schedules_pipe(left, right, value, pipeline, pending, context),
       expects:
@@ -32,6 +33,32 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
             {:conditional, left, {:literal, true}, {:pipe, right, :truthy}},
       proof: ~LEAN"""
       exact lowers_booleans_law _ _
+      """
+    )
+
+    law(schedules_alternative(id, right, current, pipeline, pending, context),
+      expects:
+        Core.schedule_alternative(id, right, current, pipeline, pending, context) ===
+          {[{:alternative_result, id} | pipeline],
+           [{id, :alternative_fallback, right, current, pipeline, context} | pending]},
+      proof: ~LEAN"""
+      exact schedules_alternative_law _ _ _ _ _ _
+      """
+    )
+
+    law(skips_false_alternative(id, pending),
+      expects: Core.alternative_output(false, id, pending) === :advance,
+      proof: ~LEAN"""
+      exact skips_false_alternative_law _ _
+      """
+    )
+
+    law(cancels_only_own_fallback(id, pending),
+      expects:
+        Core.alternative_output(0, id, [{id, :alternative_fallback} | pending]) ===
+          {:emit, 0, pending},
+      proof: ~LEAN"""
+      exact cancels_only_own_fallback_law _ _
       """
     )
 

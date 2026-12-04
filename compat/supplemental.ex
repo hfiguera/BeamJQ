@@ -5067,6 +5067,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [0, 2]
       ),
       test(
+        "several truthy left results leave later inputs outside the cancelled fallback",
+        "((false, 0, null, 1) // inputs), inputs",
+        [0, 1, "first unread", "second unread"],
+        inputs: ["head", "first unread", "second unread"]
+      ),
+      test(
         "a fallback can consume remaining inputs",
         "false // inputs, .",
         [false, nil, 1, "head"],

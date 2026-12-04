@@ -351,6 +351,8 @@ The array collector proof covers any finite sequence of events returned by its e
 
 The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error.
 
+The `//` proof covers scheduling the fallback and processing any finite sequence of left-hand results. It preserves truthy results in order, cancels only the matching fallback after a truthy result, and retains that fallback when the left side emits only falsey values or emits nothing.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.
