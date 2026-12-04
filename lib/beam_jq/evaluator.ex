@@ -135,6 +135,12 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:tostring, current, pipeline, state),
     do: emit_changed(JSON.encode(current), pipeline, state)
 
+  defp evaluate(:tojson, current, pipeline, state),
+    do: emit_changed(JSON.encode(current), pipeline, state)
+
+  defp evaluate(:fromjson, current, pipeline, state),
+    do: emit_operation(JSON.decode(current), pipeline, state)
+
   # A computed number keeps its jq identity if its magnitude is already unchanged.
   defp evaluate(:length, {:number, _} = current, pipeline, state),
     do: emit(Number.absolute(current), pipeline, state)

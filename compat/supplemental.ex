@@ -52,13 +52,190 @@ defmodule BeamJQ.Compatibility.Supplemental do
         string_trim_cases() ++
         trim_cases() ++
         codepoint_cases() ++
-        split_cases() ++ join_cases() ++ ascii_case_cases() ++ conversion_cases(),
+        split_cases() ++ join_cases() ++ ascii_case_cases() ++ conversion_cases() ++ json_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp json_cases do
+    [
+      test(
+        "tojson quotes and escapes strings while tostring passes strings through",
+        "[tojson, tostring]",
+        [[~S'"quote:\"\n\u0000é💡"', "quote:\"\n\0é💡"], [~S'""', ""]],
+        inputs: ["quote:\"\n\0é💡", ""]
+      ),
+      test(
+        "tojson emits compact text for every JSON value type",
+        "[.[] | tojson]",
+        [["null", "true", "false", "1", "1.25", "[]", "{}", ~S'{"a":2,"z":[null,"é"]}']],
+        inputs: [[nil, true, false, 1, 1.250, [], %{}, %{"z" => [nil, "é"], "a" => 2}]]
+      ),
+      test(
+        "tojson preserves decimal scale and object insertion order",
+        ~S'{z: 1.250, a: [9007199254740993, 1e-7, null]} | tojson',
+        [~S'{"z":1.250,"a":[9007199254740993,1E-7,null]}']
+      ),
+      test(
+        "fromjson parses one value with leading and trailing JSON whitespace",
+        "fromjson",
+        [nil, false, true, "💡", 1.25, [1, nil], %{"a" => [true, ""]}],
+        inputs: [
+          " \tnull\n",
+          "false",
+          "true ",
+          ~S'"\uD83D\uDCA1"',
+          "1.25",
+          "[1,null]",
+          ~S'{"a":[true,""]}'
+        ]
+      ),
+      test(
+        "fromjson preserves exact decimal digits, scale, and exponents after round trips",
+        "fromjson | tojson",
+        [~S'{"a":9007199254740993,"b":1.250,"c":1E+1000,"d":1.0E-7}'],
+        inputs: [~S'{"a":9007199254740993,"b":1.250,"c":1E+1000,"d":0.00000010}']
+      ),
+      test(
+        "fromjson retains ordering and uses the last value for a duplicate object key",
+        "[fromjson | tojson, [.[]]]",
+        [[~S'{"b":3,"a":2,"c":{"z":0,"e":1}}', [3, 2, %{"z" => 0, "e" => 1}]]],
+        inputs: [~S'{"b":1,"a":2,"b":3,"c":{"z":0,"e":1}}']
+      ),
+      test(
+        "the JSON filters round-trip ordinary values and escape characters",
+        "tojson | fromjson",
+        [nil, true, 2, "", "👩‍💻 e\u0301\n\0", %{"x" => [1, false, [nil]], "👋" => %{"n" => 3}}],
+        inputs: [
+          nil,
+          true,
+          2,
+          "",
+          "👩‍💻 e\u0301\n\0",
+          %{"x" => [1, false, [nil]], "👋" => %{"n" => 3}}
+        ]
+      ),
+      test(
+        "fromjson accepts the reference's decimal extensions and leading BOM",
+        "fromjson | tojson",
+        ["2", "0.5", "1", "1", "[1,2]", "null", "1.7976931348623157e+308"],
+        inputs: ["+2", ".5", "1.", "01", "\uFEFF[1,2]", "NaN", "Inf"]
+      ),
+      test(
+        "tojson uses the reference representation for native nonfinite numbers",
+        "[(0*(1e308*1e308)), (1e308*1e308), (-1e308*1e308)] | tojson",
+        ["[null,1.7976931348623157e+308,-1.7976931348623157e+308]"]
+      ),
+      test(
+        "fromjson decodes escapes and replaces an unpaired low surrogate",
+        "fromjson | explode",
+        [[34, 92, 47, 8, 12, 9, 10, 13, 0, 128_161, 65_533]],
+        inputs: [~S'"\"\\\/\b\f\t\n\r\u0000\uD83D\uDCA1\uDC00"']
+      ),
+      test(
+        "fromjson rejects inputs that are already nonstring values",
+        "try fromjson catch .",
+        [
+          "null (null) only strings can be parsed",
+          "boolean (false) only strings can be parsed",
+          "number (1) only strings can be parsed",
+          "object ({}) only strings can be parsed",
+          "array ([]) only strings can be parsed"
+        ],
+        inputs: [nil, false, 1, %{}, []]
+      ),
+      test(
+        "fromjson distinguishes an empty document, extra values, and invalid trailing data",
+        "try fromjson catch .",
+        [
+          "Expected JSON value (while parsing '')",
+          "Expected JSON value (while parsing ' \t ')",
+          "Unexpected extra JSON values (while parsing '1 2')",
+          "Unmatched ']' at line 1, column 4 (while parsing '1 2]')",
+          "Invalid numeric literal at EOF at line 1, column 4 (while parsing '[1]x')"
+        ],
+        inputs: ["", " \t ", "1 2", "1 2]", "[1]x"]
+      ),
+      test(
+        "fromjson reports array separators and object key errors with their positions",
+        "try fromjson catch .",
+        [
+          "Expected another array element at line 2, column 1 (while parsing '[1,\n]')",
+          "Expected separator between values at line 1, column 5 (while parsing '[1 2]')",
+          "Object keys must be strings at line 1, column 3 (while parsing '{1:2}')",
+          ~S|Expected another key-value pair at line 1, column 8 (while parsing '{"a":1,}')|
+        ],
+        inputs: ["[1,\n]", "[1 2]", "{1:2}", ~S'{"a":1,}']
+      ),
+      test(
+        "fromjson reports invalid escapes, surrogates, and unclosed strings",
+        "try fromjson catch .",
+        [
+          ~S|Invalid escape at line 1, column 4 (while parsing '"\x"')|,
+          ~S|Invalid \uXXXX\uXXXX surrogate pair escape at line 1, column 8 (while parsing '"\uD800"')|,
+          ~S|Unfinished string at EOF at line 1, column 4 (while parsing '"abc')|
+        ],
+        inputs: [~S'"\x"', ~S'"\uD800"', ~S'"abc']
+      ),
+      test(
+        "fromjson distinguishes incomplete containers from invalid tokens at EOF",
+        "try fromjson catch .",
+        [
+          "Unfinished JSON term at EOF at line 1, column 4 (while parsing '[1,2')",
+          "Invalid literal at EOF at line 1, column 3 (while parsing 'tru')",
+          "Invalid numeric literal at EOF at line 1, column 2 (while parsing '1e')"
+        ],
+        inputs: ["[1,2", "tru", "1e"]
+      ),
+      test(
+        "fromjson accepts the pinned array nesting limit",
+        "reduce range(9999) as $i ([]; [.]) | tojson | fromjson | flatten",
+        [[]]
+      ),
+      test(
+        "fromjson enforces the nesting limit before decoding a deeper collection",
+        ~S'reduce range(10000) as $i ([]; [.]) | tojson | try fromjson catch startswith("Exceeds depth limit for parsing at line 1, column 10001")',
+        [true]
+      ),
+      test(
+        "fromjson counts pending keys toward the object nesting limit",
+        ~S'reduce range(.) as $i (null; {a:.}) | tojson | try (fromjson | type) catch startswith("Exceeds depth limit for parsing")',
+        ["object", true],
+        inputs: [5000, 5001]
+      ),
+      test(
+        "JSON conversion produces new strings and containers in path expressions",
+        "[try path(tojson | fromjson) catch ., try path(tojson) catch .]",
+        [
+          [
+            ~S'Invalid path expression with result "abc"',
+            ~S'Invalid path expression with result "\"abc\""'
+          ],
+          [
+            "Invalid path expression with result [1]",
+            ~S'Invalid path expression with result "[1]"'
+          ]
+        ],
+        inputs: ["abc", [1]]
+      ),
+      test(
+        "fromjson supports optional parsing and shared inputs",
+        "[inputs | fromjson? | tojson]",
+        [["1.0", ~S'{"b":2,"a":1}']],
+        inputs: ["1.0", "invalid", ~S'{"b":2,"a":1}'],
+        null_input: true
+      ),
+      test(
+        "caller-defined tostring has no effect on tojson",
+        ~S'def tostring: "local"; [tostring, tojson, (tojson | fromjson)]',
+        [["local", ~S'"abc"', "abc"]],
+        inputs: ["abc"]
+      )
+    ]
   end
 
   defp conversion_cases do

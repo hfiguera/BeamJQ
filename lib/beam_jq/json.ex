@@ -1,11 +1,20 @@
 defmodule BeamJQ.JSON do
   @moduledoc false
 
-  alias BeamJQ.{Decimal, Number, Object}
+  alias BeamJQ.{Decimal, JSON.Parser, Number, Object, RuntimeError}
 
   @max_depth 10_000
 
   def encode(value), do: value |> encode(0) |> IO.iodata_to_binary()
+
+  def decode(source) when is_binary(source) do
+    case Parser.decode(source) do
+      {:ok, value} -> {:ok, value}
+      {:error, message} -> {:error, %RuntimeError{message: message}}
+    end
+  end
+
+  def decode(value), do: {:error, RuntimeError.invalid_type(value, "only strings can be parsed")}
 
   defp encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
   defp encode({:array, items}, depth), do: encode(items, depth)

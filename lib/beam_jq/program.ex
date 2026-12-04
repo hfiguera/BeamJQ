@@ -36,6 +36,7 @@ defmodule BeamJQ.Program do
           | :empty
           | :explode
           | :flatten
+          | :fromjson
           | :implode
           | :inputs
           | :iterate
@@ -43,6 +44,7 @@ defmodule BeamJQ.Program do
           | :keys
           | :length
           | :not
+          | :tojson
           | :tonumber
           | :tostring
           | :truthy

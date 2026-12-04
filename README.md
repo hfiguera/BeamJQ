@@ -266,6 +266,14 @@ Enum.to_list(BeamJQ.stream(program, ["+000.50", "9007199254740993"]))
 # => ["0.50", "9007199254740993"]
 ```
 
+Use `tojson` to encode any value as compact JSON text, including quotes and escapes around string inputs. Use `fromjson` to parse a string containing one JSON value. Parsed objects preserve key order, and parsed numbers retain their decimal digits and scale for serialization.
+
+```elixir
+{:ok, program} = BeamJQ.compile("fromjson | [.amount, tojson]")
+Enum.to_list(BeamJQ.stream(program, [~S'{"amount":1.250,"currency":"USD"}']))
+# => [[1.25, ~S'{"amount":1.250,"currency":"USD"}']]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
