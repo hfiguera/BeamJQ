@@ -1,18 +1,34 @@
 # BeamJQ
 
-BeamJQ is a planned pure Elixir library for running jq filters directly on JSON-compatible Elixir data. The intended Hex package name is `beamjq` and the public module is `BeamJQ`.
+BeamJQ is a pure Elixir library for running jq filters directly on JSON-compatible Elixir data. The intended Hex package name is `beamjq` and the public module is `BeamJQ`.
 
 ## Compatibility goal
 
 Target the full jq 1.8.2 filter language. Preserve each filter’s ordered outputs and errors, including the distinction between no output, a single null, and a single empty array. The library should support filters that consume multiple inputs. The project scope is the library API. Applications should be able to use it without installing jq, invoking a shell command, or loading native bindings.
 
-Compiling a filter once and consuming its results as an Elixir stream is a proposed API. The exact signatures are still open.
+## Usage
+
+Compile a filter once and pass the compiled program to `BeamJQ.stream/2` with an enumerable of input values. Wrap a single input value in a list.
+
+```elixir
+{:ok, program} = BeamJQ.compile("., 1, 2")
+Enum.to_list(BeamJQ.stream(program, ["first", "second"]))
+# => ["first", 1, 2, "second", 1, 2]
+```
+
+The evaluator currently supports `.`, `empty`, `null`, `[]`, integer literals, comma expressions, and `inputs`. The `inputs` builtin consumes the values after the current input. Pass `null_input: true` to start with `nil` and make the entire input enumerable available to `inputs`.
+
+```elixir
+{:ok, program} = BeamJQ.compile("inputs")
+Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
+# => [1, 2, 3]
+```
 
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.
 
-The baseline measures the jq reference. The BeamJQ evaluator is still to be implemented. The fixture loader preserves the source line, filter, input, and expected outputs or compile error for use when the evaluator is ready.
+The runner also compares BeamJQ’s ordered outputs directly with the pinned jq executable for the supported filter cases. It reports those comparisons in a separate suite.
 
 ### Run locally
 

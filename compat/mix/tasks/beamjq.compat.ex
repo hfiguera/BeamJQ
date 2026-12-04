@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Beamjq.Compat do
 
   alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental}
 
-  @shortdoc "Runs the pinned jq compatibility baseline"
+  @shortdoc "Runs the pinned jq baseline and checks supported BeamJQ filters"
   @moduledoc """
   Runs the unchanged upstream language fixtures and additional filter cases.
 
@@ -30,10 +30,27 @@ defmodule Mix.Tasks.Beamjq.Compat do
       |> Fixtures.load!()
       |> Enum.map(fn suite -> {suite.name, Reference.fixtures(reference, suite)} end)
 
-    suites = fixture_suites ++ [{"Supplemental filter cases", run_supplemental(reference)}]
+    suites = fixture_suites ++ supplemental_suites(reference)
 
     if Report.print(suites, Mix.shell()) == :error,
       do: Mix.raise("jq compatibility checks failed")
+  end
+
+  defp supplemental_suites(reference) do
+    tests = run_supplemental(reference)
+
+    reference_results =
+      Enum.map(tests, fn {test, actual} -> {test.name, Supplemental.result(test, actual)} end)
+
+    evaluator_results =
+      for {%{evaluator?: true} = test, actual} <- tests do
+        {test.name, Supplemental.evaluator_result(test, actual)}
+      end
+
+    [
+      {"Supplemental filter cases", reference_results},
+      {"BeamJQ compared with #{Reference.version()}", evaluator_results}
+    ]
   end
 
   defp run_supplemental(reference) do
@@ -43,8 +60,7 @@ defmodule Mix.Tasks.Beamjq.Compat do
 
     try do
       Enum.map(Supplemental.cases(), fn test ->
-        actual = Reference.supplemental(reference, test, directory)
-        {test.name, Supplemental.result(test, actual)}
+        {test, Reference.supplemental(reference, test, directory)}
       end)
     after
       File.rm_rf!(directory)

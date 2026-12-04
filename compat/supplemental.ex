@@ -2,18 +2,64 @@ defmodule BeamJQ.Compatibility.Supplemental do
   @moduledoc false
 
   def cases do
+    Enum.map(evaluator_cases(), &%{&1 | evaluator?: true}) ++
+      [
+        test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
+        test("input exhaustion", "try input catch .", ["break"], inputs: [1]),
+        test("output before an uncaught runtime error", ~S'1, error("boom"), 2', [1],
+          status: 5,
+          stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
+        )
+      ] ++ shell_cases()
+  end
+
+  def evaluator_result(test, expected) do
+    case BeamJQ.compile(test.filter) do
+      {:ok, program} ->
+        outputs =
+          program |> BeamJQ.stream(test.inputs, null_input: test.null_input) |> Enum.to_list()
+
+        result(expected, %{outputs: outputs, status: 0, stderr: ""})
+
+      {:error, message} ->
+        {:fail, "BeamJQ did not compile #{inspect(test.filter)}: #{message}"}
+    end
+  end
+
+  defp evaluator_cases do
+    mixed_values = [%{"a" => [1, nil]}, [], false, "text"]
+
     [
-      test("no output", "empty", []),
+      test("identity preserves values in order", ".", mixed_values, inputs: mixed_values),
+      test("identity with zero inputs", ".", [], inputs: []),
+      test("identity with synthetic null", ".", [nil], inputs: [1], null_input: true),
+      test("no output", "empty", [], inputs: [1, 2]),
       test("one null", "null", [nil]),
       test("one empty array", "[]", [[]]),
+      test("comma emits both numbers for each input", "1, 2", [1, 2, 1, 2], inputs: [nil, 0]),
       test("ordered outputs", "3, 1, 2", [3, 1, 2]),
-      test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
-      test("input exhaustion", "try input catch .", ["break"], inputs: [1]),
-      test("output before an uncaught runtime error", ~S'1, error("boom"), 2', [1],
-        status: 5,
-        stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
+      test("comma distinguishes null, empty array, and no output", "empty,\n null,\t[ ], -3", [
+        nil,
+        [],
+        -3
+      ]),
+      test("inputs emits values after the current input", "inputs", [1, nil, []],
+        inputs: [0, 1, nil, []]
+      ),
+      test("inputs accepts no input values", "inputs", [], inputs: []),
+      test("inputs with a single current value", "inputs", [], inputs: [0]),
+      test("inputs can read every value with synthetic null", "inputs", [0, 1, 2],
+        inputs: [0, 1, 2],
+        null_input: true
+      ),
+      test("inputs shares the source across comma branches", "., inputs, inputs, .", [0, 1, 2, 0],
+        inputs: [0, 1, 2]
+      ),
+      test("identity resumes after inputs exhausts the source", "inputs, .", [nil],
+        inputs: [],
+        null_input: true
       )
-    ] ++ shell_cases()
+    ]
   end
 
   def result(test, actual) do
@@ -108,6 +154,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
       filter: filter,
       inputs: Keyword.get(opts, :inputs, [nil]),
       null_input: Keyword.get(opts, :null_input, false),
+      evaluator?: false,
       env: Keyword.get(opts, :env, []),
       bindings: Keyword.get(opts, :bindings, %{}),
       outputs: outputs,
