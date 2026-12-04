@@ -363,6 +363,8 @@ The `any` and `all` laws verify the decision over a finite trace of predicate re
 
 The `select` proof connects the resolver's conditional lowering to the finite-source scheduler. It emits the original input once for each truthy predicate result and keeps the predicate's input requests in order.
 
+The `last` proof covers finite generator traces. At exhaustion the search returns the final value, or emits nothing for an empty generator, while keeping the generator's final state with the selected path restored. An earlier value is discarded if the generator raises an error, and the search returns the state at that first error.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.

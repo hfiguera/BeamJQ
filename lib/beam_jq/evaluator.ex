@@ -25,7 +25,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler}
+  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Search}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -301,8 +301,7 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:last, generator}, current, pipeline, state) do
     scan = isolate(generator, current, [], state, context(state))
-    result = last_result(advance(scan), {:halt, state.path}, state.path)
-    finish_search(result, :empty, pipeline, state)
+    finish_search(Search.last(&advance/1, scan, state.path), :empty, pipeline, state)
   end
 
   defp evaluate({:nth, index, generator}, current, pipeline, state) do
@@ -1006,17 +1005,6 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp nth_result(result, _index), do: result
-
-  defp last_result({[{:value, _}] = output, scan}, _previous, path) do
-    last_result(advance(scan), {output, last_path(path, scan.path)}, path)
-  end
-
-  defp last_result({:halt, scan}, {output, path}, _path), do: {output, %{scan | path: path}}
-  defp last_result(result, _previous, _path), do: result
-
-  # Exhausting the generator restores the caller's path.
-  defp last_path({keys, _, mode}, {keys, :replaced, mode} = path), do: path
-  defp last_path(path, _scan_path), do: path
 
   defp finish_search({:halt, scan}, on_empty, pipeline, state) do
     evaluate(on_empty, nil, pipeline, %{state | source: scan.source})

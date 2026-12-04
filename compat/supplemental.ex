@@ -2159,6 +2159,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [["late", "caught"]]
       ),
       test(
+        "a late last error discards earlier outputs and leaves later inputs unread",
+        ~S'(try last(inputs | if . == "stop" then error("stop") else . end) catch .), [inputs]',
+        ["stop", [7]],
+        inputs: [0, 1, false, "stop", 7]
+      ),
+      test(
         "each nth index result selects independently and fractional indices round down",
         ~S'[nth((0,0.9,1,1.9,2,10); ("a","b","c","d")), nth(empty; error("unused"))]',
         [["a", "a", "b", "b", "c"]]
