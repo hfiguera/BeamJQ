@@ -11,11 +11,14 @@ defmodule BeamJQ.Resolver do
     {"keys", 0} => :keys,
     {"last", 0} => {:access, -1},
     {"length", 0} => :length,
+    {"ltrim", 0} => {:trim, :left},
     {"max", 0} => {:order, :max},
     {"min", 0} => {:order, :min},
     {"not", 0} => :not,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
+    {"rtrim", 0} => {:trim, :right},
     {"sort", 0} => {:order, :sort},
+    {"trim", 0} => {:trim, :both},
     {"type", 0} => :type,
     {"unique", 0} => {:order, :unique},
     {"error", 0} => {:raise, :identity}
@@ -222,6 +225,7 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"ltrimstr", 1}, [prefix]), do: {:ok, trim_string(:startswith, prefix)}
   defp resolve_builtin({"rtrimstr", 1}, [suffix]), do: {:ok, trim_string(:endswith, suffix)}
+  defp resolve_builtin({"trimstr", 1}, [pattern]), do: {:ok, trim_string(:both, pattern)}
 
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
@@ -242,14 +246,21 @@ defmodule BeamJQ.Resolver do
 
   defp trim_string(predicate, pattern) do
     slot = make_ref()
-    pattern_value = {:variable, slot}
+    {:bind, slot, pattern, trim_match(predicate, {:variable, slot})}
+  end
+
+  defp trim_match(:both, pattern_value) do
+    {:pipe, trim_match(:startswith, pattern_value), trim_match(:endswith, pattern_value)}
+  end
+
+  defp trim_match(predicate, pattern_value) do
     pattern_length = {:pipe, pattern_value, :length}
     {first, last} = trim_bounds(predicate, pattern_length)
     key = {:object, [{{:literal, "start"}, first}, {{:literal, "end"}, last}]}
     trim = {:index, :identity, key, false}
     condition = {:string_predicate, predicate, pattern_value}
 
-    {:bind, slot, pattern, {:conditional, condition, trim, :identity}}
+    {:conditional, condition, trim, :identity}
   end
 
   defp trim_bounds(:startswith, size), do: {size, {:literal, nil}}

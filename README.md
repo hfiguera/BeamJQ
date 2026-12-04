@@ -224,6 +224,14 @@ Enum.to_list(BeamJQ.stream(program, ["report-weekly.json"]))
 # => ["weekly"]
 ```
 
+Use `trimstr(pattern)` to remove one matching prefix and then one matching suffix from the remaining string. Use `trim` to remove Unicode whitespace from both ends, `ltrim` to remove it from the beginning, and `rtrim` to remove it from the end. Whitespace in the middle is preserved.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'trim | trimstr("*")')
+Enum.to_list(BeamJQ.stream(program, ["  *hello world*  "]))
+# => ["hello world"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

@@ -9,8 +9,8 @@ defmodule BeamJQ do
   operations, recursive descent, recurse, select, map, map_values, length, type,
   keys, has, sorting, grouping, uniqueness filters, minima and maxima, add,
   any, all, flatten, range, limit, first, last, nth, index, rindex, indices,
-  contains, inside, startswith, endswith, ltrimstr, rtrimstr, comma and pipe
-  expressions, and inputs.
+  contains, inside, startswith, endswith, ltrimstr, rtrimstr, trimstr, trim,
+  ltrim, rtrim, comma and pipe expressions, and inputs.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}

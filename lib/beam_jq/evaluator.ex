@@ -200,6 +200,13 @@ defmodule BeamJQ.Evaluator do
     subexpression(pattern, current, [{:string_predicate_result, name, current} | pipeline], state)
   end
 
+  defp evaluate({:trim, direction}, current, pipeline, state) do
+    case Value.trim(direction, current) do
+      {:ok, ^current} -> emit(current, pipeline, state)
+      result -> emit_operation(result, pipeline, state)
+    end
+  end
+
   defp evaluate({:variable, slot}, _current, pipeline, state) do
     {value, origin} = Map.fetch!(state.scope.variables, slot)
     emit_binding_value(value, origin, pipeline, state)

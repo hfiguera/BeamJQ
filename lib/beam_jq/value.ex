@@ -65,6 +65,13 @@ defmodule BeamJQ.Value do
   def string_predicate(name, _string, _pattern),
     do: {:error, RuntimeError.from_value("#{name}() requires string inputs")}
 
+  def trim(:both, string) when is_binary(string), do: {:ok, String.trim(string)}
+  def trim(:left, string) when is_binary(string), do: {:ok, String.trim_leading(string)}
+  def trim(:right, string) when is_binary(string), do: {:ok, String.trim_trailing(string)}
+
+  def trim(_direction, _value),
+    do: {:error, RuntimeError.from_value("trim input must be a string")}
+
   def string_indices(_string, ""), do: {:array, []}
 
   def string_indices(string, pattern) do

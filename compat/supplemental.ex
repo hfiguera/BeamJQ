@@ -46,13 +46,152 @@ defmodule BeamJQ.Compatibility.Supplemental do
         range_cases() ++
         limit_cases() ++
         position_cases() ++
-        search_cases() ++ containment_cases() ++ string_predicate_cases() ++ string_trim_cases(),
+        search_cases() ++
+        containment_cases() ++
+        string_predicate_cases() ++ string_trim_cases() ++ trim_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp trim_cases do
+    whitespace =
+      Enum.to_list(0x09..0x0D) ++
+        [0x20, 0x85, 0xA0, 0x1680] ++
+        Enum.to_list(0x2000..0x200A) ++ [0x2028, 0x2029, 0x202F, 0x205F, 0x3000]
+
+    whitespace = List.to_string(whitespace)
+    retained = "\u0000\u001C\u001D\u001E\u001F\u180E\u200B\uFEFF"
+
+    [
+      test(
+        "trimstr removes a matching prefix and suffix independently",
+        ~S'[.[] | trimstr("foo")]',
+        [["fo", "", "bar", "bar", "bar", "bar", ""]],
+        inputs: [["fo", "foo", "barfoo", "foobar", "foobarfoo", "bar", ""]]
+      ),
+      test(
+        "trimstr removes the prefix first and at most one copy from each end",
+        ~S'[trimstr("aa"), trimstr("a"), trimstr("")]',
+        [
+          ["a", "a", "aaa"],
+          ["a", "", "a"],
+          ["aa", "aaaa", "aaaaaa"],
+          ["aza", "z", "aza"],
+          ["", "", ""]
+        ],
+        inputs: ["aaa", "a", "aaaaaa", "aza", ""]
+      ),
+      test(
+        "trimstr matches exact Unicode strings and embedded nulls",
+        ~S'[trimstr("é"), trimstr("\u0000"), trimstr("👩‍💻")]',
+        [[" / ", "é / é", "é / é"], ["\0a\0", "a", "\0a\0"], ["👩‍💻", "👩‍💻", ""]],
+        inputs: ["é / é", "\0a\0", "👩‍💻"]
+      ),
+      test(
+        "trimstr binds each generated pattern once and reuses it on both sides",
+        "trimstr(first(inputs)), trimstr(first(inputs)), [inputs]",
+        ["bc", "ca", ["rest"]],
+        inputs: ["abca", "a", "ab", "rest"]
+      ),
+      test(
+        "each trimstr pattern result starts from the original input",
+        ~S'[trimstr((.[0:1], "no match", "")), trimstr(empty)]',
+        [["bc", "abca", "abca"]],
+        inputs: ["abca"]
+      ),
+      test(
+        "trimstr keeps the built-in trimmers when callers redefine them",
+        ~S'def ltrimstr(x): "left"; def rtrimstr(x): "right"; [trimstr("a"),ltrimstr("a"),rtrimstr("a")]',
+        [["b", "left", "right"]],
+        inputs: ["aba"]
+      ),
+      test(
+        "trimstr propagates argument errors and checks string types with startswith",
+        ~S'[try trimstr(1) catch ., try trimstr(error("pattern")) catch ., trimstr(empty)]',
+        List.duplicate(["startswith() requires string inputs", "pattern"], 2),
+        inputs: ["abc", 1]
+      ),
+      test(
+        "trimstr records each matching slice using its current string",
+        ~S'[path(trimstr("a")), path(trimstr(""))]',
+        [
+          [
+            [%{"start" => 1, "end" => nil}, %{"start" => nil, "end" => 1}],
+            [%{"start" => 0, "end" => nil}, %{"start" => nil, "end" => 3}]
+          ],
+          [
+            [%{"start" => 1, "end" => nil}],
+            [%{"start" => 0, "end" => nil}, %{"start" => nil, "end" => 1}]
+          ],
+          [[], [%{"start" => 0, "end" => nil}, %{"start" => nil, "end" => 0}]]
+        ],
+        inputs: ["aba", "a", ""]
+      ),
+      test(
+        "trim, ltrim, and rtrim remove whitespace on their respective sides",
+        "[trim, ltrim, rtrim]",
+        [["a  b", "a  b \r\n", "\t a  b"], ["abc", "abc", "abc"], ["", "", ""], ["", "", ""]],
+        inputs: ["\t a  b \r\n", "abc", " \v\f", ""]
+      ),
+      test(
+        "whitespace trimmers cover jq's full Unicode White_Space set",
+        "[trim, ltrim, rtrim]",
+        [["abc", "abc" <> whitespace, whitespace <> "abc"], ["", "", ""]],
+        inputs: [whitespace <> "abc" <> whitespace, whitespace]
+      ),
+      test(
+        "whitespace trimmers preserve non-whitespace controls and zero-width characters",
+        "[trim, ltrim, rtrim]",
+        [[retained, retained <> " ", " " <> retained], [retained, retained, retained]],
+        inputs: [" " <> retained <> " ", retained]
+      ),
+      test(
+        "internal whitespace and non-ASCII text are preserved",
+        "[trim, ltrim, rtrim]",
+        [["👩‍💻\u00A0\t café", "👩‍💻\u00A0\t café\u2029", "\u2028👩‍💻\u00A0\t café"]],
+        inputs: ["\u2028👩‍💻\u00A0\t café\u2029"]
+      ),
+      test(
+        "all whitespace trimmers reject nonstring inputs with the same error",
+        "[try trim catch ., try ltrim catch ., try rtrim catch .]",
+        List.duplicate(List.duplicate("trim input must be a string", 3), 5),
+        inputs: [nil, false, 1, [], %{}]
+      ),
+      test(
+        "whitespace trim paths are valid when the input needs no change",
+        "[try path(.a | trim) catch ., try path(.a | ltrim) catch ., try path(.a | rtrim) catch .]",
+        [
+          [["a"], ["a"], ["a"]],
+          [
+            ~S'Invalid path expression with result "a"',
+            ~S'Invalid path expression with result "a"',
+            ["a"]
+          ],
+          [
+            ~S'Invalid path expression with result "a"',
+            ["a"],
+            ~S'Invalid path expression with result "a"'
+          ]
+        ],
+        inputs: [%{"a" => "abc"}, %{"a" => " a"}, %{"a" => "a "}]
+      ),
+      test(
+        "trimming a different value to the original text does not restore its path",
+        ~S'[try path(" abc" | trim) catch ., try path("abc " | rtrim) catch ., try path(" abc" | ltrim) catch .]',
+        [List.duplicate(~S'Invalid path expression with result "abc"', 3)],
+        inputs: ["abc"]
+      ),
+      test(
+        "caller definitions shadow only the matching whitespace filter",
+        ~S'def trim: "local"; [trim, ltrim, rtrim]',
+        [["local", "text ", " text"]],
+        inputs: [" text "]
+      )
+    ]
   end
 
   defp string_trim_cases do
