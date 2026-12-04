@@ -4,12 +4,38 @@ BeamJQ is a planned pure Elixir library for running jq filters directly on JSON-
 
 ## Compatibility goal
 
-Target the full jq filter language from a pinned upstream release. Preserve each filter’s ordered outputs and errors, including the distinction between no output, a single null, and a single empty array. The library should support filters that consume multiple inputs. The project scope is the library API. Applications should be able to use it without installing jq, invoking a shell command, or loading native bindings.
+Target the full jq 1.8.2 filter language. Preserve each filter’s ordered outputs and errors, including the distinction between no output, a single null, and a single empty array. The library should support filters that consume multiple inputs. The project scope is the library API. Applications should be able to use it without installing jq, invoking a shell command, or loading native bindings.
 
-## First milestone
+Compiling a filter once and consuming its results as an Elixir stream is a proposed API. The exact signatures are still open.
 
-Choose the reference release and build the compatibility test runner first. Read upstream’s language fixtures unchanged and report passed, failed, and skipped cases. Include observable language behavior covered by upstream shell tests. Use the pinned jq executable as a reference in CI for additional cases. CLI-specific behavior is outside the compatibility target.
+## Compatibility baseline
 
-Compiling a filter once and consuming its results as an Elixir stream is a proposed API. The exact signatures and target jq release are still open.
+The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.
 
-[Upstream jq repository](https://github.com/jqlang/jq)
+The baseline measures the jq reference. The BeamJQ evaluator is still to be implemented. The fixture loader preserves the source line, filter, input, and expected outputs or compile error for use when the evaluator is ready.
+
+### Run locally
+
+Install the versions in [.tool-versions](.tool-versions), then fetch the fixtures and an executable from the [jq 1.8.2 release](https://github.com/jqlang/jq/releases/tag/jq-1.8.2). This example uses Apple silicon. Use the matching release asset for your platform.
+
+```sh
+mix deps.get
+mkdir -p .compat
+git clone --depth 1 --branch jq-1.8.2 https://github.com/jqlang/jq.git .compat/source
+curl -fL https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-arm64 -o .compat/jq
+chmod +x .compat/jq
+mix beamjq.compat
+```
+
+Use `--jq` and `--source` to point at an existing executable and source checkout. The [CI workflow](.github/workflows/ci.yml) checks out the exact upstream commit and verifies the Linux executable’s SHA-256 digest.
+
+### Quality checks
+
+```sh
+mix format --check-formatted
+mix test --warnings-as-errors
+mix credo --strict
+mix ex_dna lib compat --max-clones 0
+mix run --no-start compat/check_credence.exs
+mix dialyzer
+```

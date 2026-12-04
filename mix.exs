@@ -1,0 +1,26 @@
+defmodule BeamJQ.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :beamjq,
+      version: "0.1.0",
+      elixir: "~> 1.20.5",
+      elixirc_paths: elixirc_paths(Mix.env()),
+      dialyzer: [plt_add_apps: [:mix]],
+      deps: deps()
+    ]
+  end
+
+  defp elixirc_paths(env) when env in [:dev, :test], do: ["lib", "compat"]
+  defp elixirc_paths(_env), do: ["lib"]
+
+  defp deps do
+    [
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},
+      {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+    ]
+  end
+end
