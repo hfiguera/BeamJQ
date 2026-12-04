@@ -4086,6 +4086,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "delpaths applies signed alias edits and preserves siblings on both sides",
+        ~S'. as $case | .array | delpaths([[$case.position,nan,0],[$case.position,1],[$case.from_end,0]])',
+        [
+          [[1, 3]],
+          ["left", [7, 9], %{"keep" => true}, nil],
+          [false, "left", [7, 9]],
+          [nil, 1, [7, 9, 10, 11], 3, 4],
+          [0, 1, [], 3, 4, 5]
+        ],
+        inputs: [
+          %{"array" => [[0, 1, 2, 3]], "position" => 0, "from_end" => -1},
+          %{
+            "array" => ["left", [6, 7, 8, 9], %{"keep" => true}, nil],
+            "position" => 1,
+            "from_end" => -3
+          },
+          %{"array" => [false, "left", [6, 7, 8, 9]], "position" => 2, "from_end" => -1},
+          %{"array" => [nil, 1, [6, 7, 8, 9, 10, 11], 3, 4], "position" => 2, "from_end" => -3},
+          %{"array" => [0, 1, [6], 3, 4, 5], "position" => 2, "from_end" => -4}
+        ]
+      ),
+      test(
         "delpaths applies fractional alias edits while preserving the remaining parent slots",
         "delpaths([[0,1],[-1/2,0],[nan,0]])",
         [[[7, 9], [10], 11], [[], 5], [[7, 9, 10]]],

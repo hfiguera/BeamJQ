@@ -43,9 +43,6 @@ private theorem converted_zero : Term.FiniteFloat.ofInt 0 = some ⟨false, 0, 0�
 private theorem converted_one : Term.FiniteFloat.ofInt 1 = some ⟨false, 1023, 0⟩ :=
   converted_bits 1 4607182418800017408 (by decide +kernel) (by decide +kernel)
 
-private theorem converted_negative : Term.FiniteFloat.ofInt (-1) = some ⟨true, 1023, 0⟩ :=
-  converted_bits (-1) 13830554455654793216 (by decide +kernel) (by decide +kernel)
-
 private theorem double_zero :
     Elixir.BeamJQ.Number.«double/1» (.integer 0) = .ok (.float ⟨false, 0, 0⟩) := by
   rw [double_small 0 (by rw [Term.compare_step]; decide +kernel) (by rw [Term.compare_step]; decide +kernel)]
@@ -56,34 +53,11 @@ private theorem double_one :
   rw [double_small 1 (by rw [Term.compare_step]; decide +kernel) (by rw [Term.compare_step]; decide +kernel)]
   simp [«float/1», converted_one]
 
-private theorem double_negative :
-    Elixir.BeamJQ.Number.«double/1» (.integer (-1)) = .ok (.float ⟨true, 1023, 0⟩) := by
-  rw [double_small (-1) (by rw [Term.compare_step]; decide +kernel) (by rw [Term.compare_step]; decide +kernel)]
-  simp [«float/1», converted_negative]
+private theorem index_zero : «index/1» (.integer 0) = .ok (.integer 0) := by rfl
 
-private theorem index_zero : «index/1» (.integer 0) = .ok (.integer 0) := by
-  unfold «index/1»
-  have lower : compare (0 : Int) (-2147483648) = .gt := by decide +kernel
-  have upper : compare (0 : Int) 2147483647 = .lt := by decide +kernel
-  simp [double_zero, «trunc/1», «min/2», «max/2», lower, upper]
+private theorem index_one : «index/1» (.integer 1) = .ok (.integer 1) := by rfl
 
-private theorem index_one : «index/1» (.integer 1) = .ok (.integer 1) := by
-  have truncate : «trunc/1» (.float ⟨false, 1023, 0⟩) = .ok (.integer 1) := by
-    have value : (⟨false, 1023, 0⟩ : Term.FiniteFloat).toRat = 1 := by decide +kernel
-    simp [«trunc/1», value]
-  unfold «index/1»
-  have lower : compare (1 : Int) (-2147483648) = .gt := by decide +kernel
-  have upper : compare (1 : Int) 2147483647 = .lt := by decide +kernel
-  simp [double_one, truncate, «min/2», «max/2», lower, upper]
-
-private theorem index_negative : «index/1» (.integer (-1)) = .ok (.integer (-1)) := by
-  have truncate : «trunc/1» (.float ⟨true, 1023, 0⟩) = .ok (.integer (-1)) := by
-    have value : (⟨true, 1023, 0⟩ : Term.FiniteFloat).toRat = -1 := by decide +kernel
-    simp [«trunc/1», value]
-  unfold «index/1»
-  have lower : compare (-1 : Int) (-2147483648) = .gt := by decide +kernel
-  have upper : compare (-1 : Int) 2147483647 = .lt := by decide +kernel
-  simp [double_negative, truncate, «min/2», «max/2», lower, upper]
+private theorem index_negative : «index/1» (.integer (-1)) = .ok (.integer (-1)) := by rfl
 
 def arrayList (values : List Term) : Term := array (Term.list values)
 

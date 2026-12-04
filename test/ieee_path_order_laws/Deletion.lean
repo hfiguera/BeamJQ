@@ -1,7 +1,7 @@
 module
 
 public import Order
-public import ArraySpans
+public import ArraySlots
 import all Lynx.Term.FiniteFloat
 
 @[expose] public section
@@ -58,18 +58,26 @@ private theorem removes_terminal (rootItems : Term) (selector output : Term)
   rw [removed]
   rfl
 
+private theorem writes_edited_child (root selector children original edited output : Term)
+    (read : «access/2» root selector = .ok (ok (array original)))
+    (walked : «traverse_deletion/2» (array original) children = .ok (deleted edited))
+    (write : «put/3» root selector edited = .ok (ok output)) :
+    «delete_child/3» root selector children = .ok (deleted output) := by
+  unfold «delete_child/3»
+  rw [read, Lynx.Except.ok_bind]
+  change («traverse_deletion/2» (array original) children >>= _) = _
+  rw [walked, Lynx.Except.ok_bind]
+  change («put/3» root selector edited >>= _) = _
+  rw [write]
+  rfl
+
 private theorem edits_array_child (root selector index original edited output : Term)
     (read : «access/2» root selector = .ok (ok (array original)))
     (removed : «delete_keys/2» (array original) (Term.list [index]) = .ok (ok edited))
     (write : «put/3» root selector edited = .ok (ok output)) :
-    «delete_child/3» root selector (paths [[index]]) = .ok (deleted output) := by
-  unfold «delete_child/3»
-  rw [read, Lynx.Except.ok_bind]
-  change («traverse_deletion/2» (array original) (paths [[index]]) >>= _) = _
-  rw [removes_terminal original index edited removed, Lynx.Except.ok_bind]
-  change («put/3» root selector edited >>= _) = _
-  rw [write]
-  rfl
+    «delete_child/3» root selector (paths [[index]]) = .ok (deleted output) :=
+  writes_edited_child root selector (paths [[index]]) original edited output read
+    (removes_terminal original index edited removed) write
 
 private theorem full_slice_range (first last : Term) (size : Nat)
     (lower : «slice_bound/3» first (.integer size) (.integer 0) = .ok (ok (.integer 0)))
@@ -383,22 +391,11 @@ private theorem trunc_one : «trunc/1» (.float ⟨false, 1023, 0⟩) = .ok (.in
   double_index_trunc _ 1 (by decide +kernel)
 private theorem trunc_two : «trunc/1» (.float ⟨false, 1024, 0⟩) = .ok (.integer 2) :=
   double_index_trunc _ 2 (by decide +kernel)
-private theorem trunc_neg_one : «trunc/1» (.float ⟨true, 1023, 0⟩) = .ok (.integer (-1)) :=
-  double_index_trunc _ (-1) (by decide +kernel)
+private theorem index_one : «index/1» (.integer 1) = .ok (.integer 1) :=
+  bounded_integer_index 1 (by decide) (by decide)
 
-private theorem index_one : «index/1» (.integer 1) = .ok (.integer 1) := by
-  unfold «index/1»
-  rw [double_one, Lynx.Except.ok_bind]
-  change («trunc/1» (.float ⟨false, 1023, 0⟩) >>= _) = _
-  rw [trunc_one]
-  rfl
-
-private theorem index_neg_one : «index/1» (.integer (-1)) = .ok (.integer (-1)) := by
-  unfold «index/1»
-  rw [double_neg_one, Lynx.Except.ok_bind]
-  change («trunc/1» (.float ⟨true, 1023, 0⟩) >>= _) = _
-  rw [trunc_neg_one]
-  rfl
+private theorem index_neg_one : «index/1» (.integer (-1)) = .ok (.integer (-1)) :=
+  bounded_integer_index (-1) (by decide) (by decide)
 
 private theorem span_nonnegative (n : Int) (value : Term.FiniteFloat) (items size : Term)
     (converted : Elixir.BeamJQ.Number.«double/1» (.integer n) = .ok (.float value))
@@ -780,6 +777,7 @@ private theorem double_half :
 
 private theorem half_index : «index/1» halfKey = .ok (.integer 0) := by
   unfold «index/1»
+  change (Elixir.BeamJQ.Number.«double/1» halfKey >>= _) = _
   rw [double_half, Lynx.Except.ok_bind]
   have truncates : «trunc/1» (.float negativeHalf) = .ok (.integer 0) := by
     have rational : negativeHalf.toRat = -(1/2 : Rat) := by decide +kernel
@@ -789,12 +787,8 @@ private theorem half_index : «index/1» halfKey = .ok (.integer 0) := by
   rw [truncates]
   rfl
 
-private theorem zero_index : «index/1» (.integer 0) = .ok (.integer 0) := by
-  unfold «index/1»
-  rw [double_zero, Lynx.Except.ok_bind]
-  change («trunc/1» (.float ⟨false, 0, 0⟩) >>= _) = _
-  rw [trunc_zero]
-  rfl
+private theorem zero_index : «index/1» (.integer 0) = .ok (.integer 0) :=
+  bounded_integer_index 0 (by decide) (by decide)
 
 private theorem head_access (head : Term) (siblings : List Term) (selector : Term)
     (aliasKey : selector = halfKey ∨ selector = .integer 0) :
@@ -882,19 +876,21 @@ private theorem numeric_nan_half (depth : Term) :
   rw [double_special, Lynx.Except.ok_bind, double_half]
   rfl
 
-private theorem skips_nan_child (head : Term) (siblings : List Term) (children : Term) :
-    «delete_child/3» (arr (head :: siblings)) nan children =
-      .ok (.tuple #[.atom "ok", arr (head :: siblings), Term.false]) := by
-  have ignores : «access/2» (arr (head :: siblings)) nan = .ok (ok (.atom "nil")) := by
+private theorem skips_nan_child (items : List Term) (children : Term) :
+    «delete_child/3» (arr items) nan children =
+      .ok (.tuple #[.atom "ok", arr items, Term.false]) := by
+  have ignores : «access/2» (arr items) nan = .ok (ok (.atom "nil")) := by
     conv => lhs; unfold «access/2» arr array
-    unfold «access/2»
-    change («index/1» nan >>= _) = _
-    have nanIndex : «index/1» nan = .ok (.atom "nan") := by
-      unfold «index/1» nan
-      rw [double_special]
+    cases items <;> unfold «access/2»
+    all_goals
+      change («index/1» nan >>= _) = _
+      have nanIndex : «index/1» nan = .ok (.atom "nan") := by
+        unfold «index/1»
+        change (Elixir.BeamJQ.Number.«double/1» (special "nan") >>= _) = _
+        rw [double_special]
+        rfl
+      rw [nanIndex]
       rfl
-    rw [nanIndex]
-    rfl
   unfold «delete_child/3»
   rw [ignores]
   rfl
@@ -949,7 +945,7 @@ theorem deletes_ieee_fractional_aliases (depth : Nat) (inner siblings innerLengt
     quoted_keys_differ (.inl rfl) (.inl (numeric_nan_half (.integer 0)))
   have groupHalf : «same_deletion_group?/2» halfKey zero = .ok Term.false :=
     quoted_keys_differ (.inl rfl) (.inl (numeric_half_zero (.integer 0)))
-  have skipped := skips_nan_child before siblings (paths [[zero]])
+  have skipped := skips_nan_child (before :: siblings) (paths [[zero]])
   have firstEdit := edits_array_child root halfKey zero (Term.list items) intermediate (arr (intermediate :: siblings))
     (head_access before siblings halfKey (.inl rfl))
     (deletes_slot items 0 (span_zero _ _))
@@ -974,5 +970,179 @@ theorem deletes_ieee_fractional_aliases (depth : Nat) (inner siblings innerLengt
   rw [actual, Lynx.Except.ok_bind]
   rw [without_zero items, Lynx.Except.ok_bind, without_one, Lynx.Except.ok_bind]
   simp [«=:=/2», output, deleted, arr, array, final, afterBoth, afterFirst, Term.true]
+
+private theorem nan_before_one (depth : Term) :
+    Elixir.BeamJQ.Comparison.«compare/4» nan (.integer 1) depth (.atom "unbounded") = .ok (.atom "lt") :=
+  (numeric_wrap_int "nan" 1 depth double_one).trans (by rfl)
+
+private theorem nan_descendant_sorts_first (position : Int) :
+    Elixir.BeamJQ.PathOrder.«before?/2»
+      (Term.list [.integer position, nan, .integer 0]) (Term.list [.integer position, .integer 1]) =
+      .ok Term.true := by
+  have heads : Elixir.BeamJQ.Comparison.«compare/4» (.integer position) (.integer position)
+      (.integer 1) (.atom "unbounded") = .ok (.atom "eq") := by
+    simpa using numeric_ints position position (.integer 1)
+  have next : Elixir.BeamJQ.Comparison.«compare_arrays/4» (Term.list [nan, .integer 0])
+      (Term.list [.integer 1]) (.integer 1) (.atom "unbounded") = .ok (.atom "lt") := by
+    unfold Elixir.BeamJQ.Comparison.«compare_arrays/4»
+    rw [nan_before_one, Lynx.Except.ok_bind]
+    rfl
+  have compared : Elixir.BeamJQ.Comparison.«compare_arrays/4»
+      (Term.list [.integer position, nan, .integer 0]) (Term.list [.integer position, .integer 1])
+      (.integer 1) (.atom "unbounded") = .ok (.atom "lt") := by
+    unfold Elixir.BeamJQ.Comparison.«compare_arrays/4»
+    rw [heads, Lynx.Except.ok_bind]
+    exact next
+  rw [before_from_elements _ _ _ compared]
+  rfl
+
+private theorem signed_batch_sort (depth : Nat) (position reverse : Int) (negativeFirst : reverse < position) :
+    Elixir.BeamJQ.PathOrder.«sort/1» (Dispatcher.ofTable Erlang.program.fun_table depth)
+      (paths [[.integer position, nan, .integer 0], [.integer position, .integer 1], [.integer reverse, .integer 0]]) =
+      .ok (paths [[.integer reverse, .integer 0], [.integer position, nan, .integer 0], [.integer position, .integer 1]]) := by
+  let forward := Term.integer position
+  let backward := Term.integer reverse
+  let zero := Term.integer 0
+  let one := Term.integer 1
+  let batch := paths [[forward, nan, zero], [forward, one], [backward, zero]]
+  have fallback : Elixir.BeamJQ.PathOrder.«ordered_values?/1» batch = .ok Term.false := by
+    open Elixir.BeamJQ.PathOrder in
+    simp [batch, paths, forward, nan, Term.list, «ordered_values?/1», «ordered_value?/1»,
+      «is_list/1», «is_number/1», Term.true, wrapped_key "nan"]
+  change Elixir.BeamJQ.PathOrder.«sort/1» _ batch = _
+  unfold Elixir.BeamJQ.PathOrder.«sort/1»
+  rw [fallback]
+  change Erlang.lists.«sort/2» (Dispatcher.ofTable Erlang.program.fun_table depth)
+    (.function false "Elixir.BeamJQ.PathOrder" "before?" 2 #[]) batch = _
+  have forwardAfterBackward :
+      Elixir.BeamJQ.Comparison.«compare/4» forward backward (.integer 1) (.atom "unbounded") =
+          .ok (.atom "gt") := by
+    have different : position ≠ reverse := by omega
+    have notBefore : ¬ position < reverse := by omega
+    simpa [different, notBefore, forward, backward] using numeric_ints position reverse (.integer 1)
+  have forwardDescendant := before_gt (x := forward) (y := backward) [nan, zero] [zero] forwardAfterBackward
+  have forwardTerminal := before_gt (x := forward) (y := backward) [one] [zero] forwardAfterBackward
+  have nanFirst : Elixir.BeamJQ.PathOrder.«before?/2»
+      (Term.list [forward, nan, zero]) (Term.list [forward, one]) = .ok Term.true :=
+    nan_descendant_sorts_first position
+  open Erlang.lists in
+  simp only [batch, paths, List.map_cons, List.map_nil, Term.list, «sort/2», «fsplit_1/6», «rfmergel/4»,
+    «fmergel/4», «reverse/2», Erlang.program.«Elixir.BeamJQ.PathOrder:before?/2».pure,
+    nanFirst, forwardDescendant, forwardTerminal, Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind,
+    Term.true, Term.false]
+  rfl
+
+private theorem walk_after_nan (items : List Term) :
+    «traverse_deletion/2» (arr items) (paths [[nan, .integer 0], [.integer 1]]) =
+      .ok (deleted (arr (items.eraseIdx 1))) := by
+  have skips := skips_nan_child items (paths [[.integer 0]])
+  have removes : «delete_keys/2» (arr items) (Term.list [.integer 1]) =
+      .ok (ok (arr (items.eraseIdx 1))) := deletes_slot items 1 (span_one _ _)
+  have separate : «same_deletion_group?/2» nan (.integer 1) = .ok Term.false :=
+    quoted_keys_differ (.inl rfl) (.inl (nan_before_one (.integer 0)))
+  simp only [paths, List.map_cons, List.map_nil, Term.list] at skips
+  simp only [Term.list] at removes
+  simp [paths, Term.list, «traverse_deletion/2», «delete_groups/4», «take_deletion_group/3»,
+    Erlang.lists.«reverse/2», Term.false, Term.isMember, separate, skips, removes, ok, deleted]
+  rfl
+
+theorem deletes_signed_aliases (depth : Nat) (preceding inner suffix position trailing innerLength : Term)
+    (required : «deletes_signed_aliases:requires/6» preceding inner suffix position trailing innerLength =
+      .ok Term.true) :
+    Lynx.apply «deletes_signed_aliases:ensures/6» Erlang.program.fun_table depth preceding inner suffix
+      position trailing innerLength = .ok Term.true := by
+  unfold «deletes_signed_aliases:requires/6» at required
+  obtain ⟨prefixLength, measuredPrefix, accepted⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp required
+  simp only [Term.true, Lynx.Except.andAlso_eq_true] at accepted
+  obtain ⟨⟨⟨⟨positiveIs, suffixCheck⟩, innerCheck⟩, positionLimit⟩, trailingLimit⟩ := accepted
+  obtain ⟨suffixLength, measuredSuffix, trailingIs⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp suffixCheck
+  obtain ⟨lengthInner, measuredInner, _⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp innerCheck
+  obtain ⟨left, rfl, rfl⟩ := decoded_array measuredPrefix
+  obtain ⟨right, rfl, rfl⟩ := decoded_array measuredSuffix
+  obtain ⟨items, rfl, rfl⟩ := decoded_array measuredInner
+  have positiveValue : position = .integer left.length := by
+    simpa [«=:=/2», Term.equalExact_eq_decide, Term.true, Term.false] using positiveIs
+  have trailingValue : trailing = .integer right.length := by
+    simpa [«=:=/2», Term.equalExact_eq_decide, Term.true, Term.false] using trailingIs
+  subst position trailing
+  have writeLimit : (left.length : Int) ≤ 536870911 := by
+    simpa [«=</2_integers», Term.true, Term.false] using positionLimit
+  have limit : left.length ≤ 536870911 := by omega
+  have trailingBound : (right.length : Int) ≤ 2147483647 := by
+    simpa [«=</2_integers», Term.true, Term.false] using trailingLimit
+  let positive : Int := left.length
+  let negative : Int := -((right.length : Int) + 1)
+  have negativeFirst : negative < positive := by dsimp [negative, positive]; omega
+  let dispatch := Dispatcher.ofTable Erlang.program.fun_table depth
+  let zero := Term.integer 0
+  let one := Term.integer 1
+  let forward := Term.integer positive
+  let backward := Term.integer negative
+  let before := arr items
+  let afterFirst := items.eraseIdx 0
+  let afterBoth := afterFirst.eraseIdx 1
+  let intermediate := arr afterFirst
+  let final := arr afterBoth
+  let root := arr (left ++ before :: right)
+  let output := deleted (arr (left ++ final :: right))
+  let input := paths [[forward, nan, zero], [forward, one], [backward, zero]]
+  let sorted := [[backward, zero], [forward, nan, zero], [forward, one]]
+  have prepared : Elixir.BeamJQ.ObjectDeletion.«prepare/2» input (.integer 10000) = .ok (.atom "fallback") := by
+    open Elixir.BeamJQ.ObjectDeletion in
+    have low : -2147483648 ≤ positive := by dsimp [positive]; omega
+    have high : positive ≤ 2147483647 := by dsimp [positive]; omega
+    open Elixir.BeamJQ.ObjectDeletion in
+    simp [input, paths, forward, Term.list, «prepare/2», «prepare/3», «normalize_path/2»,
+      «normalize_keys/1», «selector/1», «integer_selector/1», «is_list/1», «length/1»,
+      «=</2_integers», «>=/2_integers», «is_integer/1», low, high, Term.true, Term.false, nan, special]
+  have ordered : Elixir.BeamJQ.PathOrder.«sort/1» dispatch input = .ok (paths sorted) :=
+    signed_batch_sort depth positive negative negativeFirst
+  have separate : «same_deletion_group?/2» backward forward = .ok Term.false := by
+    have different : negative ≠ positive := by omega
+    simp [backward, forward, «same_deletion_group?/2», «is_integer/1», «=:=/2_integers», different,
+      Term.true, Term.false]
+  have together : «same_deletion_group?/2» forward forward = .ok Term.true := by
+    simp [forward, «same_deletion_group?/2», «is_integer/1», Term.true]
+  have negativeLow : -2147483648 ≤ negative := by dsimp [negative]; omega
+  have negativeHigh : negative ≤ 2147483647 := by dsimp [negative]; omega
+  have positiveLow : -2147483648 ≤ positive := by dsimp [positive]; omega
+  have positiveHigh : positive ≤ 2147483647 := by dsimp [positive]; omega
+  have firstRead : «access/2» root backward = .ok (ok before) :=
+    reads_signed_alias left right before negative (.inr rfl) negativeLow negativeHigh
+  have firstWrite : «put/3» root backward intermediate = .ok (ok (arr (left ++ intermediate :: right))) :=
+    writes_signed_alias left right before intermediate negative (.inr rfl) negativeLow negativeHigh limit
+  have secondRead : «access/2» (arr (left ++ intermediate :: right)) forward = .ok (ok intermediate) :=
+    reads_signed_alias left right intermediate positive (.inl rfl) positiveLow positiveHigh
+  have secondWrite : «put/3» (arr (left ++ intermediate :: right)) forward final =
+      .ok (ok (arr (left ++ final :: right))) :=
+    writes_signed_alias left right intermediate final positive (.inl rfl) positiveLow positiveHigh limit
+  have firstEdit := edits_array_child root backward zero (Term.list items) intermediate
+    (arr (left ++ intermediate :: right)) firstRead (deletes_slot items 0 (span_zero _ _)) firstWrite
+  have secondEdit := writes_edited_child (arr (left ++ intermediate :: right)) forward
+    (paths [[nan, zero], [one]]) (Term.list afterFirst) final (arr (left ++ final :: right))
+    secondRead (walk_after_nan afterFirst) secondWrite
+  simp only [paths, List.map_cons, List.map_nil, Term.list] at firstEdit secondEdit
+  have removed : «delete_sorted/2» root (paths sorted) = .ok output := by
+    apply run_validated
+    · simp [sorted, paths, Term.list, «validate_paths/2», «validate_depth/1», «items/1», «length/1»,
+        «is_list/1», «=</2_integers», Erlang.lists.«reverse/2», Term.true, ok]
+    · simp [sorted, paths, Term.list, «traverse_deletion/2», «delete_groups/4», «take_deletion_group/3»,
+        «delete_keys/2», Erlang.lists.«reverse/2», Term.false, Term.isMember, separate, together,
+        firstEdit, secondEdit, deleted, Term.true]
+      rfl
+  have actual := delete_via_fallback dispatch root input _ output prepared ordered removed
+  unfold Lynx.apply «deletes_signed_aliases:ensures/6»
+  have inputAppend : «++/2» (Term.list left) (.cons before (Term.list right)) =
+      .ok (Term.list (left ++ before :: right)) := append_array_items left (before :: right)
+  unfold before arr array at inputAppend
+  rw [inputAppend, Lynx.Except.ok_bind]
+  simp only [«+/2_integers», «-/1», Lynx.Except.ok_bind]
+  change («delete/2» dispatch root (array input) >>= _) = _
+  rw [actual, Lynx.Except.ok_bind, without_zero items, Lynx.Except.ok_bind, without_one, Lynx.Except.ok_bind]
+  have outputAppend : «++/2» (Term.list left) (.cons final (Term.list right)) =
+      .ok (Term.list (left ++ final :: right)) := append_array_items left (final :: right)
+  unfold final afterBoth afterFirst arr array at outputAppend
+  rw [outputAppend, Lynx.Except.ok_bind]
+  simp [output, deleted, arr, array, final, afterFirst, afterBoth, «=:=/2»]
 
 end Elixir.BeamJQ.IEEEPathOrderLawsTest

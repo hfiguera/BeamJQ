@@ -109,6 +109,22 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       """
     )
 
+    law(deletes_signed_aliases(preceding, inner, suffix, position, trailing, inner_length),
+      requires:
+        length(preceding) === position and length(suffix) === trailing and
+          length(inner) === inner_length and position <= 536_870_911 and trailing <= 2_147_483_647,
+      expects:
+        Path.delete(
+          {:array, preceding ++ [{:array, inner} | suffix]},
+          {:array, [[position, {:number, :nan}, 0], [position, 1], [-(trailing + 1), 0]]}
+        ) ===
+          {:ok, {:array, preceding ++ [{:array, without_at(without_at(inner, 0), 1)} | suffix]},
+           true},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => deletes_signed_aliases depth _ _ _ _ _ _ requires⟩
+      """
+    )
+
     law(deletes_ieee_fractional_aliases(inner, siblings, inner_length, sibling_count),
       requires: length(inner) === inner_length and length(siblings) === sibling_count,
       expects:

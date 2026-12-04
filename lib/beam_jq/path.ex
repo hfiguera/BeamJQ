@@ -59,6 +59,9 @@ defmodule BeamJQ.Path do
 
   def access(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
 
+  # Every integer in the index range is exactly representable as binary64.
+  def index(key) when is_integer(key) and key in @min_index..@max_index, do: key
+
   def index(key) do
     case Number.double(key) do
       :nan -> :nan

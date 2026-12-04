@@ -23,27 +23,37 @@ private def posInf : Term := .atom "positive_infinity"
 private def negFinite : Term := .float ⟨true, 1022, 0⟩
 private def posFinite : Term := .float ⟨false, 1023, 2251799813685248⟩
 
+theorem before_from_elements (left right : List Term) (order : Term)
+    (compared : Elixir.BeamJQ.Comparison.«compare_arrays/4» (Term.list left) (Term.list right)
+      (.integer 1) (.atom "unbounded") = .ok order) :
+    «before?/2» (Term.list left) (Term.list right) = «/=/2» order (.atom "gt") := by
+  open Elixir.BeamJQ.Comparison in
+  have rank_path (items : List Term) : «rank/1» (Term.list items) = .ok (.integer 5) := by
+    cases items <;> rfl
+  open Elixir.BeamJQ.Comparison in
+  have path_items (items : List Term) : «items/1» (Term.list items) = .ok (Term.list items) := by
+    cases items <;> rfl
+  unfold «before?/2» Elixir.BeamJQ.Comparison.«compare/2»
+  open Elixir.BeamJQ.Comparison in
+  have paths :
+      «compare/4» (Term.list left) (Term.list right) (.integer 0) (.atom "unbounded") = .ok order := by
+    unfold «compare/4»
+    simp [rank_path, «/=/2», Term.true, Term.false]
+    unfold «same_type/5»
+    simp [«shared_container?/3», path_items, «+/2_integers»]
+    exact compared
+  rw [paths, Lynx.Except.ok_bind]
+
 theorem before_distinct_heads (x y : Term) (xs ys : List Term) (o : Term)
     (heads : Elixir.BeamJQ.Comparison.«compare/4» x y (.integer 1) (.atom "unbounded") = .ok o)
     (different : o ≠ .atom "eq") :
     «before?/2» (Term.list (x :: xs)) (Term.list (y :: ys)) = «/=/2» o (.atom "gt") := by
-  open Elixir.BeamJQ.Comparison in
-  have rank_path (head : Term) (tail : List Term) :
-      «rank/1» (Term.list (head :: tail)) = .ok (.integer 5) := by rfl
-  unfold «before?/2» Elixir.BeamJQ.Comparison.«compare/2»
-  open Elixir.BeamJQ.Comparison in
-  have paths :
-      «compare/4» (Term.list (x :: xs)) (Term.list (y :: ys)) (.integer 0) (.atom "unbounded") = .ok o := by
-    unfold «compare/4»
-    simp [rank_path, «/=/2», Term.true, Term.false]
-    unfold «same_type/5»
-    simp [«shared_container?/3», «items/1», «+/2_integers», Term.list]
-    unfold «compare_arrays/4»
-    rw [heads, Lynx.Except.ok_bind]
-    split
-    · contradiction
-    · rfl
-  rw [paths, Lynx.Except.ok_bind]
+  apply before_from_elements
+  unfold Elixir.BeamJQ.Comparison.«compare_arrays/4»
+  rw [heads, Lynx.Except.ok_bind]
+  split
+  · contradiction
+  · rfl
 
 private theorem before_wrappers (x y : Term) (xs ys : List Term) (o : Term)
     (numeric : Elixir.BeamJQ.Number.«compare/2» (wrapper x) (wrapper y) = .ok o)
