@@ -345,6 +345,8 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, `inputs`, truthiness, logical negation, and conditionals. Each scheduler step preserves the specified order of values and input requests, including reads through pipes and predicates. Conditional branches use the original value for each result produced by the predicate. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
 
+The compiler's `and` and `or` lowering is also verified. Each left-hand result determines whether the right-hand filter runs, and short-circuiting skips its input requests.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.

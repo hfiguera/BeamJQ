@@ -24,6 +24,17 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       """
     )
 
+    law(lowers_booleans(left, right),
+      expects:
+        BeamJQ.Compiler.infix_filter(:and, left, right) ===
+          {:conditional, left, {:pipe, right, :truthy}, {:literal, false}} and
+          BeamJQ.Compiler.infix_filter(:or, left, right) ===
+            {:conditional, left, {:literal, true}, {:pipe, right, :truthy}},
+      proof: ~LEAN"""
+      exact lowers_booleans_law _ _
+      """
+    )
+
     law(schedules_inputs(value, pipeline, pending, context),
       expects:
         Core.step(:inputs, value, pipeline, pending, context) ===

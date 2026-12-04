@@ -475,15 +475,15 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp infix_filter(:and, left, right) do
+  def infix_filter(:and, left, right) do
     {:conditional, left, {:pipe, right, :truthy}, {:literal, false}}
   end
 
-  defp infix_filter(:or, left, right) do
+  def infix_filter(:or, left, right) do
     {:conditional, left, {:literal, true}, {:pipe, right, :truthy}}
   end
 
-  defp infix_filter(operator, left, right), do: {:binary, operator, left, right}
+  def infix_filter(operator, left, right), do: {:binary, operator, left, right}
 
   defp take_operator(source, operators) do
     Enum.find_value(operators, &read_operator(source, &1))
