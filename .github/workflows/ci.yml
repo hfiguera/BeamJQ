@@ -24,6 +24,16 @@ jobs:
           version-type: strict
 
       - run: mix deps.get --check-locked
+
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          lake-package-directory: deps/lynx/Lean
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          use-github-cache: "false"
+          use-mathlib-cache: "false"
+
       - run: mix format --check-formatted
       - run: mix test --warnings-as-errors
       - run: mix credo --strict

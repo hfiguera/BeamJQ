@@ -1,0 +1,50 @@
+defmodule BeamJQ.ObjectLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  alias BeamJQ.Object
+
+  # Object.keys/1 reverses this list, so prepending here appends to the exposed order.
+  laws "ordered object writes" do
+    law(replace_preserves_order(fields, reverse_keys, key, value),
+      requires: is_map(fields) and is_map_key(fields, key),
+      expects:
+        put_fields_and_order(fields, reverse_keys, key, value) ===
+          {Map.put(fields, key, value), reverse_keys},
+      proof: ~LEAN"""
+      cases fields <;>
+        simp [«replace_preserves_order:requires/4», Erlang.erlang.«is_map/1»] at requires
+      simp [«replace_preserves_order:ensures/4», «put_fields_and_order/4»,
+        Elixir.BeamJQ.Object.«put/3», Lynx.Term.getMapKeys,
+        Lynx.Term.isMember, Erlang.erlang.«is_map/1», Erlang.maps.«put/3»,
+        Erlang.maps.«update/3», requires]
+      """
+    )
+
+    law(insert_appends_once(fields, reverse_keys, key, value),
+      requires:
+        is_map(fields) and not is_map_key(fields, key) and not :lists.member(key, reverse_keys),
+      expects:
+        put_fields_and_order(fields, reverse_keys, key, value) ===
+          {Map.put(fields, key, value), [key | reverse_keys]},
+      proof: ~LEAN"""
+      cases fields <;>
+        simp [«insert_appends_once:requires/4», Erlang.erlang.«is_map/1»] at requires
+      obtain ⟨present, check, negated⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp requires.1
+      have missing : present = Lynx.Term.false := by
+        unfold Erlang.erlang.«not/1» at negated
+        split at negated <;> simp_all [Lynx.Term.false, Lynx.Term.true]
+      simp [«insert_appends_once:ensures/4», «put_fields_and_order/4»,
+        Elixir.BeamJQ.Object.«put/3», Lynx.Term.getMapKeys,
+        Lynx.Term.isMember, Erlang.erlang.«is_map/1», Erlang.maps.«put/3»,
+        Erlang.maps.«update/3», check, missing]
+      """
+    )
+  end
+
+  defp put_fields_and_order(fields, reverse_keys, key, value) do
+    object = %Object{fields: fields, reverse_keys: reverse_keys}
+    %Object{fields: updated_fields, reverse_keys: updated_keys} = Object.put(object, key, value)
+    {updated_fields, updated_keys}
+  end
+end
