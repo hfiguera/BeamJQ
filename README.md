@@ -385,6 +385,8 @@ The `flatten` proof verifies the worklist's depth-first traversal. It collects t
 
 The update assignment proof covers the per-path step used by `|=` and `map_values`. It calls the update once, writes its first value through the path writer, or queues the original path for deletion if the update emits nothing. The assignment loop processes finite path traces in order, threads each changed root, deferred deletion list, and source state into the next step, and stops at the first path or edit error. Translating the unrestricted production path writer reaches the `Enum.reduce/3` cycle in Lynx 0.2.0. These proofs use callbacks for path generation and editing, alongside the path laws for the supported read and write cases.
 
+The `map_values` lowering uses update assignment over the iteration cursor. Across any finite run of empty updates, queued deletions leave the original root available to the next path and are retained in reverse visit order. A cursor law checks the next element and index after an empty array update, and the deletion laws verify removal by original indices when the batch is applied.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 fails to translate the library's entry points even for the identity filter `.`. The public `BeamJQ.compile/2` probe encounters a cyclic call to `Enum.reduce/3` through `Keyword` and Elixir's inspection dependencies. The parser's OTP regex path also reaches the unsupported `:erlang.nif_error/1` placeholder. Passing a pre-resolved identity program to `BeamJQ.stream/3` hits that placeholder in OTP Unicode. Passing it directly to `BeamJQ.Evaluator.events/4` reaches `:atomics.new/2`, where the evaluator allocates its label and input counters.

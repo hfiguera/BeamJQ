@@ -5,6 +5,7 @@ defmodule BeamJQ.Resolver do
 
   def select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   def map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
+  def map_values_filter(filter), do: {:assignment, :update, :iterate, filter}
 
   def index_filter(pattern, :first), do: {:pipe, {:indices, pattern}, {:access, 0}}
 
@@ -357,7 +358,7 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"map", 1}, [filter]), do: {:ok, map_filter(filter)}
 
   defp resolve_builtin({"map_values", 1}, [filter]),
-    do: {:ok, {:assignment, :update, :iterate, filter}}
+    do: {:ok, map_values_filter(filter)}
 
   defp resolve_builtin({"sort_by", 1}, [key]), do: {:ok, order_filter(:sort, key)}
   defp resolve_builtin({"group_by", 1}, [key]), do: {:ok, order_filter(:group, key)}

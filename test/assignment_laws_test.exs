@@ -8,6 +8,39 @@ defmodule BeamJQ.AssignmentLawsTest do
     postlude("assignment_laws")
     termination_suffix(&Assignment.apply_paths/6, ~LEAN"partial_fixpoint")
 
+    law(map_values_resolves_to_iteration_updates(filter),
+      expects:
+        BeamJQ.Resolver.map_values_filter(filter) === {:assignment, :update, :iterate, filter},
+      proof: ~LEAN"exact map_values_lowering_law _"
+    )
+
+    law(
+      map_values_empty_update_preserves_the_next_index(
+        first,
+        second,
+        third,
+        rest,
+        source,
+        pipeline,
+        pending,
+        context
+      ),
+      expects:
+        case Assignment.update(
+               {:halt, source},
+               {:array, [first, second, third | rest]},
+               [0],
+               [],
+               &observe/1,
+               &record_write/3
+             ) do
+          {{:ok, {:array, [_ | tail]}, [[0]]}, _} ->
+            BeamJQ.Evaluator.Core.array_item(tail, 1, pipeline, pending, context)
+        end ===
+          {:emit, second, [{:array_items, {[third | rest], 2}, pipeline, context} | pending]},
+      proof: ~LEAN"exact ⟨0, fun depth _ => next_index_law depth _ _ _ _ _ _ _ _⟩"
+    )
+
     law(update_writes_first_value(root, path, value, deletions, source),
       expects:
         Assignment.update(

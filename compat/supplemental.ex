@@ -3662,6 +3662,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[1, 2, 3, 4, 5]]
       ),
       test(
+        "later map_values updates use original indices after multiple deferred deletions",
+        ~S'map_values(if . == "drop" then empty else [.,input] end), [inputs]',
+        [[["second", 11], ["fourth", 22]], [99]],
+        inputs: [["drop", "second", "drop", "fourth"], 11, 22, 99]
+      ),
+      test(
         "map_values drops empty object entries and keeps the order of surviving fields",
         "{z: 1, b: false, a: 2, y: null} | map_values(. // empty) | [.[]]",
         [[1, 2]]
