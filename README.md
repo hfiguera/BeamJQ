@@ -365,7 +365,13 @@ The `any` and `all` laws verify the decision over a finite trace of predicate re
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.
 
-When a future Lynx release supports these runtime paths, start by rerunning the direct evaluator and public identity proofs. The resolved-filter component laws and pinned jq compatibility checks run independently of these paths.
+When testing a future Lynx release, retry these entry points with the identity filter in Lean-backed ExUnit laws.
+
+1. Compile `"."` with `BeamJQ.compile/2` and check that it resolves to the identity filter.
+2. Pass `%BeamJQ.Program{filter: :identity}` directly to `BeamJQ.Evaluator.events/4` with one input and check for the corresponding value event.
+3. Pass the compiled program and one input to `BeamJQ.stream/3` and check that it emits the input once.
+
+These checks establish whether Lynx can translate each entry point. The full filter-language correctness proof requires composing the parser, resolver, evaluator, and stream semantics. The resolved-filter component laws and pinned jq checks can run while that proof is pending.
 
 #### Object and path laws
 
