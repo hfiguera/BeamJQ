@@ -4191,6 +4191,33 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[0, 1, 2, 3], %{"keep" => true}, [10, 11, 12, 13]]]
       ),
       test(
+        "delpaths groups three signed aliases in rotated and reversed IEEE batches",
+        ~S"""
+        . as $array
+        | [
+            [4,1], [-3,0], [0,nan,0], [2,infinite,0], [-5,(1/2)],
+            [2,1], [-1,0], [0,1], [4,-infinite,0], [2,1]
+          ] as $paths
+        | range($paths | length) as $offset
+        | ($paths[$offset:] + $paths[:$offset]) as $batch
+        | ($batch, ($batch | reverse)) as $request
+        | $array | delpaths($request)
+        """,
+        List.duplicate(
+          [[1, 3, 4], "keep", [11, 13, 14], %{"untouched" => true}, [21, 23, 24]],
+          20
+        ),
+        inputs: [
+          [
+            [0, 1, 2, 3, 4],
+            "keep",
+            [10, 11, 12, 13, 14],
+            %{"untouched" => true},
+            [20, 21, 22, 23, 24]
+          ]
+        ]
+      ),
+      test(
         "delpaths applies fractional alias edits while preserving the remaining parent slots",
         "delpaths([[0,1],[-1/2,0],[nan,0]])",
         [[[7, 9], [10], 11], [[], 5], [[7, 9, 10]]],

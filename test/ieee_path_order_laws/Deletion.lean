@@ -1,7 +1,7 @@
 module
 
 public import Order
-public import SignedBatches
+public import SignedFallback
 public import FourPathSort
 import all Lynx.Term.FiniteFloat
 
@@ -31,15 +31,21 @@ private def sliceKey (first last : Term) : Term :=
 private theorem make_slice_key (first last : Term) :
     «slice_key/2» first last = .ok (sliceKey first last) := by rfl
 
+private theorem delete_after_prepare_fallback (dispatch : Dispatcher) (root batch output : Term)
+    (prepared : Elixir.BeamJQ.ObjectDeletion.«prepare/2» batch (.integer 10000) = .ok (.atom "fallback"))
+    (removed : «delete_mixed/2» dispatch root batch = .ok output) :
+    «delete/2» dispatch root (array batch) = .ok output := by
+  unfold «delete/2» array
+  change (Elixir.BeamJQ.ObjectDeletion.«prepare/2» batch (.integer 10000) >>= _) = _
+  rw [prepared, Lynx.Except.ok_bind]
+  exact removed
+
 private theorem delete_via_fallback (dispatch : Dispatcher) (root batch sorted output : Term)
     (prepared : Elixir.BeamJQ.ObjectDeletion.«prepare/2» batch (.integer 10000) = .ok (.atom "fallback"))
     (ordered : Elixir.BeamJQ.PathOrder.«sort/1» dispatch batch = .ok sorted)
     (removed : «delete_sorted/2» root sorted = .ok output) :
     «delete/2» dispatch root (array batch) = .ok output := by
-  unfold «delete/2» array
-  change (Elixir.BeamJQ.ObjectDeletion.«prepare/2» batch (.integer 10000) >>= _) = _
-  rw [prepared, Lynx.Except.ok_bind]
-  change «delete_mixed/2» dispatch root batch = _
+  apply delete_after_prepare_fallback _ _ _ _ prepared
   unfold «delete_mixed/2»
   rw [ordered, Lynx.Except.ok_bind, removed]
 
@@ -597,8 +603,11 @@ theorem deletes_two_unsorted_signed_aliases (depth : Nat) (left sibling right le
     intro path member
     simp only [sorted, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl <;> decide
-  have removed : «delete_sorted/2» root (paths sorted) = .ok output :=
-    SignedBatches.deletes_signed_batch slots valid within
+  have onePath : ∀ group ∈ SignedBatches.signedGroups slots, group.paths.length = 1 := by
+    intro group member
+    simp [slots, SignedBatches.signedGroups, SignedBatches.phaseGroups, SignedBatches.Slot.group,
+      SignedBatches.Phase.children] at member
+    rcases member with rfl | rfl | rfl | rfl <;> rfl
   have everyOrder (batch : List (List Term)) (permuted : batch.Perm sorted) :
       «delete/2» dispatch root (array (paths batch)) = .ok output := by
     have explicitPermutation : batch.Perm [leftNegative, rightNegative, leftPositive, rightPositive] := permuted
@@ -619,7 +628,10 @@ theorem deletes_two_unsorted_signed_aliases (depth : Nat) (left sibling right le
     have ordered : Elixir.BeamJQ.PathOrder.«sort/1» dispatch (paths batch) = .ok (paths sorted) :=
       sorts_four_signed_paths depth batch (-3) (-1) 0 2 [wrappedHalf] [zero] [one] [one]
         (by decide) (by decide) (by decide) permuted unordered
-    exact delete_via_fallback dispatch root (paths batch) _ output prepared ordered removed
+    have removed : «delete_mixed/2» dispatch root (paths batch) = .ok output :=
+      SignedBatches.deletes_ieee_permuted_singletons depth batch slots permuted onePath
+        (paths sorted) unordered ordered valid within
+    exact delete_after_prepare_fallback dispatch root (paths batch) output prepared removed
   have permuted : input.Perm sorted := by
     exact ((List.Perm.swap rightNegative rightPositive [leftPositive]).trans
       ((List.Perm.swap leftPositive rightPositive []).cons rightNegative)).cons leftNegative

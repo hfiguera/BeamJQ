@@ -40,6 +40,13 @@ def Group.paths (group : Group) : List (List Term) :=
   (.integer group.selector :: group.children.first.keys) ::
     group.children.rest.map (fun path => .integer group.selector :: path.keys)
 
+theorem Group.path_head (group : Group) (path : List Term) (member : path ∈ group.paths) :
+    ∃ tail, path = .integer group.selector :: tail := by
+  rcases List.mem_cons.mp member with here | later
+  · exact ⟨_, here⟩
+  · obtain ⟨result, _, rfl⟩ := List.mem_map.mp later
+    exact ⟨result.keys, rfl⟩
+
 def batchPaths : List Group → List (List Term)
   | [] => []
   | group :: rest => group.paths ++ batchPaths rest

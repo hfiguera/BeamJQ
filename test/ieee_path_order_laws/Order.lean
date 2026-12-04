@@ -23,20 +23,24 @@ private def posInf : Term := .atom "positive_infinity"
 private def negFinite : Term := .float ⟨true, 1022, 0⟩
 private def posFinite : Term := .float ⟨false, 1023, 2251799813685248⟩
 
-theorem before_from_elements (left right : List Term) (order : Term)
+def pathEntry (tagged : Bool) (keys : List Term) : Term :=
+  if tagged then .tuple #[.atom "array", Term.list keys] else Term.list keys
+
+theorem before_from_path_elements (left right : List Term) (leftTag rightTag : Bool) (order : Term)
     (compared : Elixir.BeamJQ.Comparison.«compare_arrays/4» (Term.list left) (Term.list right)
       (.integer 1) (.atom "unbounded") = .ok order) :
-    «before?/2» (Term.list left) (Term.list right) = «/=/2» order (.atom "gt") := by
+    «before?/2» (pathEntry leftTag left) (pathEntry rightTag right) = «/=/2» order (.atom "gt") := by
   open Elixir.BeamJQ.Comparison in
-  have rank_path (items : List Term) : «rank/1» (Term.list items) = .ok (.integer 5) := by
-    cases items <;> rfl
+  have rank_path (tagged : Bool) (items : List Term) : «rank/1» (pathEntry tagged items) = .ok (.integer 5) := by
+    cases tagged <;> cases items <;> rfl
   open Elixir.BeamJQ.Comparison in
-  have path_items (items : List Term) : «items/1» (Term.list items) = .ok (Term.list items) := by
-    cases items <;> rfl
+  have path_items (tagged : Bool) (items : List Term) : «items/1» (pathEntry tagged items) = .ok (Term.list items) := by
+    cases tagged <;> cases items <;> rfl
   unfold «before?/2» Elixir.BeamJQ.Comparison.«compare/2»
   open Elixir.BeamJQ.Comparison in
   have paths :
-      «compare/4» (Term.list left) (Term.list right) (.integer 0) (.atom "unbounded") = .ok order := by
+      «compare/4» (pathEntry leftTag left) (pathEntry rightTag right) (.integer 0) (.atom "unbounded") =
+        .ok order := by
     unfold «compare/4»
     simp [rank_path, «/=/2», Term.true, Term.false]
     unfold «same_type/5»
@@ -44,16 +48,28 @@ theorem before_from_elements (left right : List Term) (order : Term)
     exact compared
   rw [paths, Lynx.Except.ok_bind]
 
-theorem before_distinct_heads (x y : Term) (xs ys : List Term) (o : Term)
+theorem before_from_elements (left right : List Term) (order : Term)
+    (compared : Elixir.BeamJQ.Comparison.«compare_arrays/4» (Term.list left) (Term.list right)
+      (.integer 1) (.atom "unbounded") = .ok order) :
+    «before?/2» (Term.list left) (Term.list right) = «/=/2» order (.atom "gt") :=
+  before_from_path_elements left right false false order compared
+
+theorem before_distinct_path_heads (x y : Term) (xs ys : List Term) (leftTag rightTag : Bool) (o : Term)
     (heads : Elixir.BeamJQ.Comparison.«compare/4» x y (.integer 1) (.atom "unbounded") = .ok o)
     (different : o ≠ .atom "eq") :
-    «before?/2» (Term.list (x :: xs)) (Term.list (y :: ys)) = «/=/2» o (.atom "gt") := by
-  apply before_from_elements
+    «before?/2» (pathEntry leftTag (x :: xs)) (pathEntry rightTag (y :: ys)) = «/=/2» o (.atom "gt") := by
+  apply before_from_path_elements
   unfold Elixir.BeamJQ.Comparison.«compare_arrays/4»
   rw [heads, Lynx.Except.ok_bind]
   split
   · contradiction
   · rfl
+
+theorem before_distinct_heads (x y : Term) (xs ys : List Term) (o : Term)
+    (heads : Elixir.BeamJQ.Comparison.«compare/4» x y (.integer 1) (.atom "unbounded") = .ok o)
+    (different : o ≠ .atom "eq") :
+    «before?/2» (Term.list (x :: xs)) (Term.list (y :: ys)) = «/=/2» o (.atom "gt") :=
+  before_distinct_path_heads x y xs ys false false o heads different
 
 private theorem before_wrappers (x y : Term) (xs ys : List Term) (o : Term)
     (numeric : Elixir.BeamJQ.Number.«compare/2» (wrapper x) (wrapper y) = .ok o)

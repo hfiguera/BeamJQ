@@ -136,7 +136,7 @@ private def splitPending (weight : Term → Nat) (y x _ rest run runs pending ou
     weightOf weight run + weightOf (weightOf weight) runs + weight pending
 
 open Erlang.erlang in
-private theorem empty_run_guard (value : Term)
+theorem empty_run_guard (value : Term)
     (body next : Unit → Except Lynx.Exception Term) :
     Lynx.Except.guard («==/2» value .nil) body next =
       @ite _ (value = .nil) (Classical.propDecidable _) (body ()) (next ()) := by

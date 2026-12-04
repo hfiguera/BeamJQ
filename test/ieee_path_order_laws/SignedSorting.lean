@@ -91,14 +91,8 @@ private theorem integer_keys_distinct {left right : List Int}
 
 private theorem grouped_integer_heads (a b : Group) (before : a.selector < b.selector)
     (x : PathKeys) (hx : x ∈ a.paths) (y : PathKeys) (hy : y ∈ b.paths) : integerPathLE x y := by
-  have head (g : Group) (path : PathKeys) (member : path ∈ g.paths) :
-      ∃ tail, path = .integer g.selector :: tail := by
-    rcases List.mem_cons.mp member with same | later
-    · exact ⟨g.children.first.keys, same⟩
-    · obtain ⟨child, _, rfl⟩ := List.mem_map.mp later
-      exact ⟨child.keys, rfl⟩
-  obtain ⟨_, rfl⟩ := head a x hx
-  obtain ⟨_, rfl⟩ := head b y hy
+  obtain ⟨_, rfl⟩ := a.path_head x hx
+  obtain ⟨_, rfl⟩ := b.path_head y hy
   simp [integerPathLE, readInteger, List.compareLex_cons_cons, Int.compare_eq_lt.mpr before]
 
 -- The input order is arbitrary. Only the specification of the descendants

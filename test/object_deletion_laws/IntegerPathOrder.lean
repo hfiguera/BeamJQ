@@ -37,7 +37,7 @@ private theorem number_order (a b : Int) :
     · have greater : b < a := by omega
       simp [«==/2_integers», equal, ltEq, lower, Term.false, orderTerm, Int.compare_eq_gt.mpr greater]
 
-private theorem compare_int (a b depth : Int) :
+theorem compare_int (a b depth : Int) :
     «compare/4» (.integer a) (.integer b) (.integer depth) (.atom "unbounded") = .ok (orderTerm (compare a b)) := by
   have rank_int (n : Int) : «rank/1» (.integer n) = .ok (.integer 3) := by
     unfold «rank/1»
