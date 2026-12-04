@@ -1,12 +1,31 @@
 defmodule BeamJQ.Program do
   @moduledoc "An immutable filter compiled by BeamJQ.compile/1."
 
-  alias BeamJQ.Object
+  alias BeamJQ.{Decimal, Object}
 
   @enforce_keys [:filter]
   defstruct [:filter]
 
-  @type literal :: number() | String.t() | boolean() | nil | {:array, [literal()]} | Object.t()
+  @type literal ::
+          integer()
+          | Decimal.t()
+          | String.t()
+          | boolean()
+          | nil
+          | {:array, [literal()]}
+          | Object.t()
+  @type operator ::
+          :add
+          | :subtract
+          | :multiply
+          | :divide
+          | :remainder
+          | :eq
+          | :neq
+          | :lt
+          | :lte
+          | :gt
+          | :gte
 
   @type filter ::
           :identity
@@ -16,6 +35,8 @@ defmodule BeamJQ.Program do
           | {:literal, literal()}
           | {:array, filter()}
           | {:object, [{filter(), filter()}]}
+          | {:negate, filter()}
+          | {:binary, operator(), filter(), filter()}
           | {:access, String.t() | integer()}
           | {:slice, integer() | nil, integer() | nil}
           | {:optional, filter()}

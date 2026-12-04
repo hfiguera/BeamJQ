@@ -1,7 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  alias BeamJQ.{Object, Program, RuntimeError}
+  alias BeamJQ.{Decimal, Number, Object, Operators, Program, RuntimeError}
 
   def stream(%Program{filter: filter}, values, null_input, on_error) do
     Stream.resource(
@@ -57,6 +57,15 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:object, members}, current, pipeline, state) do
     build_object(members, %Object{}, current, pipeline, state)
+  end
+
+  defp evaluate({:negate, filter}, current, pipeline, state) do
+    evaluate(filter, current, [:negate_result | pipeline], state)
+  end
+
+  defp evaluate({:binary, operator, left, right}, current, pipeline, state) do
+    # jq evaluates the right filter first and runs the left filter for each result.
+    evaluate(right, current, [{:right_operand, operator, left, current} | pipeline], state)
   end
 
   defp evaluate(:inputs, current, pipeline, state) do
@@ -142,6 +151,18 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:optional_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
+  defp emit(value, [:negate_result | pipeline], state) do
+    emit_operation(Operators.negate(value), pipeline, state)
+  end
+
+  defp emit(right, [{:right_operand, operator, left, current} | pipeline], state) do
+    evaluate(left, current, [{:left_operand, operator, right} | pipeline], state)
+  end
+
+  defp emit(left, [{:left_operand, operator, right} | pipeline], state) do
+    emit_operation(Operators.binary(operator, left, right), pipeline, state)
+  end
+
   defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
     field = {:object_value, key, object, members, current}
     evaluate(value, current, [field | pipeline], state)
@@ -159,6 +180,9 @@ defmodule BeamJQ.Evaluator do
   defp emit(value, [filter | pipeline], state) do
     evaluate(filter, value, pipeline, state)
   end
+
+  defp emit_operation({:ok, value}, pipeline, state), do: emit(value, pipeline, state)
+  defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
 
   defp collect_array(state, items) do
     case advance(state) do
@@ -273,5 +297,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp to_value({:array, items}), do: Enum.map(items, &to_value/1)
+  defp to_value({:number, value}), do: Number.to_value(value)
+  defp to_value({:decimal, _, _, _, _} = value), do: Decimal.to_float(value)
   defp to_value(value), do: value
 end

@@ -34,7 +34,17 @@ Enum.to_list(BeamJQ.stream(program, [input]))
 # => [%{"names" => ["Ada", "Grace"], "team-size" => 3}]
 ```
 
-Constructed objects preserve field order when a later filter iterates them. BeamJQ returns those objects as Elixir maps. Decimal literals use Elixir floating-point values.
+Constructed objects preserve field order when a later filter iterates them. BeamJQ returns those objects as Elixir maps.
+
+Arithmetic supports unary `-` and binary `+`, `-`, `*`, `/`, and `%`. This includes jq’s string concatenation, repetition and splitting, array concatenation and subtraction, and shallow and recursive object merges. Comparisons support `==`, `!=`, `<`, `<=`, `>`, and `>=` using jq’s JSON type ordering. Both operands receive the current input. When operands emit multiple values, the right operand runs first and the left runs for each of its results.
+
+```elixir
+{:ok, program} = BeamJQ.compile("{total: .price * .quantity, bulk: .quantity >= 10}")
+Enum.to_list(BeamJQ.stream(program, [%{"price" => 4, "quantity" => 12}]))
+# => [%{"bulk" => true, "total" => 48.0}]
+```
+
+Numeric arithmetic uses binary64. Comparisons between decimal literals retain their decimal digits inside a filter. Decimal values returned to Elixir use floating-point values.
 
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
@@ -55,7 +65,7 @@ Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
 # => [1, 2, 3]
 ```
 
-An invalid access raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value.
+A runtime error, such as an invalid access or division by zero, raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value.
 
 ## Compatibility baseline
 

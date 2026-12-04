@@ -5,7 +5,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   def cases do
     Enum.map(
-      evaluator_cases() ++ navigation_cases() ++ collection_cases() ++ constructor_cases(),
+      evaluator_cases() ++
+        navigation_cases() ++
+        collection_cases() ++
+        constructor_cases() ++
+        arithmetic_cases() ++ comparison_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
@@ -16,6 +20,182 @@ defmodule BeamJQ.Compatibility.Supplemental do
           stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
         )
       ] ++ shell_cases()
+  end
+
+  defp arithmetic_cases do
+    [
+      test(
+        "arithmetic precedence, grouping, and left association",
+        "[1+2*3, (1+2)*3, 20-6-4, 20/5*3, 20%6*2, 1--2]",
+        [[7, 9, 10, 12, 4, 3]]
+      ),
+      test(
+        "arithmetic works with filters inside constructors and pipes",
+        "{total: .unit * .count + .fee, other: .unit} | .total / 2",
+        [13.5],
+        inputs: [%{"unit" => 5, "count" => 5, "fee" => 2}]
+      ),
+      test(
+        "negation works on selectors, groups, and generating filters",
+        "[-.value, -(.value + 2), -(.value, -3), --.value]",
+        [[-4, -6, -4, 3, 4]],
+        inputs: [%{"value" => 4}]
+      ),
+      test("arithmetic combines operand outputs in jq order", "(1, 2) - (10, 20)", [
+        -9,
+        -8,
+        -19,
+        -18
+      ]),
+      test("both binary operands share the input cursor", "inputs - inputs, .", [2, 7, 0],
+        inputs: [0, 1, 3, 8]
+      ),
+      test(
+        "a right operand producing nothing leaves the input cursor untouched",
+        "inputs + empty, .",
+        [0, 1, 2],
+        inputs: [0, 1, 2]
+      ),
+      test(
+        "an empty left operand runs after the right operand consumes inputs",
+        "empty + inputs, .",
+        [0],
+        inputs: [0, 1, 2]
+      ),
+      test("null is an identity for addition", "[null + [2], true + null, null + null]", [
+        [[2], true, nil]
+      ]),
+      test(
+        "strings concatenate and arrays concatenate without flattening",
+        ~S'["é" + "🙂", [1, [2]] + [3, [4]]]',
+        [["é🙂", [1, [2], 3, [4]]]]
+      ),
+      test(
+        "array subtraction removes all matching values using jq equality",
+        ~S'[1, 1.0, "1", {"a":[2]}, {"a":[3]}, [4,5], null] - [1, {"a":[2.0]}, [4,5]]',
+        [["1", %{"a" => [3]}, nil]]
+      ),
+      test(
+        "object addition is shallow and right-biased",
+        "(. + {y: 4, settings: {b: 2}}) | .[]",
+        [%{"b" => 2}, 1, 4],
+        inputs: [%{"settings" => %{"a" => 1}, "z" => 1}]
+      ),
+      test(
+        "object multiplication merges recursively in field order",
+        "({z: {x: 1, y: 3}, b: 1} * {z: {a: 2, y: 4}, b: 5, q: 9}).z[]",
+        [1, 4, 2]
+      ),
+      test(
+        "string multiplication truncates positive counts and returns null for negative counts",
+        ~S'["a" * 2.9, 2 * "b", "c" * 0, "d" * -0.5]',
+        [["aa", "bb", "", nil]]
+      ),
+      test(
+        "string division splits on the exact separator or into Unicode codepoints",
+        ~S'["a,,b," / ",", "e\u0301🙂" / "", "" / "x", "" / ""]',
+        [[["a", "", "b", ""], ["e", "\u0301", "🙂"], [], []]]
+      ),
+      test(
+        "division and signed remainder use jq numeric rules",
+        "[5/2, -5%2, 5%-2, 5.9%2.1, 1e300%7]",
+        [[2.5, -1, 1, 1, 0]]
+      ),
+      test(
+        "arithmetic rounds to binary64 while literal integer comparison stays exact",
+        "[9007199254740993 + 0, 9007199254740993 > 9007199254740992, (0.1 + 0.2) == 0.3]",
+        [[9_007_199_254_740_992, true, false]]
+      ),
+      test(
+        "decimal literal comparisons preserve digits beyond binary64 precision",
+        "[0.123456789012345678901 < 0.123456789012345678902, 1e-3 == 0.0010, 1e3 == 1000, -1.01 < -1.00]",
+        [[true, true, true, true]]
+      ),
+      test(
+        "overflow and NaN follow jq arithmetic and output rules",
+        "[1e308 * 1e308, 1e308 * -1e308, (1e308 * 1e308) > 1.7976931348623157e308, (1e308 * 1e308) * 0]",
+        [[1.797_693_134_862_315_7e308, -1.797_693_134_862_315_7e308, true, nil]]
+      ),
+      test("division by zero is a runtime error after earlier results", "1, (2 + 3) / .", [1],
+        inputs: [0],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (5) and number (0) cannot be divided because the divisor is zero\n"
+      ),
+      test("decimal precision is retained in operator diagnostics", "1.0e20 / 0", [],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (1.0E+20) and number (0) cannot be divided because the divisor is zero\n"
+      ),
+      test("signed arithmetic zero is retained in operator diagnostics", "(0 * -1) / 0", [],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (-0) and number (0) cannot be divided because the divisor is zero\n"
+      ),
+      test("remainder by a fraction that truncates to zero is an error", "5 % 0.1", [],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (5) and number (0.1) cannot be divided (remainder) because the divisor is zero\n"
+      ),
+      test("incompatible operand types report a jq runtime error", ~S'1, "abc" + []', [1],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): string ("abc") and array ([]) cannot be added\n'
+      ),
+      test("unary minus reports a type error for booleans", "-.", [],
+        inputs: [false],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): boolean (false) cannot be negated\n"
+      ),
+      test("optional arithmetic keeps later successful results", ".[] | (1 / .)?", [1, -1],
+        inputs: [[1, 0, -1]]
+      ),
+      test("oversized string repetition returns a runtime error", ~S'"hi" * 2147483647', [],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Repeat string result too long\n"
+      )
+    ]
+  end
+
+  defp comparison_cases do
+    [
+      test(
+        "all six comparison operators return booleans",
+        "[1 == 1, 1 != 2, 1 < 2, 2 <= 2, 2 > 1, 2 >= 3]",
+        [[true, true, true, true, true, false]]
+      ),
+      test(
+        "arithmetic binds tighter than comparison and comparison binds tighter than comma",
+        "[.a + 1 == .b * 2, .a < .b | ., .]",
+        [[true, true, false, false]],
+        inputs: [%{"a" => 3, "b" => 2}]
+      ),
+      test("comparison evaluates both sides against the current input", ".a == .b", [true, false],
+        inputs: [%{"a" => [1], "b" => [1.0]}, %{"a" => 1, "b" => "1"}]
+      ),
+      test("comparison combines generator results in right-first order", "[(1, 3) < (0, 2, 4)]", [
+        [false, false, true, false, true, true]
+      ]),
+      test(
+        "comparison follows jq JSON type ordering",
+        ~S'[null < false, false < true, true < -1, 9 < "", "" < [], [] < {}]',
+        [[true, true, true, true, true, true]]
+      ),
+      test(
+        "arrays compare lexicographically by their elements and length",
+        ~S'[[5] > [4,9], [1,2] < [1,2,0], [1,"2"] > [1,2], [1,[2.0]] == [1.0,[2]]]',
+        [[true, true, true, true]]
+      ),
+      test(
+        "objects compare sorted keys first and then their values",
+        "[{z: 0} > {a: 9, b: 9}, {a: 9, z: 0} > {a: 0, z: 9}, {z: 2, a: 1} == {a: 1.0, z: 2}]",
+        [[true, true, true]]
+      ),
+      test(
+        "Unicode strings compare by codepoint and types are strict",
+        ~S'["a" < "é", "é" < "🙂", "1" == 1, 0 == false, null == false]',
+        [[true, true, false, false, false]]
+      )
+    ]
   end
 
   defp constructor_cases, do: array_constructor_cases() ++ object_constructor_cases()

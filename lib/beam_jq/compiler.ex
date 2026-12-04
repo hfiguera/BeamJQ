@@ -1,10 +1,14 @@
 defmodule BeamJQ.Compiler do
   @moduledoc false
 
-  alias BeamJQ.{Object, Program, RuntimeError}
+  import BeamJQ.Number, only: [is_numeric: 1]
+  alias BeamJQ.{Decimal, Number, Object, Program, RuntimeError}
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
+  @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
+  @addition [{"+", :add}, {"-", :subtract}]
+  @multiplication [{"*", :multiply}, {"/", :divide}, {"%", :remainder}]
 
   def compile(source) do
     with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)) do
@@ -28,10 +32,10 @@ defmodule BeamJQ.Compiler do
   end
 
   defp parse_expression(source, :query), do: parse_comma(source, [])
-  defp parse_expression(source, :member), do: parse_term(source)
+  defp parse_expression(source, :member), do: parse_comparison(source)
 
   defp parse_comma(source, branches) do
-    with {:ok, filter, rest} <- parse_term(source) do
+    with {:ok, filter, rest} <- parse_comparison(source) do
       case rest do
         <<",", rest::binary>> ->
           parse_comma(skip_whitespace(rest), [filter | branches])
@@ -52,14 +56,80 @@ defmodule BeamJQ.Compiler do
     end)
   end
 
+  defp parse_comparison(source) do
+    with {:ok, left, rest} <- parse_addition(source) do
+      parse_comparison_tail(left, rest)
+    end
+  end
+
+  defp parse_comparison_tail(left, source) do
+    case take_operator(source, @comparisons) do
+      {operator, right_source} ->
+        with {:ok, right, rest} <- parse_addition(right_source),
+             :ok <- check_comparison_tail(rest) do
+          {:ok, {:binary, operator, left, right}, rest}
+        end
+
+      nil ->
+        {:ok, left, source}
+    end
+  end
+
+  defp check_comparison_tail(source) do
+    case take_operator(source, @comparisons) do
+      nil -> :ok
+      _ -> syntax_error("expected parentheses around chained comparisons", source)
+    end
+  end
+
+  defp parse_addition(source), do: parse_binary(source, &parse_multiplication/1, @addition)
+  defp parse_multiplication(source), do: parse_binary(source, &parse_term/1, @multiplication)
+
+  defp parse_binary(source, operand, operators) do
+    with {:ok, left, rest} <- operand.(source),
+         do: parse_binary_tail(left, rest, operand, operators)
+  end
+
+  defp parse_binary_tail(left, source, operand, operators) do
+    case take_operator(source, operators) do
+      {operator, right_source} ->
+        with {:ok, right, rest} <- operand.(right_source) do
+          parse_binary_tail({:binary, operator, left, right}, rest, operand, operators)
+        end
+
+      nil ->
+        {:ok, left, source}
+    end
+  end
+
+  defp take_operator(source, operators) do
+    Enum.find_value(operators, fn {token, operator} ->
+      size = byte_size(token)
+
+      case source do
+        <<^token::binary-size(^size), rest::binary>> -> {operator, skip_whitespace(rest)}
+        _ -> nil
+      end
+    end)
+  end
+
+  defp parse_term(<<"-", rest::binary>>) do
+    with {:ok, filter, rest} <- parse_term(skip_whitespace(rest)) do
+      {:ok, negate(filter), rest}
+    end
+  end
+
   defp parse_term(source) do
     with {:ok, filter, rest} <- read_term(source) do
       read_accessors(filter, skip_whitespace(rest))
     end
   end
 
+  defp negate({:literal, number}) when is_numeric(number), do: {:literal, Number.negate(number)}
+  defp negate(filter), do: {:negate, filter}
+
   defp read_term(<<".", digit, _::binary>> = source) when digit in ?0..?9,
-    do: number_literal(source)
+    do: read_number(source)
 
   defp read_term(<<".", rest::binary>>) do
     case read_dot(:identity, rest) do
@@ -82,20 +152,11 @@ defmodule BeamJQ.Compiler do
   defp read_term(<<"[", rest::binary>>), do: read_array(skip_whitespace(rest))
   defp read_term(<<"{", rest::binary>>), do: read_object(skip_whitespace(rest), [])
 
-  defp read_term(<<first, _::binary>> = source) when first in ?0..?9 or first == ?-,
-    do: number_literal(source)
+  defp read_term(<<digit, _::binary>> = source) when digit in ?0..?9, do: read_number(source)
 
   defp read_term(source), do: syntax_error("expected a supported filter", source)
 
-  defp number_literal(<<"-", rest::binary>>) do
-    with {:ok, {:literal, number}, rest} <- unsigned_literal(skip_whitespace(rest)) do
-      {:ok, {:literal, -number}, rest}
-    end
-  end
-
-  defp number_literal(source), do: unsigned_literal(source)
-
-  defp unsigned_literal(source) do
+  defp read_number(source) do
     case Regex.run(@number, source, return: :index) do
       [{0, size}] ->
         <<literal::binary-size(^size), rest::binary>> = source
@@ -121,7 +182,7 @@ defmodule BeamJQ.Compiler do
       |> String.replace(~r/\.(?=[eE]|\z)/, ".0")
 
     case Float.parse(normalized) do
-      {number, ""} -> {:ok, number}
+      {number, ""} -> {:ok, Decimal.new(literal, number)}
       _ -> syntax_error("number is outside the supported range", literal)
     end
   end

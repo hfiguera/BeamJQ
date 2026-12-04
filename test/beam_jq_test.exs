@@ -63,6 +63,47 @@ defmodule BeamJQTest do
     end
   end
 
+  test "comparison chains require explicit grouping" do
+    for source <- ["1 < 2 < 3", "1 == 1 == true", "1 >= 2 != false"] do
+      assert {:error, "expected parentheses around chained comparisons" <> _} =
+               BeamJQ.compile(source)
+    end
+
+    assert {:ok, program} = BeamJQ.compile("(1 < 2) == true")
+    assert Enum.to_list(BeamJQ.stream(program, [nil])) == [true]
+  end
+
+  test "arithmetic emits earlier products lazily before a later operand error" do
+    assert {:ok, program} = BeamJQ.compile("(.a, .b) / (1, 0), 9")
+    results = BeamJQ.stream(program, [%{"a" => 2, "b" => 4}])
+    assert Enum.take(results, 2) == [2, 4]
+
+    assert_raise BeamJQ.RuntimeError,
+                 "number (2) and number (0) cannot be divided because the divisor is zero",
+                 fn -> Enum.take(results, 3) end
+  end
+
+  test "binary arithmetic advances one shared input source in jq order" do
+    assert {:ok, program} = BeamJQ.compile("inputs - inputs")
+
+    input =
+      Stream.resource(
+        fn -> 0 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input), 1) == [1]
+    assert_received {:read, 0}
+    assert_received {:read, 1}
+    assert_received {:read, 2}
+    assert_received {:closed, 3}
+    refute_received {:read, 3}
+  end
+
   test "malformed object members and constant nonstring keys fail at compile time" do
     for source <- ["{a:}", "{a:1,,}", "{.a: 1}", "{(.name)}"] do
       assert {:error, _} = BeamJQ.compile(source)

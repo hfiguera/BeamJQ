@@ -1,7 +1,8 @@
 defmodule BeamJQ.RuntimeError do
   @moduledoc "An error produced while evaluating a compiled filter."
 
-  alias BeamJQ.Object
+  import BeamJQ.Number, only: [is_numeric: 1]
+  alias BeamJQ.{Decimal, Number, Object}
 
   defexception [:message]
 
@@ -30,6 +31,16 @@ defmodule BeamJQ.RuntimeError do
     %__MODULE__{message: "Cannot use #{kind(key)} (#{display}) as object key"}
   end
 
+  @doc false
+  def invalid_negation(value), do: %__MODULE__{message: "#{describe(value)} cannot be negated"}
+
+  @doc false
+  def invalid_arithmetic(left, right, description) do
+    %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
+  end
+
+  defp describe(value), do: "#{kind(value)} (#{value |> encode() |> truncate()})"
+
   defp index_error(value, key_kind, display) do
     %__MODULE__{message: "Cannot index #{kind(value)} with #{key_kind} (#{display})"}
   end
@@ -39,7 +50,7 @@ defmodule BeamJQ.RuntimeError do
   defp kind(value) when is_list(value), do: "array"
   defp kind({:array, _items}), do: "array"
   defp kind(value) when is_binary(value), do: "string"
-  defp kind(value) when is_number(value), do: "number"
+  defp kind(value) when is_numeric(value), do: "number"
   defp kind(value) when is_boolean(value), do: "boolean"
 
   defp truncate(encoded) when byte_size(encoded) <= 29, do: encoded
@@ -59,6 +70,9 @@ defmodule BeamJQ.RuntimeError do
 
   defp encode(array) when is_list(array), do: "[" <> Enum.map_join(array, ",", &encode/1) <> "]"
   defp encode({:array, items}), do: encode(items)
+  defp encode({:number, value}), do: Number.display(value)
+  defp encode({:decimal, _, _, _, _} = value), do: Decimal.display(value)
+  defp encode(value) when is_float(value), do: value |> Decimal.from_float() |> Decimal.display()
 
   defp encode(value) when is_binary(value) do
     value
