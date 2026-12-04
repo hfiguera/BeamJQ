@@ -154,10 +154,16 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
   defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
+  defp resolve_builtin({"select", 1}, [predicate]), do: {:ok, select_filter(predicate)}
+  defp resolve_builtin({"map", 1}, [filter]), do: {:ok, {:array, {:pipe, :iterate, filter}}}
+
+  defp resolve_builtin({"map_values", 1}, [filter]),
+    do: {:ok, {:assignment, :update, :iterate, filter}}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
-    {:ok, {:recurse, {:pipe, step, {:conditional, condition, :identity, :empty}}}}
+    {:ok, {:recurse, {:pipe, step, select_filter(condition)}}}
   end
 
   defp resolve_builtin({name, arity} = signature, _arguments) do
@@ -166,6 +172,8 @@ defmodule BeamJQ.Resolver do
       _ -> {:error, "#{name}/#{arity} is not defined"}
     end
   end
+
+  defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
 
   defp resolve_list(items, scope), do: resolve_each(items, &resolve(&1, scope), [])
   defp resolve_each([], _resolver, results), do: {:ok, Enum.reverse(results)}

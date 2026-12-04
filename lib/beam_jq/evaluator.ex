@@ -225,7 +225,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:assignment, :update, target, update}, current, pipeline, state) do
-    run_assignment(target, current, {:update, update, state.scope}, pipeline, state)
+    run_assignment(target, current, {:update, update, context(state)}, pipeline, state)
   end
 
   defp evaluate({:assignment, {:compound, operator}, target, right}, current, pipeline, state) do
@@ -392,7 +392,7 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:compound_value, operator, target, current} | pipeline], state) do
     update = compound_update(operator, {:literal, value})
-    run_assignment(target, current, {:update, update, state.scope}, pipeline, state)
+    run_assignment(target, current, {:update, update, context(state)}, pipeline, state)
   end
 
   defp emit(key, [{:index_key, container, input, optional?} | pipeline], state) do
@@ -462,8 +462,11 @@ defmodule BeamJQ.Evaluator do
 
   defp truthy?(value), do: value not in [false, nil]
 
-  defp isolate(filter, current, pipeline, state) do
-    %{state | pending: [{filter, current, pipeline, {state.scope, nil}}], each_input?: false}
+  defp isolate(filter, current, pipeline, state),
+    do: isolate(filter, current, pipeline, state, {state.scope, nil})
+
+  defp isolate(filter, current, pipeline, state, context) do
+    %{state | pending: [{filter, current, pipeline, context}], each_input?: false}
   end
 
   # Predicates and computed keys can navigate without adding steps to the enclosing path.
@@ -652,12 +655,12 @@ defmodule BeamJQ.Evaluator do
     set_assignment(root, path, value, deletions, state.source)
   end
 
-  defp assign_path(root, path, {:update, update, scope}, deletions, state) do
+  defp assign_path(root, path, {:update, update, context}, deletions, state) do
     case Path.get(root, path) do
       {:ok, current} ->
         # Take the first update result and keep the shared cursor for the next path.
         update
-        |> isolate(current, [], %{state | scope: scope})
+        |> isolate(current, [], state, context)
         |> advance()
         |> finish_update(root, path, deletions)
 

@@ -23,13 +23,233 @@ defmodule BeamJQ.Compatibility.Supplemental do
         update_assignment_cases() ++
         compound_assignment_cases() ++
         path_cases() ++
-        getpath_cases() ++ setpath_cases() ++ delpaths_cases() ++ recursion_cases(),
+        getpath_cases() ++
+        setpath_cases() ++
+        delpaths_cases() ++
+        recursion_cases() ++ select_cases() ++ map_cases() ++ map_values_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp select_cases do
+    [
+      test(
+        "select emits the original input when the predicate succeeds",
+        ~S'.[] | select(.id == "second")',
+        [%{"id" => "second", "val" => 2}],
+        inputs: [[%{"id" => "first", "val" => 1}, %{"id" => "second", "val" => 2}]]
+      ),
+      test(
+        "select treats only false and null as falsy",
+        ~S'[select(false, null, 0, "", [], {}, true)]',
+        [[3, 3, 3, 3, 3]],
+        inputs: [3]
+      ),
+      test("select can emit a null input", "select(true)", [nil]),
+      test("select emits nothing when its predicate yields nothing", "select(empty)", [],
+        inputs: [3]
+      ),
+      test(
+        "select emits earlier matches before a later predicate error",
+        ~S'try select(false, true, error("predicate")) catch .',
+        [7, "predicate"],
+        inputs: [7]
+      ),
+      test(
+        "select keeps the selected location when computing a path",
+        "[path(.. | select(. == true))]",
+        [[["a", 0], ["b"]]],
+        inputs: [%{"a" => [true, false, 1], "b" => true}]
+      ),
+      test(
+        "select resolves filter arguments and variables from their lexical scopes",
+        "2 as $min | def above: . >= $min; def keep(f): select(f); [.[] | keep(above)]",
+        [[2, 3]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
+        "a custom select definition leaves the condition in recurse unchanged",
+        ~S'def select(f): "custom"; [select(empty), recurse(if .==3 then 2 else empty end; false)]',
+        [["custom", 3]],
+        inputs: [3]
+      )
+    ]
+  end
+
+  defp map_cases do
+    [
+      test("map transforms each array element", "map(.+1)", [[2, 3, 4]], inputs: [[1, 2, 3]]),
+      test(
+        "map collects object values in insertion order",
+        "{z: 2, a: 1} | map(. * 2)",
+        [[4, 2]]
+      ),
+      test(
+        "map collects every result in element order",
+        "map(., .+10, null, false)",
+        [[1, 11, nil, false, 2, 12, nil, false]],
+        inputs: [[1, 2]]
+      ),
+      test("map can filter elements with select", "map(select(. >= 2))", [[5, 3, 7]],
+        inputs: [[1, 5, 3, 0, 7]]
+      ),
+      test(
+        "map distinguishes a missing optional result from an emitted null",
+        "map(.x?)",
+        [[2, nil]],
+        inputs: [[1, %{"x" => 2}, %{}]]
+      ),
+      test("map yields an empty array when every callback is empty", "map(empty)", [[]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "map does not run its callback for empty containers",
+        ~S'map(error("callback"))',
+        [[], []],
+        inputs: [[], %{}]
+      ),
+      test(
+        "nested map callbacks receive the elements of each inner array",
+        "map(map(.+1))",
+        [[[2, 3], [], [4]]],
+        inputs: [[[1, 2], [], [3]]]
+      ),
+      test(
+        "map reevaluates caller filters on each value",
+        "4 as $offset | def transform(f): map(f); transform(.+$offset)",
+        [[5, 7]],
+        inputs: [[1, 3]]
+      ),
+      test(
+        "a map callback error discards the partial array",
+        ~S'try map(if . == 2 then error("callback") else .+1 end) catch .',
+        ["callback"],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "map rejects scalar inputs using iteration errors",
+        "map(.)",
+        [],
+        inputs: [nil],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot iterate over null (null)\n"
+      ),
+      test(
+        "map's callback shares one input cursor across all elements",
+        "([0,0] | map(inputs)), [inputs]",
+        [[1, 2, 3, 4], []],
+        inputs: [1, 2, 3, 4],
+        null_input: true
+      ),
+      test("a custom map definition shadows the builtin", "def map(f): f; map(.+1)", [5],
+        inputs: [4]
+      )
+    ]
+  end
+
+  defp map_values_cases do
+    [
+      test(
+        "map_values transforms array elements and object values in their original shape",
+        "map_values(.+1)",
+        [[2, 3], %{"a" => 2, "b" => 3}],
+        inputs: [[1, 2], %{"a" => 1, "b" => 2}]
+      ),
+      test(
+        "map_values uses only the first result for each entry",
+        "map_values(.+1, .+100)",
+        [[2, 3], %{"a" => 2, "b" => 3}],
+        inputs: [[1, 2], %{"a" => 1, "b" => 2}]
+      ),
+      test(
+        "map_values stops evaluating the callback after the first result",
+        ~S'map_values(select(. == 1, true, error("later")))',
+        [[1, 2]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "map_values preserves false and null results",
+        "map_values(if . == 1 then false else null end)",
+        [[false, nil], %{"a" => false, "b" => nil}],
+        inputs: [[1, 2], %{"a" => 1, "b" => 2}]
+      ),
+      test(
+        "map_values deletes empty array entries without shifting pending indices",
+        "map_values(select(. % 2 == 0))",
+        [[2, 4]],
+        inputs: [[1, 2, 3, 4, 5]]
+      ),
+      test(
+        "map_values drops empty object entries and keeps the order of surviving fields",
+        "{z: 1, b: false, a: 2, y: null} | map_values(. // empty) | [.[]]",
+        [[1, 2]]
+      ),
+      test(
+        "map_values can delete all entries while preserving the container type",
+        "map_values(empty)",
+        [[], %{}],
+        inputs: [[1, 2], %{"a" => 1}]
+      ),
+      test(
+        "map_values leaves empty containers unchanged without running the callback",
+        ~S'map_values(error("callback"))',
+        [[], %{}],
+        inputs: [[], %{}]
+      ),
+      test(
+        "map_values can run assignments on each value",
+        "map_values(.n += 1)",
+        [[%{"n" => 3}, %{"n" => 4}]],
+        inputs: [[%{"n" => 2}, %{"n" => 3}]]
+      ),
+      test(
+        "map_values discards updates when a later entry fails before producing a value",
+        ~S'try map_values(if . == 2 then error("callback") else .+1 end) catch .',
+        ["callback"],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "map_values rejects a scalar input before running the callback",
+        ~S'try map_values(error("callback")) catch .',
+        [~S'Cannot iterate over string ("text")'],
+        inputs: ["text"]
+      ),
+      test(
+        "map_values consumes only the requested result per entry from the shared cursor",
+        "([0,0,0] | map_values(inputs)), [inputs]",
+        [[1, 2, 3], [4]],
+        inputs: [1, 2, 3, 4],
+        null_input: true
+      ),
+      test(
+        "map_values is rejected as a path expression like update assignment",
+        "try path(.a | map_values(.)) catch .",
+        ["Invalid path expression near attempt to access element 0 of [[1,2],[]]"],
+        inputs: [%{"a" => [1, 2]}]
+      ),
+      test(
+        "an update callback tracks the surrounding path even for optional access",
+        "try path(map_values(.a?)) catch .",
+        [~S'Invalid path expression near attempt to access element "a" of 1'],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a select callback suspends path tracking while evaluating its predicate",
+        "try path(map_values(select(.a?))) catch .",
+        ["Invalid path expression near attempt to access element 0 of [[1,2],[[0],[1]]]"],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "a custom map_values definition shadows the builtin",
+        "def map_values(f): f; map_values(.+1)",
+        [5],
+        inputs: [4]
+      )
+    ]
   end
 
   defp recursion_cases do

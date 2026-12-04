@@ -119,6 +119,18 @@ Enum.to_list(BeamJQ.stream(program, [2]))
 # => [2, 4.0, 16.0]
 ```
 
+Use `select(predicate)` to emit the input once for each truthy result of the predicate. Use `map(filter)` to apply a filter to each array element or object value and collect every result into an array. Use `map_values(filter)` to keep the container shape, take the first result for each entry, and remove entries whose filter yields no results.
+
+```elixir
+{:ok, program} = BeamJQ.compile("map(select(. >= 2))")
+Enum.to_list(BeamJQ.stream(program, [[1, 5, 3, 0, 7]]))
+# => [[5, 3, 7]]
+
+{:ok, program} = BeamJQ.compile("map_values(. // empty)")
+Enum.to_list(BeamJQ.stream(program, [%{"a" => nil, "b" => true, "c" => false}]))
+# => [%{"b" => true}]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

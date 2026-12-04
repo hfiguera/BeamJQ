@@ -125,6 +125,26 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "select can stop after the first truthy predicate result without reading ahead" do
+    assert {:ok, program} = BeamJQ.compile("7 | select(inputs > 1)")
+
+    input =
+      Stream.resource(
+        fn -> 1 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input, null_input: true), 1) == [7]
+    assert_received {:read, 1}
+    assert_received {:read, 2}
+    assert_received {:closed, 3}
+    refute_received {:read, 3}
+  end
+
   test "recursive descent and recurse reject malformed expressions" do
     for source <- ["..name", "recurse()", "recurse(.; true; false)", "recurse(.;)"] do
       assert {:error, _message} = BeamJQ.compile(source)
