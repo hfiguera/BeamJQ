@@ -25,7 +25,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.Core
+  alias BeamJQ.Evaluator.{ArrayCollector, Core}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -455,8 +455,8 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:array, filter}, current, pipeline, state) do
     collection = isolate(filter, current, [], state, context(state))
-    {result, source} = collect_array(collection, [])
-    state = %{state | source: source}
+    {result, collected} = ArrayCollector.collect(&advance/1, collection)
+    state = %{state | source: collected.source}
 
     case result do
       {:value, array} -> emit_changed(array, pipeline, state)
@@ -1287,14 +1287,6 @@ defmodule BeamJQ.Evaluator do
       end)
 
     in_scope(body, current, pipeline, %{scope | functions: functions}, state)
-  end
-
-  defp collect_array(state, items) do
-    case advance(state) do
-      {:halt, state} -> {{:value, {:array, Enum.reverse(items)}}, state.source}
-      {[{:value, value}], state} -> collect_array(state, [value | items])
-      {[error], state} -> {error, state.source}
-    end
   end
 
   defp build_object([], object, _current, pipeline, state),

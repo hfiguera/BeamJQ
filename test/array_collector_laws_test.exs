@@ -1,0 +1,38 @@
+defmodule BeamJQ.ArrayCollectorLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  alias BeamJQ.Evaluator.ArrayCollector
+
+  laws "array collector" do
+    postlude("array_collector_laws")
+    termination_suffix(&ArrayCollector.collect/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.proper_list?/1, ~LEAN"partial_fixpoint")
+
+    law(collects_list(items),
+      requires: proper_list?(items),
+      expects: ArrayCollector.collect(&advance_list/1, items) === {{:value, {:array, items}}, []},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => collects_list_law depth items requires⟩
+      """
+    )
+
+    law(discards_partial_array(first, error, rest),
+      expects:
+        ArrayCollector.collect(&advance_events/1, [{:value, first}, {:error, error} | rest]) ===
+          {{:error, error}, rest},
+      proof: ~LEAN"""
+      exact ⟨0, fun depth _ => discards_partial_array_law depth first error rest⟩
+      """
+    )
+  end
+
+  defp proper_list?([]), do: true
+  defp proper_list?([_ | rest]), do: proper_list?(rest)
+  defp proper_list?(_other), do: false
+
+  defp advance_list([]), do: {:halt, []}
+  defp advance_list([first | remaining]), do: {[{:value, first}], remaining}
+
+  defp advance_events([event | remaining]), do: {[event], remaining}
+end

@@ -5569,6 +5569,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
         stderr: ~s'jq: error (at <stdin>:1): Cannot index boolean with string ("name")\n'
       ),
       test(
+        "catching an array collection error resumes at the next unread input",
+        ~S'(try [input, input, error("bad")] catch .), [inputs]',
+        ["bad", [3, 4]],
+        inputs: [1, 2, 3, 4],
+        null_input: true
+      ),
+      test(
         "optional collection discards partial results after an error",
         "([.[] | .name])?, 9",
         [9],

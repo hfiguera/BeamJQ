@@ -347,6 +347,8 @@ The core evaluator transition proof covers identity, literals, `empty`, comma, p
 
 The compiler's `and` and `or` lowering is also verified. Each left-hand result determines whether the right-hand filter runs, and short-circuiting skips its input requests.
 
+The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. The translation fails even for the identity filter `.`. Revisit the proof from `BeamJQ.compile/2` through `BeamJQ.stream/3` when a Lynx release supports these runtime paths. The resolved-filter proofs and pinned jq compatibility checks can continue independently.
