@@ -62,10 +62,46 @@ defmodule BeamJQ.Compatibility.Supplemental do
         conversion_cases() ++
         json_cases() ++
         formats_cases() ++
-        escaping_cases() ++ library_cases() ++ module_cases(),
+        escaping_cases() ++ library_cases() ++ module_cases() ++ time_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp time_cases do
+    [
+      test(
+        "date parsing and formatting round trip UTC timestamps",
+        ~S'[fromdate, (fromdate | todate), (fromdate | gmtime)]',
+        [[1_425_599_507, "2015-03-05T23:51:47Z", [2015, 2, 5, 23, 51, 47, 4, 63]]],
+        inputs: ["2015-03-05T23:51:47Z"]
+      ),
+      test(
+        "calendar formats use a selected time zone and report its offset",
+        ~S'[localtime, strflocaltime("%F %T %z %Z"), strftime("%F %T %z")]',
+        [
+          [
+            [2024, 10, 15, 8, 35, 41, 5, 319],
+            "2024-11-15 08:35:41 +0900 JST",
+            "2024-11-14 23:35:41 +0000"
+          ]
+        ],
+        inputs: [1_731_627_341],
+        env: [{"TZ", "Asia/Tokyo"}]
+      ),
+      test(
+        "parse formats accept names and preserve trailing whitespace",
+        ~S'strptime("%b %d %Y %H:%M:%S")',
+        [[2024, 1, 29, 13, 5, 2, 4, 59, " trailing"]],
+        inputs: ["Feb 29 2024 13:05:02 trailing"]
+      ),
+      test(
+        "gmtime keeps the reference's fractional seconds around epoch zero",
+        "[gmtime]",
+        [[[1970, 0, 1, 0, 0, 0.75, 4, 0]], [[1970, 0, 1, 0, 0, 1.25, 4, 0]]],
+        inputs: [-0.25, 1.25]
+      )
+    ]
   end
 
   defp module_cases do
@@ -5480,7 +5516,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
       {:ok, program} ->
         {errors, outputs} =
           program
-          |> BeamJQ.stream(test.inputs, null_input: test.null_input, on_error: :emit)
+          |> BeamJQ.stream(test.inputs,
+            null_input: test.null_input,
+            on_error: :emit,
+            time_zone: List.keyfind(test.env, "TZ", 0, {"TZ", "UTC"}) |> elem(1)
+          )
           |> Enum.split_with(&match?({:error, %RuntimeError{}}, &1))
 
         compare_evaluation(

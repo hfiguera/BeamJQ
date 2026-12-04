@@ -309,6 +309,8 @@ An uncaught runtime error raises `BeamJQ.RuntimeError` when the stream reaches i
 
 Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `import` and `include` directives at compile time. Namespaced imports expose filters through names such as `tools::filter`. Data imports read JSON values into an array. The `bindings` option supplies named variables and populates `$ARGS.named`. Pass `source_name` to set the file name reported by `$__loc__`.
 
+The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.

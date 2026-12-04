@@ -24,6 +24,10 @@ defmodule BeamJQ.Builtins do
   # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
   @definitions %{
+    {"fromdateiso8601", 0} => ~S'def fromdateiso8601: strptime("%Y-%m-%dT%H:%M:%SZ") | mktime; .',
+    {"todateiso8601", 0} => ~S'def todateiso8601: strftime("%Y-%m-%dT%H:%M:%SZ"); .',
+    {"fromdate", 0} => "def fromdate: fromdateiso8601; .",
+    {"todate", 0} => "def todate: todateiso8601; .",
     {"isfinite", 0} => "def isfinite: type == \"number\" and (isinfinite | not); .",
     {"finites", 0} => "def finites: select(isfinite); .",
     {"normals", 0} => "def normals: select(isnormal); .",

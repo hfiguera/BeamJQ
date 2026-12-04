@@ -14,6 +14,7 @@ defmodule BeamJQ.Resolver do
     {"have_literal_numbers", 0} => {:literal, true},
     {"flatten", 0} => :flatten,
     {"fromjson", 0} => :fromjson,
+    {"gmtime", 0} => {:time, :gmtime},
     {"implode", 0} => :implode,
     {"infinite", 0} => {:literal, {:number, :positive_infinity}},
     {"input", 0} => :input,
@@ -23,13 +24,16 @@ defmodule BeamJQ.Resolver do
     {"last", 0} => {:access, -1},
     {"length", 0} => :length,
     {"ltrim", 0} => {:trim, :left},
+    {"localtime", 0} => {:time, :localtime},
     {"max", 0} => {:order, :max},
     {"min", 0} => {:order, :min},
+    {"mktime", 0} => {:time, :mktime},
     {"nan", 0} => {:literal, {:number, :nan}},
     {"isinfinite", 0} => {:number_predicate, :infinite},
     {"isnan", 0} => {:number_predicate, :nan},
     {"isnormal", 0} => {:number_predicate, :normal},
     {"not", 0} => :not,
+    {"now", 0} => :now,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"rtrim", 0} => {:trim, :right},
     {"sort", 0} => {:order, :sort},
@@ -304,6 +308,12 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
   defp resolve_builtin({"format", 1}, [name]), do: {:ok, {:format_filter, name}}
+
+  defp resolve_builtin({"strptime", 1}, [pattern]), do: {:ok, {:time_format, :strptime, pattern}}
+  defp resolve_builtin({"strftime", 1}, [pattern]), do: {:ok, {:time_format, :strftime, pattern}}
+
+  defp resolve_builtin({"strflocaltime", 1}, [pattern]),
+    do: {:ok, {:time_format, :strflocaltime, pattern}}
 
   defp resolve_builtin({"_match_impl", 3}, [pattern, flags, test]),
     do: {:ok, {:regex_match, pattern, flags, test}}

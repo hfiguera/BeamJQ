@@ -54,6 +54,8 @@ defmodule BeamJQ do
   Pass the null_input option to evaluate once with nil as the current input.
   The supplied values are then available to input and inputs.
 
+  Pass a time_zone name to use for local date and time filters.
+
   Evaluation errors raise BeamJQ.RuntimeError as the stream is consumed. With
   on_error: :emit, errors are emitted as {:error, exception} and evaluation
   continues with the next input value.
@@ -61,7 +63,13 @@ defmodule BeamJQ do
   @spec stream(Program.t(), Enumerable.t(value()), keyword()) ::
           Enumerable.t(value() | {:error, RuntimeError.t()})
   def stream(program, values, options \\ []) do
-    options = Keyword.validate!(options, null_input: false, on_error: :raise)
+    options =
+      Keyword.validate!(options,
+        null_input: false,
+        on_error: :raise,
+        time_zone: System.get_env("TZ")
+      )
+
     null_input = options[:null_input]
     on_error = options[:on_error]
 
@@ -73,6 +81,6 @@ defmodule BeamJQ do
       raise ArgumentError, "expected :on_error to be :raise or :emit, got: #{inspect(on_error)}"
     end
 
-    Evaluator.stream(program, values, null_input, on_error)
+    Evaluator.stream(program, values, null_input, on_error, options[:time_zone])
   end
 end

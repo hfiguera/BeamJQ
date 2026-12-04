@@ -20,20 +20,22 @@ defmodule BeamJQ.Evaluator do
     Program,
     RegexEngine,
     RuntimeError,
+    Time,
     Value
   }
 
   @empty_scope %{variables: %{}, functions: %{}}
 
-  @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise) :: Enumerable.t()
-  def stream(program, values, null_input, on_error) do
+  @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, String.t() | nil) ::
+          Enumerable.t()
+  def stream(program, values, null_input, on_error, zone) do
     program
-    |> events(values, null_input)
+    |> events(values, null_input, zone)
     |> Stream.map(&output(&1, on_error))
   end
 
-  @spec events(Program.t(), Enumerable.t(), boolean()) :: Enumerable.t()
-  def events(%Program{filter: filter}, values, null_input) do
+  @spec events(Program.t(), Enumerable.t(), boolean(), String.t() | nil) :: Enumerable.t()
+  def events(%Program{filter: filter}, values, null_input, zone) do
     Stream.resource(
       fn ->
         pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []
@@ -43,6 +45,7 @@ defmodule BeamJQ.Evaluator do
           pending: pending,
           filter: filter,
           labels: :atomics.new(1, signed: false),
+          time_zone: zone,
           each_input?: not null_input,
           scope: @empty_scope,
           path: nil
@@ -157,6 +160,15 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:env, _current, pipeline, state),
     do: emit_changed(Object.from_map(System.get_env()), pipeline, state)
+
+  defp evaluate(:now, _current, pipeline, state), do: emit_changed(Time.now(), pipeline, state)
+
+  defp evaluate({:time, mode}, current, pipeline, state),
+    do: emit_operation(Time.run(mode, current, state.time_zone), pipeline, state)
+
+  defp evaluate({:time_format, mode, pattern}, current, pipeline, state) do
+    subexpression(pattern, current, [{:time_format_result, mode, current} | pipeline], state)
+  end
 
   defp evaluate(:explode, current, pipeline, state),
     do: emit_operation(Value.explode(current), pipeline, state)
@@ -709,6 +721,10 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(pattern, [{:regex_pattern, flags, current, test?} | pipeline], state) do
     emit_operation(RegexEngine.run(current, pattern, flags, test?), pipeline, state)
+  end
+
+  defp emit(pattern, [{:time_format_result, mode, current} | pipeline], state) do
+    emit_operation(Time.format(mode, current, pattern, state.time_zone), pipeline, state)
   end
 
   defp emit(pattern, [{:string_predicate_result, name, current} | pipeline], state) do

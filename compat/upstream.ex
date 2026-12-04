@@ -50,7 +50,7 @@ defmodule BeamJQ.Compatibility.Upstream do
     # results. Supplemental tests compare runtime errors and partial outputs.
     actual =
       program
-      |> Evaluator.events(inputs, false)
+      |> Evaluator.events(inputs, false, "UTC")
       |> Stream.take_while(&match?({:value, _}, &1))
       |> Enum.take(length(expected) + 1)
       |> Enum.map(&elem(&1, 1))

@@ -49,6 +49,7 @@ defmodule BeamJQ.Program do
           | :keys_unsorted
           | :length
           | :new_label
+          | :now
           | :not
           | :tojson
           | :toboolean
@@ -72,6 +73,8 @@ defmodule BeamJQ.Program do
           | {:number_predicate, :infinite | :nan | :normal}
           | {:numeric, atom(), [filter()]}
           | {:module_metadata, map()}
+          | {:time, :gmtime | :localtime | :mktime}
+          | {:time_format, :strptime | :strftime | :strflocaltime, filter()}
           | {:path, filter()}
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}
