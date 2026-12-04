@@ -3986,6 +3986,14 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2, 3, 4]]
       ),
       test(
+        "delpaths preserves fields while removing and editing original array slots",
+        ~S'delpaths([["rows",0],["rows",-2],["rows",1,"note"],["rows",-1,"note"]])',
+        [%{"rows" => [%{"name" => "Ada"}, %{}], "meta" => 1}],
+        inputs: [
+          %{"rows" => [0, %{"name" => "Ada", "note" => nil}, 2, %{"note" => nil}], "meta" => 1}
+        ]
+      ),
+      test(
         "deleting a parent covers its descendant even with equivalent numeric keys",
         "delpaths([[0,\"x\"],[0.0]])",
         [[2]],
