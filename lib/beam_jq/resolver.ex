@@ -5,9 +5,11 @@ defmodule BeamJQ.Resolver do
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
     {"empty", 0} => :empty,
+    {"first", 0} => {:access, 0},
     {"flatten", 0} => :flatten,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
+    {"last", 0} => {:access, -1},
     {"length", 0} => :length,
     {"max", 0} => {:order, :max},
     {"min", 0} => {:order, :min},
@@ -191,6 +193,11 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"range", 2}, [start, stop]), do: {:ok, {:range, start, stop}}
   defp resolve_builtin({"range", 3}, [start, stop, step]), do: {:ok, {:range, start, stop, step}}
   defp resolve_builtin({"limit", 2}, [count, generator]), do: {:ok, {:limit, count, generator}}
+
+  defp resolve_builtin({"first", 1}, [generator]), do: {:ok, {:first, generator}}
+  defp resolve_builtin({"last", 1}, [generator]), do: {:ok, {:last, generator}}
+  defp resolve_builtin({"nth", 1}, [index]), do: {:ok, {:index, :identity, index, false}}
+  defp resolve_builtin({"nth", 2}, [index, generator]), do: {:ok, {:nth, index, generator}}
 
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 

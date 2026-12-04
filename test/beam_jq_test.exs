@@ -75,6 +75,27 @@ defmodule BeamJQTest do
     refute_received {:read, 2}
   end
 
+  test "first and nth read only through their selected input and close the source" do
+    assert {:ok, program} = BeamJQ.compile("[first(inputs), nth(1; inputs)]")
+
+    source =
+      Stream.resource(
+        fn -> 0 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.to_list(BeamJQ.stream(program, source, null_input: true)) == [[0, 2]]
+    assert_receive {:read, 0}
+    assert_receive {:read, 1}
+    assert_receive {:read, 2}
+    assert_receive {:closed, 3}
+    refute_received {:read, 3}
+  end
+
   test "empty, null, and an empty array produce different streams" do
     for {filter, expected} <- [{"empty", []}, {"null", [nil]}, {"[]", [[]]}] do
       assert {:ok, program} = BeamJQ.compile(filter)

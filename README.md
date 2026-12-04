@@ -181,6 +181,16 @@ Enum.to_list(BeamJQ.stream(program, [nil]))
 # => [[8, 6.0, 4.0]]
 ```
 
+Use `first`, `last`, and `nth(index)` to select an array element. Indices start at zero and negative indices count from the end. An empty array or an out-of-range index returns `null`.
+
+Use `first(generator)`, `last(generator)`, and `nth(index; generator)` to select one output of a filter. These forms emit nothing when there is no matching output. `first` and `nth` stop as soon as they find the requested result. `last` reads the generator to completion. Generator indices start at zero and negative indices raise an error.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[first(range(.)), last(range(.)), nth(5; range(.))]")
+Enum.to_list(BeamJQ.stream(program, [10]))
+# => [[0, 9.0, 5.0]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

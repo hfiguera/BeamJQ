@@ -40,13 +40,147 @@ defmodule BeamJQ.Compatibility.Supplemental do
         unique_cases() ++
         extrema_cases() ++
         extrema_by_cases() ++
-        add_cases() ++ quantifier_cases() ++ flatten_cases() ++ range_cases() ++ limit_cases(),
+        add_cases() ++
+        quantifier_cases() ++
+        flatten_cases() ++ range_cases() ++ limit_cases() ++ position_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp position_cases do
+    [
+      test(
+        "first, last, and nth use array indexing for their array forms",
+        "[first, last, nth(-2), nth(4), nth(1.8), nth(-1.8)]",
+        [[7, 9, 8, nil, 8, 9], List.duplicate(nil, 6), List.duplicate(nil, 6)],
+        inputs: [[7, 8, 9], [], nil]
+      ),
+      test(
+        "array nth can produce multiple index results or none",
+        "[nth((0, -1, 9)), nth(empty)]",
+        [[7, 9, nil]],
+        inputs: [[7, 8, 9]]
+      ),
+      test(
+        "array nth shares dynamic indexing with other key types",
+        ~S'[nth("present"),nth("missing")]',
+        [[7, nil]],
+        inputs: [%{"present" => 7}]
+      ),
+      test(
+        "first and last report indexing errors for a scalar",
+        "[try first catch ., try last catch .]",
+        [["Cannot index number with number (0)", "Cannot index number with number (-1)"]],
+        inputs: [3]
+      ),
+      test(
+        "first, last, and nth select generator results",
+        "[first(range(.)), last(range(.)), nth(5; range(.))]",
+        [[0, 9, 5], []],
+        inputs: [10, 0]
+      ),
+      test(
+        "all generator selectors distinguish no output from false and null",
+        "[first(empty), last(empty), nth(2; empty), first((null,false)), last((null,false)), nth(1; (false,null))]",
+        [[nil, false, nil]]
+      ),
+      test(
+        "first and nth stop before another generator result or error",
+        ~S'[first((1,error("late"))), nth(1; (0,1,error("late")))]',
+        [[1, 1]]
+      ),
+      test(
+        "first and nth propagate errors encountered before the selected result",
+        ~S'[try first((error("early"),1)) catch ., try nth(2; (1,error("early"),3)) catch .]',
+        [["early", "early"]]
+      ),
+      test(
+        "last discards earlier results when the generator fails and handles an inner catch",
+        ~S'[try last((1,error("late"))) catch ., last(try (1,error("caught")) catch .)]',
+        [["late", "caught"]]
+      ),
+      test(
+        "each nth index result selects independently and fractional indices round down",
+        ~S'[nth((0,0.9,1,1.9,2,10); ("a","b","c","d")), nth(empty; error("unused"))]',
+        [["a", "a", "b", "b", "c"]]
+      ),
+      test(
+        "negative generator indices fail before evaluating the generator",
+        ~S'[try nth(-1; error("unused")) catch ., try nth(null; error("unused")) catch .]',
+        [List.duplicate("nth doesn't support negative indices", 2)]
+      ),
+      test(
+        "nonnumeric positive generator indices fail only when a result requires subtraction",
+        ~S'[nth("x"; empty), try nth("x"; 0) catch .]',
+        [[~S'string ("x") and number (1) cannot be subtracted']]
+      ),
+      test(
+        "first and nth leave unread inputs available to later filters",
+        "first(inputs), nth(1; inputs), [inputs]",
+        [1, 3, [4, 5]],
+        inputs: [1, 2, 3, 4, 5],
+        null_input: true
+      ),
+      test(
+        "nth reads its index from the shared cursor before running the generator",
+        "nth(first(inputs); inputs), [inputs]",
+        [8, [9]],
+        inputs: [1, 7, 8, 9],
+        null_input: true
+      ),
+      test(
+        "last exhausts its generator but preserves the surrounding input",
+        "last(inputs), ., [inputs]",
+        [3, 0, []],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "nested selections support caller variables, filter arguments, and later outputs",
+        "2 as $i | def pick(f): nth($i; f); [pick(range(10)), first(last(.[]),9), 12]",
+        [[2, 3, 12]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "only a matching signature shadows a selector",
+        "def first: 99; def last(f): f | .+10; def nth(i): i+20; [first, first(.[]), last, last(first(.[])), nth(1), nth(1; .[])]",
+        [[99, 3, 5, 13, 21, 4]],
+        inputs: [[3, 4, 5]]
+      ),
+      test(
+        "array forms keep the original jq index in path results",
+        "[path(first), path(last), path(nth(1.9))]",
+        List.duplicate([[0], [-1], [1.9]], 2),
+        inputs: [[0, 1, 2], []]
+      ),
+      test(
+        "first and nth preserve the selected generator path for assignment",
+        "first(.[]) = 7 | nth(1; .[]) |= .+10",
+        [[7, 12, 3]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "last restores the surrounding path when the generator finishes",
+        "[path(.a | last((.[], .))), try path(last(.a[])) catch .]",
+        [[["a"], "Invalid path expression with result 3"]],
+        inputs: [%{"a" => [1, 2, 3]}]
+      ),
+      test(
+        "last does not treat a newly created equal value as the original path",
+        "try path(last((., 1))) catch .",
+        ["Invalid path expression with result 1"],
+        inputs: [1]
+      ),
+      test(
+        "first and nth preserve path context without including the index filter's path",
+        "[path(first(.a[])), path(nth(.i; .a[]))]",
+        [[["a", 0], ["a", 1]]],
+        inputs: [%{"a" => [1, 2, 3], "i" => 1}]
+      )
+    ]
   end
 
   defp flatten_cases do

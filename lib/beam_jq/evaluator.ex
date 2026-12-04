@@ -140,7 +140,7 @@ defmodule BeamJQ.Evaluator do
         context(state)
       )
 
-    finish_quantifier(advance(scan), decisive, pipeline, state)
+    finish_search(advance(scan), {:literal, not decisive}, pipeline, state)
   end
 
   defp evaluate(:flatten, current, pipeline, state),
@@ -170,6 +170,21 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:limit, count, generator}, current, pipeline, state) do
     subexpression(count, current, [{:limit_count, generator, current} | pipeline], state)
+  end
+
+  defp evaluate({:first, generator}, current, pipeline, state) do
+    scan = isolate(generator, current, [], state, context(state))
+    finish_search(advance(scan), :empty, pipeline, state)
+  end
+
+  defp evaluate({:last, generator}, current, pipeline, state) do
+    scan = isolate(generator, current, [], state, context(state))
+    result = last_result(advance(scan), {:halt, state.path}, state.path)
+    finish_search(result, :empty, pipeline, state)
+  end
+
+  defp evaluate({:nth, index, generator}, current, pipeline, state) do
+    subexpression(index, current, [{:nth_index, generator, current} | pipeline], state)
   end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
@@ -571,6 +586,21 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
+  defp emit(index, [{:nth_index, generator, current} | pipeline], state) do
+    case Comparison.compare(index, 0) do
+      :lt ->
+        error = RuntimeError.from_value("nth doesn't support negative indices")
+        handle_error(error, pipeline, state)
+
+      :eq ->
+        evaluate({:first, generator}, current, pipeline, state)
+
+      :gt ->
+        scan = isolate(generator, current, [], state, context(state))
+        finish_search(nth_result(advance(scan), index), :empty, pipeline, state)
+    end
+  end
+
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
   defp emit(value, [{:alternative_result, _id} | _pipeline], state) when value in [false, nil],
@@ -688,19 +718,44 @@ defmodule BeamJQ.Evaluator do
 
   defp truthy?(value), do: value not in [false, nil]
 
-  defp finish_quantifier({:halt, scan}, decisive, pipeline, state) do
-    emit(not decisive, pipeline, %{state | source: scan.source})
+  defp nth_result({[{:value, _}], scan} = result, index) do
+    case Operators.binary(:subtract, index, 1) do
+      {:ok, remaining} ->
+        if Comparison.compare(remaining, 0) == :lt,
+          do: result,
+          else: nth_result(advance(scan), remaining)
+
+      {:error, error} ->
+        {[{:error, error}], scan}
+    end
   end
 
-  defp finish_quantifier({[{:value, result}], scan}, _decisive, pipeline, state) do
+  defp nth_result(result, _index), do: result
+
+  defp last_result({[{:value, _}] = output, scan}, _previous, path) do
+    last_result(advance(scan), {output, last_path(path, scan.path)}, path)
+  end
+
+  defp last_result({:halt, scan}, {output, path}, _path), do: {output, %{scan | path: path}}
+  defp last_result(result, _previous, _path), do: result
+
+  # Exhausting the generator restores the caller's path.
+  defp last_path({keys, _, mode}, {keys, :replaced, mode} = path), do: path
+  defp last_path(path, _scan_path), do: path
+
+  defp finish_search({:halt, scan}, on_empty, pipeline, state) do
+    evaluate(on_empty, nil, pipeline, %{state | source: scan.source})
+  end
+
+  defp finish_search({[{:value, result}], scan}, _on_empty, pipeline, state) do
     emit(result, pipeline, %{state | source: scan.source, path: scan.path})
   end
 
-  defp finish_quantifier({[{:error, error}], scan}, _decisive, pipeline, state) do
+  defp finish_search({[{:error, error}], scan}, _on_empty, pipeline, state) do
     handle_error(error, pipeline, %{state | source: scan.source})
   end
 
-  defp finish_quantifier({[source_failure], scan}, _decisive, _pipeline, state),
+  defp finish_search({[source_failure], scan}, _on_empty, _pipeline, state),
     do: {[source_failure], %{state | source: scan.source, pending: []}}
 
   defp isolate(filter, current, pipeline, state),
