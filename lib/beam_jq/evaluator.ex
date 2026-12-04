@@ -433,9 +433,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:try, body, handler}, current, pipeline, state) do
-    boundary = {:handler_boundary, make_ref()}
-    pending = [{boundary, handler, context(state)} | state.pending]
-    evaluate(body, current, [boundary | pipeline], %{state | pending: pending})
+    {continuation, pending} =
+      ErrorHandler.install(make_ref(), handler, pipeline, state.pending, context(state))
+
+    evaluate(body, current, continuation, %{state | pending: pending})
   end
 
   defp evaluate({:raise, filter}, current, pipeline, state) do
@@ -1039,14 +1040,8 @@ defmodule BeamJQ.Evaluator do
     evaluate(filter, current, [{:restore_path, state.path} | pipeline], %{state | path: nil})
   end
 
-  defp match_pattern(item, {[matcher], slots}, next, pipeline, state) do
-    evaluate({:pattern_match, matcher, slots, next}, item, pipeline, state)
-  end
-
-  defp match_pattern(item, {[matcher | rest], slots}, next, pipeline, state) do
-    body = {:pattern_match, matcher, slots, next}
-    handler = {:pattern_fallback, item, {rest, slots}, next}
-    evaluate({:try, body, handler}, item, pipeline, state)
+  defp match_pattern(item, {matchers, slots}, next, pipeline, state) do
+    evaluate(Bindings.pattern_attempt(item, matchers, slots, next), item, pipeline, state)
   end
 
   defp run_pattern_body({:body, body, current}, scope, pipeline, state),
@@ -1242,14 +1237,8 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp call({:definition, params, body, scope} = closure, id, arguments, current, pipeline, state) do
-    functions =
-      Enum.zip_reduce(params, arguments, Map.put(scope.functions, id, closure), fn slot,
-                                                                                   arg,
-                                                                                   acc ->
-        Map.put(acc, slot, {:argument, arg, state.scope})
-      end)
-
-    in_scope(body, current, pipeline, %{scope | functions: functions}, state)
+    scope = Bindings.definition_scope(scope, id, closure, params, arguments, state.scope)
+    in_scope(body, current, pipeline, scope, state)
   end
 
   defp build_object([], object, _current, pipeline, state),

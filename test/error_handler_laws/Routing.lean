@@ -68,6 +68,15 @@ theorem uncaught_without_active_handler (pipeline : List Term) (pending : Term)
   rw [skip_inactive pipeline .nil inactive]
   simp [«active_boundary/1»]
 
+theorem installed_handler_law (id handler pipeline pending context : Term) :
+    «installed_handler_restores_context:ensures/5» id handler pipeline pending context = .ok Term.true := by
+  have routed := routes_first_active_handler [] pipeline [] pending id handler context (by simp) (by simp)
+  simp only [List.foldr_nil] at routed
+  unfold «installed_handler_restores_context:ensures/5» «install/5»
+  change («unwind/2» (.cons (boundary id) pipeline) (.cons (handlerFrame id handler context) pending) >>= _) = _
+  rw [routed, Lynx.Except.ok_bind]
+  simp [caught, Erlang.erlang.«=:=/2»]
+
 theorem catches_inner_handler_law (id handler context outerId outerHandler remaining : Term) :
     «catches_inner_handler:ensures/6» id handler context outerId outerHandler remaining = .ok Term.true := by
   unfold «catches_inner_handler:ensures/6»

@@ -7,6 +7,39 @@ defmodule BeamJQ.BindingLawsTest do
   laws "resolved variable bindings" do
     postlude("binding_laws")
 
+    law(
+      definition_keeps_body_variables_and_captures_caller(
+        id,
+        slot,
+        closure,
+        filter,
+        caller,
+        variables
+      ),
+      expects:
+        case Bindings.definition_scope(
+               %{functions: %{}, variables: variables},
+               id,
+               closure,
+               [slot],
+               [filter],
+               caller
+             ) do
+          %{functions: functions, variables: body_variables} ->
+            functions === Map.put(%{id => closure}, slot, {:argument, filter, caller}) and
+              body_variables === variables
+        end,
+      proof: ~LEAN"exact definition_scope_law _ _ _ _ _ _"
+    )
+
+    law(pattern_retry_keeps_the_original_item(item, matcher, following, rest, slots, next),
+      expects:
+        Bindings.pattern_attempt(item, [matcher, following | rest], slots, next) ===
+          {:try, {:pattern_match, matcher, slots, next},
+           {:pattern_fallback, item, {[following | rest], slots}, next}},
+      proof: ~LEAN"exact pattern_retry_law _ _ _ _ _ _"
+    )
+
     law(reads_bound_value(variables, slot, value, origin),
       requires: is_map(variables),
       expects:

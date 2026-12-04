@@ -5054,6 +5054,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp definition_cases do
     [
       test(
+        "a definition and its filter argument retain different lexical bindings",
+        "1 as $x | def body(f): [$x, (9 as $x | f)]; 2 as $x | body($x)",
+        [[1, 2]]
+      ),
+      test(
         "a zero-argument filter uses the input at the call site",
         "def increment: .+1; [increment, 10 | increment]",
         [[2, 11]]

@@ -9,6 +9,14 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     termination_suffix(&ErrorHandler.active_boundary/1, ~LEAN"partial_fixpoint")
     termination_suffix(&ErrorHandler.pending_boundary/2, ~LEAN"partial_fixpoint")
 
+    law(installed_handler_restores_context(id, handler, pipeline, pending, context),
+      expects:
+        case ErrorHandler.install(id, handler, pipeline, pending, context) do
+          {active, jobs} -> ErrorHandler.unwind(active, jobs)
+        end === {:caught, handler, pipeline, context, pending},
+      proof: ~LEAN"exact installed_handler_law _ _ _ _ _"
+    )
+
     law(catches_inner_handler(id, handler, context, outer_id, outer_handler, remaining),
       expects:
         ErrorHandler.unwind(

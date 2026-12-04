@@ -1,6 +1,11 @@
 defmodule BeamJQ.Evaluator.ErrorHandler do
   @moduledoc false
 
+  def install(id, handler, pipeline, pending, context) do
+    boundary = {:handler_boundary, id}
+    {[boundary | pipeline], [{boundary, handler, context} | pending]}
+  end
+
   def unwind(pipeline, pending) do
     case active_boundary(pipeline) do
       [] ->
