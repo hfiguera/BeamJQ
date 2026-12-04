@@ -34,7 +34,9 @@ defmodule BeamJQ.Program do
   @type filter ::
           :identity
           | :empty
+          | :explode
           | :flatten
+          | :implode
           | :inputs
           | :iterate
           | :keys

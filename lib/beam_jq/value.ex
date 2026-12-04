@@ -6,6 +6,7 @@ defmodule BeamJQ.Value do
   alias BeamJQ.{Number, Object, RuntimeError}
 
   @array_index_limit 2_147_483_648
+  @replacement_codepoint 0xFFFD
 
   def type(nil), do: "null"
   def type(value) when is_boolean(value), do: "boolean"
@@ -71,6 +72,39 @@ defmodule BeamJQ.Value do
 
   def trim(_direction, _value),
     do: {:error, RuntimeError.from_value("trim input must be a string")}
+
+  def explode(string) when is_binary(string) do
+    codepoints = for <<codepoint::utf8 <- string>>, do: {:number, codepoint}
+    {:ok, {:array, codepoints}}
+  end
+
+  def explode(_value),
+    do: {:error, RuntimeError.from_value("explode input must be a string")}
+
+  def implode({:array, items}), do: implode(items)
+  def implode(items) when is_list(items), do: implode(items, [])
+  def implode(_value), do: {:error, RuntimeError.from_value("implode input must be an array")}
+
+  defp implode([], characters), do: {:ok, characters |> Enum.reverse() |> IO.iodata_to_binary()}
+
+  defp implode([value | rest], characters) do
+    case codepoint(value) do
+      :invalid -> {:error, RuntimeError.invalid_codepoint(value)}
+      codepoint -> implode(rest, [<<codepoint::utf8>> | characters])
+    end
+  end
+
+  defp codepoint(value) when is_numeric(value), do: normalize_codepoint(Number.double(value))
+  defp codepoint(_value), do: :invalid
+
+  defp normalize_codepoint(:nan), do: :invalid
+
+  defp normalize_codepoint(number) when is_number(number) and number > -1 and number < 0x110000 do
+    codepoint = trunc(number)
+    if codepoint in 0xD800..0xDFFF, do: @replacement_codepoint, else: codepoint
+  end
+
+  defp normalize_codepoint(_number), do: @replacement_codepoint
 
   def string_indices(_string, ""), do: {:array, []}
 

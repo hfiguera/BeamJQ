@@ -232,6 +232,14 @@ Enum.to_list(BeamJQ.stream(program, ["  *hello world*  "]))
 # => ["hello world"]
 ```
 
+Use `explode` to turn a string into an array of Unicode codepoints. Use `implode` to turn an array of numbers back into a string. `implode` truncates fractional values toward zero and uses the replacement character U+FFFD for out-of-range codepoints and UTF-16 surrogates.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[explode, (explode | implode)]")
+Enum.to_list(BeamJQ.stream(program, ["é💡"]))
+# => [[[233, 128161], "é💡"]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

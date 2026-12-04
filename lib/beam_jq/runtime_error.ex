@@ -121,6 +121,13 @@ defmodule BeamJQ.RuntimeError do
   def invalid_containment(left, right),
     do: invalid_operands(left, right, "cannot have their containment checked")
 
+  @doc false
+  def invalid_codepoint(value) do
+    %__MODULE__{
+      message: "#{describe(value)} can't be imploded, unicode codepoint needs to be numeric"
+    }
+  end
+
   defp invalid_operands(left, right, description) do
     %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
   end

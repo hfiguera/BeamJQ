@@ -112,6 +112,12 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:keys, current, pipeline, state),
     do: emit_operation(Value.keys(current), pipeline, state)
 
+  defp evaluate(:explode, current, pipeline, state),
+    do: emit_operation(Value.explode(current), pipeline, state)
+
+  defp evaluate(:implode, current, pipeline, state),
+    do: emit_operation(Value.implode(current), pipeline, state)
+
   # A computed number keeps its jq identity if its magnitude is already unchanged.
   defp evaluate(:length, {:number, _} = current, pipeline, state),
     do: emit(Number.absolute(current), pipeline, state)
@@ -313,7 +319,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:array, filter}, current, pipeline, state) do
-    collection = isolate(filter, current, [], state)
+    collection = isolate(filter, current, [], state, context(state))
     {result, source} = collect_array(collection, [])
     state = %{state | source: source}
 

@@ -48,13 +48,214 @@ defmodule BeamJQ.Compatibility.Supplemental do
         position_cases() ++
         search_cases() ++
         containment_cases() ++
-        string_predicate_cases() ++ string_trim_cases() ++ trim_cases(),
+        string_predicate_cases() ++ string_trim_cases() ++ trim_cases() ++ codepoint_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp codepoint_cases do
+    valid_boundaries = [
+      0,
+      127,
+      128,
+      2047,
+      2048,
+      55_295,
+      57_344,
+      65_534,
+      65_535,
+      65_536,
+      1_114_110,
+      1_114_111
+    ]
+
+    replacement = 65_533
+
+    [
+      test(
+        "explode returns an array of codepoints for each input string",
+        "explode",
+        [[102, 111, 111, 98, 97, 114], [233, 128_161], []],
+        inputs: ["foobar", "é💡", ""]
+      ),
+      test(
+        "explode separates combining marks, joiners, and flag codepoints",
+        "explode",
+        [[101, 769, 128_105, 8205, 128_187, 127_468, 127_463]],
+        inputs: ["e\u0301👩‍💻🇬🇧"]
+      ),
+      test(
+        "explode preserves null bytes and other control codepoints",
+        "explode",
+        [[97, 0, 98, 9, 10, 13, 127]],
+        inputs: ["a\0b\t\n\r\u007F"]
+      ),
+      test(
+        "explode emits jq numbers rather than exact decimal literals",
+        ~S'["A" | explode | (.[0] == 65.000000000000001), (.[0] == 65.01)]',
+        [[true, false]]
+      ),
+      test(
+        "implode combines valid codepoints from arrays and emits an empty string for an empty array",
+        "implode",
+        ["foobar", "é💡", "a\0b\n", ""],
+        inputs: [[102, 111, 111, 98, 97, 114], [233, 128_161], [97, 0, 98, 10], []]
+      ),
+      test(
+        "implode accepts codepoints at UTF-8 width boundaries and Unicode noncharacters",
+        "implode | explode",
+        [valid_boundaries],
+        inputs: [valid_boundaries]
+      ),
+      test(
+        "implode truncates toward zero before checking the codepoint range",
+        "implode | explode",
+        [
+          [
+            replacement,
+            0,
+            1,
+            1,
+            65,
+            55_295,
+            replacement,
+            replacement,
+            57_344,
+            1_114_111,
+            replacement
+          ]
+        ],
+        inputs: [
+          [
+            -1.1,
+            -0.99,
+            1.1,
+            1.9,
+            65.99,
+            55_295.9,
+            55_296,
+            57_343.99,
+            57_344,
+            1_114_111.99,
+            1_114_112
+          ]
+        ]
+      ),
+      test(
+        "implode replaces negative, surrogate, and oversized codepoints",
+        "implode | explode",
+        [
+          [
+            replacement,
+            0,
+            1,
+            2,
+            3,
+            1_114_111,
+            replacement,
+            55_295,
+            replacement,
+            replacement,
+            57_344,
+            1,
+            1
+          ]
+        ],
+        inputs: [[-1, 0, 1, 2, 3, 1_114_111, 1_114_112, 55_295, 55_296, 57_343, 57_344, 1.1, 1.9]]
+      ),
+      test(
+        "implode replaces infinite and very large numeric values",
+        "[-1e308*1e308,1e308*1e308,1e300,4294967296,-2147483649] | implode | explode",
+        [List.duplicate(replacement, 5)]
+      ),
+      test(
+        "explode and implode round-trip valid strings without changing their Unicode sequence",
+        "explode | implode",
+        ["", "abc", "e\u0301é", "👩‍💻🇬🇧", "\0a\n\0"],
+        inputs: ["", "abc", "e\u0301é", "👩‍💻🇬🇧", "\0a\n\0"]
+      ),
+      test(
+        "nonstring explode and nonarray implode inputs raise the pinned errors",
+        "[try explode catch ., try implode catch .]",
+        [
+          ["explode input must be a string", "implode input must be an array"],
+          ["explode input must be a string", "implode input must be an array"],
+          ["explode input must be a string", "implode input must be an array"],
+          ["explode input must be a string", "implode input must be an array"],
+          ["explode input must be a string", ""],
+          [[97], "implode input must be an array"]
+        ],
+        inputs: [nil, false, 1, %{}, [], "a"]
+      ),
+      test(
+        "implode reports the first nonnumeric element with its type and value",
+        "try implode catch .",
+        [
+          ~S|string ("bad") can't be imploded, unicode codepoint needs to be numeric|,
+          "null (null) can't be imploded, unicode codepoint needs to be numeric",
+          "boolean (true) can't be imploded, unicode codepoint needs to be numeric",
+          "array ([]) can't be imploded, unicode codepoint needs to be numeric",
+          "object ({}) can't be imploded, unicode codepoint needs to be numeric"
+        ],
+        inputs: [[65, "bad", false], [nil], [true], [[]], [%{}]]
+      ),
+      test(
+        "implode rejects NaN instead of treating it as an out-of-range number",
+        "try ([65,0*(1e308*1e308),66] | implode) catch .",
+        ["number (null) can't be imploded, unicode codepoint needs to be numeric"]
+      ),
+      test(
+        "constructed arrays and arithmetic results can be imploded",
+        ~S'[("abz" | explode | map(. - 32) | implode), ([range(65;68)] | implode)]',
+        [["ABZ", "ABC"]]
+      ),
+      test(
+        "both conversions can be used with the shared input cursor",
+        "(first(inputs) | explode), (first(inputs) | implode), .",
+        [[233], "A💡", 0],
+        inputs: [0, "é", [65, 128_161]]
+      ),
+      test(
+        "caller definitions shadow only the matching codepoint filter",
+        ~S'def explode: "local"; [explode, ([65] | implode)]',
+        [["local", "A"]]
+      ),
+      test(
+        "round trips create a new value in path expressions even when it compares equal",
+        ~S'[try path(.a | explode | implode) catch ., try path(.b | implode | explode) catch .]',
+        [
+          [
+            ~S'Invalid path expression with result "é"',
+            "Invalid path expression with result [233]"
+          ]
+        ],
+        inputs: [%{"a" => "é", "b" => [233]}]
+      ),
+      test(
+        "path navigation through conversion results reports the generated value",
+        "[try path(.text | explode | .[0]) catch ., try path(.codepoints | implode | .[0:1]) catch .]",
+        [
+          [
+            "Invalid path expression near attempt to access element 0 of [65]",
+            ~S'Invalid path expression near attempt to access element {"start":0,"end":1} of "A"'
+          ]
+        ],
+        inputs: [%{"text" => "A", "codepoints" => [65]}]
+      ),
+      test(
+        "array construction checks paths while collecting codepoints",
+        "try path(explode | [.[]] | implode) catch .",
+        [
+          "Invalid path expression near attempt to iterate through [97,98,99]",
+          "Invalid path expression near attempt to iterate through []"
+        ],
+        inputs: ["abc", ""]
+      )
+    ]
   end
 
   defp trim_cases do
