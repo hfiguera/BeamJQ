@@ -42,13 +42,183 @@ defmodule BeamJQ.Compatibility.Supplemental do
         extrema_by_cases() ++
         add_cases() ++
         quantifier_cases() ++
-        flatten_cases() ++ range_cases() ++ limit_cases() ++ position_cases() ++ search_cases(),
+        flatten_cases() ++
+        range_cases() ++
+        limit_cases() ++ position_cases() ++ search_cases() ++ containment_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp containment_cases do
+    [
+      test(
+        "contains and inside check substrings in opposite directions",
+        ~S'[contains("bar"), inside("bar"), contains(""), inside("")]',
+        [[true, false, true, false], [false, true, true, true], [true, true, true, false]],
+        inputs: ["foobar", "", "bar"]
+      ),
+      test(
+        "string containment uses exact UTF-8 matches and supports embedded null characters",
+        ~S'[contains("é"), contains("é"), contains("💡"), contains("\u0000💡"), contains("É")]',
+        [[true, true, true, true, false], [false, true, false, false, false]],
+        inputs: ["e\u0301é\0💡", "e\u0301"]
+      ),
+      test(
+        "inside matches a substring after an embedded null",
+        ~S'inside("ab\u0000cd")',
+        [true, true, true, false],
+        inputs: ["cd", "b\0c", "", "\0x"]
+      ),
+      test(
+        "array containment ignores order and can reuse one element for several matches",
+        "[contains([2,1]), contains([1,1,1]), contains([3]), contains([])]",
+        [[true, true, false, true], [false, true, false, true], [false, false, false, true]],
+        inputs: [[1, 2], [1], []]
+      ),
+      test(
+        "array containment matches recursively, including substrings inside array elements",
+        ~S'[contains(["foo","bar"]), contains([["bar"]]), contains(["FOO"])]',
+        [[true, false, false], [false, true, false]],
+        inputs: [["foobar"], [["foobar"]]]
+      ),
+      test(
+        "inside checks array elements against each containing array",
+        ~S'[inside(["foobar"]), inside(["foobaz","barn"]), inside(["baz"]), inside([])]',
+        [[true, true, false, false], [true, true, true, true]],
+        inputs: [["foo", "bar"], []]
+      ),
+      test(
+        "object containment checks the requested fields recursively",
+        ~S'[contains({foo:12,bar:[{tag:"blue"}]}), contains({foo:12,bar:[{tag:"red"}]}), contains({bar:[]}), contains({})]',
+        [[true, false, true, true], [false, false, true, true]],
+        inputs: [
+          %{"foo" => 12, "bar" => [%{"tag" => "dark blue", "active" => true}], "other" => false},
+          %{"foo" => "12", "bar" => []}
+        ]
+      ),
+      test(
+        "object containment distinguishes an absent field from a null value",
+        "[contains({x:null}), contains({x:false}), contains({x:[]}), contains({x:{}})]",
+        [[false, false, false, false], [true, false, false, false], [false, true, false, false]],
+        inputs: [%{}, %{"x" => nil}, %{"x" => false}]
+      ),
+      test(
+        "inside accepts nested objects with additional keys in the container",
+        ~S'[inside({x:{name:"long name",extra:false},added:true}), inside({x:{name:7}}), inside({})]',
+        [[true, false, false], [true, true, true]],
+        inputs: [%{"x" => %{"name" => "name"}}, %{}]
+      ),
+      test(
+        "nested type mismatches return false and allow other candidates",
+        ~S'[contains([1]), contains(["1"]), contains([true]), contains([false]), contains([null])]',
+        [[true, true, true, true, true], [false, true, false, true, false]],
+        inputs: [[%{}, "1", false, nil, true, 1], ["1", false]]
+      ),
+      test(
+        "top-level type errors identify the operands in containment order",
+        ~S'[try contains(1) catch ., try inside(1) catch ., try contains([]) catch ., try inside([]) catch .]',
+        [
+          [
+            ~S'string ("str") and number (1) cannot have their containment checked',
+            ~S'number (1) and string ("str") cannot have their containment checked',
+            ~S'string ("str") and array ([]) cannot have their containment checked',
+            ~S'array ([]) and string ("str") cannot have their containment checked'
+          ]
+        ],
+        inputs: ["str"]
+      ),
+      test(
+        "equal booleans and null contain themselves and unequal boolean kinds raise",
+        "[(true | contains(true)), (false | inside(false)), (null | contains(null)), try (false | contains(true)) catch ., try (true | inside(false)) catch .]",
+        [
+          [
+            true,
+            true,
+            true,
+            "boolean (false) and boolean (true) cannot have their containment checked",
+            "boolean (false) and boolean (true) cannot have their containment checked"
+          ]
+        ]
+      ),
+      test(
+        "numeric containment uses jq equality for literals, computed doubles, and NaN",
+        "(0*(1e308*1e308)) as $nan | [(9007199254740993 | contains(9007199254740992)), (9007199254740993 | inside(9007199254740992+0)), ($nan | contains($nan)), (1 | inside(1.0))]",
+        [[false, true, false, true]]
+      ),
+      test(
+        "each containment argument result compares with the same original input",
+        "[contains((. - 1, ., empty)), inside((., . + 1, . - 1))]",
+        [[false, true, true, false, false]],
+        inputs: [5]
+      ),
+      test(
+        "empty arguments emit no output and argument errors propagate",
+        ~S'[contains(empty), inside(empty), try contains(error("pattern")) catch ., try inside(error("container")) catch .]',
+        [["pattern", "container"]]
+      ),
+      test(
+        "containment uses caller variables and filter parameters",
+        ~S'.needle as $needle | def test(f): contains(f); [(.text | test($needle)), ($needle | inside("dark blue"))]',
+        [[true, true]],
+        inputs: [%{"text" => "light blue", "needle" => "blue"}]
+      ),
+      test(
+        "both forms share the input cursor with later filters",
+        "contains(first(inputs)), inside(first(inputs)), [inputs]",
+        [true, false, ["rest"]],
+        inputs: ["foobar", "bar", "foo", "rest"]
+      ),
+      test(
+        "inside keeps using the original input as each new container is generated",
+        "inside(inputs), .",
+        [false, true, true, "foo"],
+        inputs: ["foo", "bar", "foobar", "foods"]
+      ),
+      test(
+        "user definitions can shadow contains without changing the built-in inside",
+        "def contains(f): false; [contains(.), inside(.)]",
+        [[false, true]],
+        inputs: [%{"x" => [1, 2]}]
+      ),
+      test(
+        "containment keeps jq path context for identity booleans and computed results",
+        "[path(.flag | contains(.)), path(.flag | inside(.)), try path(contains({})) catch ., try path(inside(.)) catch .]",
+        [
+          [
+            ["flag"],
+            ["flag"],
+            "Invalid path expression with result true",
+            "Invalid path expression with result true"
+          ]
+        ],
+        inputs: [%{"flag" => true}]
+      ),
+      test(
+        "inside evaluates its argument along the enclosing path",
+        "[try path(inside([.] | .[0])) catch ., try path(contains([.] | .[0])) catch .]",
+        [["Invalid path expression near attempt to access element 0 of [true]", []]],
+        inputs: [true]
+      ),
+      test(
+        "containment stops at an unmatched element or field without traversing a deeper branch",
+        "reduce range(10001) as $i ([]; [.]) as $deep | [([0,$deep] | contains([1,$deep])), ({a:0,z:$deep} | contains({a:1,z:$deep}))]",
+        [[false, false]]
+      ),
+      test(
+        "containment enforces the reference depth limit for arrays",
+        "(reduce range(10000) as $i ([]; [.])) as $at_limit | ($at_limit | contains($at_limit)), ([$at_limit] as $deep | $deep | [try contains($deep) catch ., try inside($deep) catch .])",
+        [true, List.duplicate("Containment check too deep", 2)]
+      ),
+      test(
+        "containment enforces the reference depth limit for missing object fields",
+        "reduce range(10000) as $i ([{}, {missing:1}]; [{a:.[0]}, {a:.[1]}]) | .[1] as $pattern | .[0] | try contains($pattern) catch .",
+        ["Containment check too deep"]
+      )
+    ]
   end
 
   defp search_cases do

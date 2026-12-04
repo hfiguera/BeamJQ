@@ -207,6 +207,13 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"rindex", 1}, [pattern]),
     do: {:ok, {:pipe, {:indices, pattern}, {:pipe, {:slice, -1, nil}, {:access, 0}}}}
 
+  defp resolve_builtin({"contains", 1}, [pattern]), do: {:ok, {:contains, pattern}}
+
+  defp resolve_builtin({"inside", 1}, [container]) do
+    slot = make_ref()
+    {:ok, {:bind, slot, :identity, {:pipe, container, {:contains, {:variable, slot}}}}}
+  end
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do

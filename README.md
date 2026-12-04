@@ -199,6 +199,15 @@ Enum.to_list(BeamJQ.stream(program, ["éababa"]))
 # => [[1, 3, [1, 3]]]
 ```
 
+Use `contains(pattern)` to test whether the input contains a value, and `inside(container)` to test the reverse. Strings match substrings. For arrays, each requested element must be contained in some input element. Matches can reuse input elements in any order. For objects, each requested key must exist, and its value must recursively match. Numbers use equality. Different kinds at the top level raise an error, including when comparing `true` with `false`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'contains({tags: ["blue"]})')
+input = %{"tags" => ["dark blue", "green"], "active" => true}
+Enum.to_list(BeamJQ.stream(program, [input]))
+# => [true]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

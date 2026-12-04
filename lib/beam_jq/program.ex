@@ -68,6 +68,7 @@ defmodule BeamJQ.Program do
           | {:last, filter()}
           | {:nth, filter(), filter()}
           | {:indices, filter()}
+          | {:contains, filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

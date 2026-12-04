@@ -5,6 +5,7 @@ defmodule BeamJQ.Evaluator do
 
   alias BeamJQ.{
     Comparison,
+    Containment,
     Decimal,
     Flatten,
     Number,
@@ -189,6 +190,10 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:indices, pattern}, current, pipeline, state) do
     subexpression(pattern, current, [{:indices_result, current} | pipeline], state)
+  end
+
+  defp evaluate({:contains, pattern}, current, pipeline, state) do
+    subexpression(pattern, current, [{:contains_result, current} | pipeline], state)
   end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
@@ -511,6 +516,10 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(pattern, [{:indices_result, current} | pipeline], state) do
     access_path(current, indices_key(current, pattern), false, pipeline, state)
+  end
+
+  defp emit(pattern, [{:contains_result, current} | pipeline], state) do
+    emit_operation(Containment.check(current, pattern), pipeline, state)
   end
 
   defp emit(key, [{:has_result, current} | pipeline], state) do
