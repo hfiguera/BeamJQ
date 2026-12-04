@@ -436,7 +436,7 @@ defmodule BeamJQ.Compiler do
 
   defp parse_number(literal) do
     case Integer.parse(literal) do
-      {number, ""} -> {:ok, number}
+      {number, ""} -> {:ok, Decimal.new(literal, number)}
       _ -> parse_float(literal)
     end
   end

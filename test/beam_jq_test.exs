@@ -125,6 +125,17 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "extrema report comparison depth errors only when comparing multiple candidates" do
+    too_deep = Enum.reduce(1..10_001, [], fn _, value -> [value] end)
+
+    for filter <- ["min", "max", "min_by(.)", "max_by(.)"] do
+      assert {:ok, program} = BeamJQ.compile("try (#{filter} | length) catch .")
+
+      assert Enum.to_list(BeamJQ.stream(program, [[too_deep], [too_deep, too_deep]])) ==
+               [1, "Comparison too deep"]
+    end
+  end
+
   test "ordering preserves input order for NaN keys and compares slices by contents" do
     assert {:ok, program} =
              BeamJQ.compile(

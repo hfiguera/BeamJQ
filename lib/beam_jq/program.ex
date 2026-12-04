@@ -56,8 +56,8 @@ defmodule BeamJQ.Program do
           | {:setpath, filter(), filter()}
           | {:delpaths, filter()}
           | {:has, filter()}
-          | {:order, :sort | :unique}
-          | {:order_by, :sort | :group | :unique, filter()}
+          | {:order, :sort | :unique | :min | :max}
+          | {:order_by, :sort | :group | :unique | :min | :max, filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

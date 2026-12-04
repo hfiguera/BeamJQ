@@ -3,27 +3,63 @@ defmodule BeamJQ.Ordering do
 
   alias BeamJQ.{Comparison, RuntimeError}
 
+  @extrema [:min, :max]
+
   def order(mode, {:array, items}), do: order(mode, items)
+
+  def order(mode, items) when is_list(items) and mode in @extrema,
+    do: extremum(mode, items, items)
 
   def order(mode, items) when is_list(items) do
     sort_entries(mode, Enum.map(items, &{&1, &1}))
   end
 
+  def order(mode, value) when mode in @extrema,
+    do: {:error, RuntimeError.invalid_extremum(value, value)}
+
   def order(_mode, value), do: {:error, RuntimeError.invalid_order(value)}
 
   def order_by(mode, {:array, items}, keys), do: order_by(mode, items, keys)
+
+  def order_by(mode, items, {:array, keys}) when is_list(items) and mode in @extrema,
+    do: extremum(mode, items, keys)
 
   def order_by(mode, items, {:array, keys}) when is_list(items) do
     sort_entries(mode, Enum.zip(keys, items))
   end
 
+  def order_by(mode, value, keys) when mode in @extrema,
+    do: {:error, RuntimeError.invalid_extremum(value, keys)}
+
   def order_by(_mode, value, keys), do: {:error, RuntimeError.invalid_order(value, keys)}
+
+  defp extremum(_mode, [], []), do: {:ok, nil}
+
+  defp extremum(mode, [first | items], [key | keys]),
+    do: extremum(mode, items, keys, {key, first})
+
+  defp extremum(_mode, [], [], {_key, value}), do: {:ok, value}
+
+  defp extremum(mode, [value | items], [key | keys], {best_key, _} = best) do
+    case Comparison.compare_bounded(key, best_key) do
+      :too_deep ->
+        {:error, RuntimeError.comparison_too_deep()}
+
+      comparison ->
+        selected = if preferable?(mode, comparison), do: {key, value}, else: best
+        extremum(mode, items, keys, selected)
+    end
+  end
+
+  # jq keeps the first minimum and the last maximum on ties.
+  defp preferable?(:min, comparison), do: comparison == :lt
+  defp preferable?(:max, comparison), do: comparison != :lt
 
   defp sort_entries(mode, entries) do
     sorted = Enum.sort(entries, &in_order?/2)
     {:ok, {:array, collect(mode, sorted)}}
   catch
-    :comparison_too_deep -> {:error, %RuntimeError{message: "Comparison too deep"}}
+    :comparison_too_deep -> {:error, RuntimeError.comparison_too_deep()}
     :equality_too_deep -> {:error, %RuntimeError{message: "Equality check too deep"}}
   end
 

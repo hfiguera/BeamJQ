@@ -104,6 +104,14 @@ defmodule BeamJQ.RuntimeError do
   end
 
   @doc false
+  def invalid_extremum(value, keys) do
+    %__MODULE__{message: "#{describe(value)} and #{describe(keys)} cannot be iterated over"}
+  end
+
+  @doc false
+  def comparison_too_deep, do: %__MODULE__{message: "Comparison too deep"}
+
+  @doc false
   def invalid_arithmetic(left, right, description) do
     %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
   end

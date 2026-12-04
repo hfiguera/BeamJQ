@@ -35,7 +35,7 @@ defmodule BeamJQ.Number do
 
   def double({:number, value}) when is_integer(value), do: :erlang.float(value)
   def double({:number, value}), do: value
-  def double({:decimal, _, _, _, _} = value), do: Decimal.to_float(value)
+  def double({:decimal, _, _, _, _} = value), do: double(Decimal.value(value))
   def double(value) when is_float(value), do: value
   def double(value) when value > @max_float, do: :positive_infinity
   def double(value) when value < -@max_float, do: :negative_infinity

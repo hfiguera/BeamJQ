@@ -6,6 +6,8 @@ defmodule BeamJQ.Resolver do
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
     {"length", 0} => :length,
+    {"max", 0} => {:order, :max},
+    {"min", 0} => {:order, :min},
     {"not", 0} => :not,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"sort", 0} => {:order, :sort},
@@ -169,6 +171,8 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"sort_by", 1}, [key]), do: {:ok, order_filter(:sort, key)}
   defp resolve_builtin({"group_by", 1}, [key]), do: {:ok, order_filter(:group, key)}
   defp resolve_builtin({"unique_by", 1}, [key]), do: {:ok, order_filter(:unique, key)}
+  defp resolve_builtin({"min_by", 1}, [key]), do: {:ok, order_filter(:min, key)}
+  defp resolve_builtin({"max_by", 1}, [key]), do: {:ok, order_filter(:max, key)}
 
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 

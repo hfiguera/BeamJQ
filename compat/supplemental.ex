@@ -33,13 +33,220 @@ defmodule BeamJQ.Compatibility.Supplemental do
         length_cases() ++
         type_cases() ++
         keys_cases() ++
-        has_cases() ++ sort_cases() ++ sort_by_cases() ++ group_by_cases() ++ unique_cases(),
+        has_cases() ++
+        sort_cases() ++
+        sort_by_cases() ++
+        group_by_cases() ++ unique_cases() ++ extrema_cases() ++ extrema_by_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp extrema_cases do
+    [
+      test("min and max select the extremes of an unsorted array", "[min,max]", [[-2, 8]],
+        inputs: [[3, 8, 0, -2, 4]]
+      ),
+      test(
+        "min and max follow jq's order across JSON types",
+        "[min,max]",
+        [[nil, %{"a" => 1}]],
+        inputs: [[%{"a" => 1}, "a", [1], true, 0, nil, false]]
+      ),
+      test("min and max return null on an empty array", "[min,max]", [[nil, nil]], inputs: [[]]),
+      test("min and max both return the sole element", "[min,max]", [[%{"a" => 1}, %{"a" => 1}]],
+        inputs: [[%{"a" => 1}]]
+      ),
+      test(
+        "min and max compare strings by Unicode codepoint order",
+        "[min,max]",
+        [["A", "💡"]],
+        inputs: [["𐀀", "é", "A", "e\u0301", "💡"]]
+      ),
+      test(
+        "min and max compare nested array values lexicographically",
+        "[min,max]",
+        [[[], [1, 2]]],
+        inputs: [[[1], [1, nil], [], [1, 2], [0, 3]]]
+      ),
+      test(
+        "min and max compare object key sets before their values",
+        "[min,max]",
+        [[%{"a" => 9}, %{"b" => 0}]],
+        inputs: [[%{"b" => 0}, %{"a" => 1, "b" => 3}, %{"a" => 9}]]
+      ),
+      test(
+        "min keeps the first tied value and max keeps the last",
+        "[{b:2,a:1},{a:1,b:2}] | [(min | [.[]]), (max | [.[]])]",
+        [[[2, 1], [1, 2]]]
+      ),
+      test(
+        "min and max preserve the exact values of large literal integers",
+        "[9007199254740993, 9007199254740992] | [min,max]",
+        [[9_007_199_254_740_992, 9_007_199_254_740_993]]
+      ),
+      test(
+        "min and max select negative and positive infinities",
+        "[1e308*1e308, -1e308*1e308, 0] | [(min < -1e308), (max > 1e308)]",
+        [[true, true]]
+      ),
+      test(
+        "min considers NaN smaller than other numbers and max chooses a finite number",
+        "[1, (0*(1e308*1e308)), -1] | [(min | type), min, max]",
+        [["number", nil, 1]]
+      ),
+      test(
+        "min reports the pinned error for scalar inputs",
+        "min",
+        [],
+        inputs: [2],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): number (2) and number (2) cannot be iterated over\n"
+      ),
+      test(
+        "max rejects objects even when their values can be compared",
+        ~S'try max catch .',
+        [~S'object ({"a":1}) and object ({"a":1}) cannot be iterated over'],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "min preserves the path of a selected input reference",
+        "path([.] | min)",
+        [[]],
+        inputs: [%{"a" => 1}]
+      ),
+      test(
+        "min rejects an independent integer literal as the input path",
+        "try path([2] | min) catch .",
+        ["Invalid path expression with result 2"],
+        inputs: [2]
+      ),
+      test(
+        "max rejects an independently constructed object as the input path",
+        "{a:1} | try path([{a:1}] | max) catch .",
+        [~S'Invalid path expression with result {"a":1}']
+      ),
+      test(
+        "a user-defined min shadows the builtin without changing min_by",
+        "def min: 42; [min, min_by(.)]",
+        [[42, 1]],
+        inputs: [[3, 1, 2]]
+      )
+    ]
+  end
+
+  defp extrema_by_cases do
+    [
+      test(
+        "min_by and max_by return entire elements selected by their keys",
+        "[(min_by(.rank)), (max_by(.rank))]",
+        [[%{"id" => "low", "rank" => 1}, %{"id" => "high", "rank" => 9}]],
+        inputs: [
+          [
+            %{"id" => "high", "rank" => 9},
+            %{"id" => "low", "rank" => 1},
+            %{"id" => "mid", "rank" => 2}
+          ]
+        ]
+      ),
+      test(
+        "min_by keeps the first tied element and max_by keeps the last",
+        "[(min_by(.rank) | .id), (max_by(.rank) | .id)]",
+        [["first", "last"]],
+        inputs: [[%{"id" => "first", "rank" => 2}, %{"id" => "last", "rank" => 2}]]
+      ),
+      test(
+        "min_by and max_by use subsequent results to break key ties",
+        "[(min_by(.rank,.score) | .id), (max_by(.rank,.score) | .id)]",
+        [["low", "high"]],
+        inputs: [
+          [
+            %{"id" => "mid", "rank" => 1, "score" => 3},
+            %{"id" => "high", "rank" => 1, "score" => 8},
+            %{"id" => "low", "rank" => 1, "score" => 2}
+          ]
+        ]
+      ),
+      test(
+        "min_by and max_by distinguish empty keys from keys containing null",
+        "[(min_by(if . == 2 then empty else null end)), (max_by(if . == 2 then empty else null end))]",
+        [[2, 3]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "all-empty key results still select the first and last elements",
+        "[min_by(empty),max_by(empty)]",
+        [[3, 2]],
+        inputs: [[3, 1, 2]]
+      ),
+      test(
+        "keyed extrema return null without evaluating callbacks on empty arrays",
+        ~S'[min_by(error("key")), max_by(error("key"))]',
+        [[nil, nil]],
+        inputs: [[]]
+      ),
+      test(
+        "keyed extrema support filter arguments and caller variables",
+        "-1 as $sign | def choose(f): [min_by(f),max_by(f)]; choose(. * $sign)",
+        [[4, 1]],
+        inputs: [[4, 1, 2]]
+      ),
+      test(
+        "min_by evaluates key filters once per element in input order",
+        "([30,20,10] | min_by(inputs)), [inputs]",
+        [20, []],
+        inputs: [3, 1, 2, 9],
+        null_input: true
+      ),
+      test(
+        "max_by evaluates key filters on the shared cursor",
+        "([30,20,10] | max_by(inputs)), [inputs]",
+        [30, []],
+        inputs: [3, 1, 2, 9],
+        null_input: true
+      ),
+      test(
+        "min_by and max_by still evaluate a later key that raises an error",
+        ~S'[try min_by(if . == 3 then error("min key") else . end) catch ., try max_by(if . == 3 then error("max key") else . end) catch .]',
+        [["min key", "max key"]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "max_by reports a scalar iteration error before evaluating the callback",
+        ~S'try max_by(error("key")) catch .',
+        ["Cannot iterate over null (null)"]
+      ),
+      test(
+        "keyed extrema collect object keys before rejecting a non-array input",
+        "{z:2,a:1} | [try min_by(.) catch ., try max_by(empty) catch .]",
+        [
+          [
+            ~S'object ({"z":2,"a":1}) and array ([[2],[1]]) cannot be iterated over',
+            ~S'object ({"z":2,"a":1}) and array ([[],[]]) cannot be iterated over'
+          ]
+        ]
+      ),
+      test(
+        "keyed extrema compare consecutive NaN keys like jq's linear selection",
+        "(0*(1e308*1e308)) as $n | [{k:$n,id:1},{k:$n,id:2}] | [(min_by(.k) | .id),(max_by(.k) | .id)]",
+        [[2, 1]]
+      ),
+      test(
+        "max_by preserves the identity of a borrowed container",
+        "path([.] | max_by(.rank))",
+        [[]],
+        inputs: [%{"rank" => 1}]
+      ),
+      test(
+        "a user-defined map leaves the builtin extrema key projection unchanged",
+        ~S'def map(f): error("custom"); [min_by(.),max_by(.)]',
+        [[1, 3]],
+        inputs: [[3, 1, 2]]
+      )
+    ]
   end
 
   defp sort_cases do

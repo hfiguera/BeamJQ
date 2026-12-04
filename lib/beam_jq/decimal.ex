@@ -1,16 +1,16 @@
 defmodule BeamJQ.Decimal do
   @moduledoc false
 
-  @type t :: {:decimal, String.t(), integer(), boolean(), float()}
+  @type t :: {:decimal, String.t(), integer(), boolean(), number()}
 
-  def new(source, float) do
+  def new(source, value) do
     {negative?, source} = sign(source)
     [mantissa | power] = String.split(source, ~r/[eE]/, parts: 2)
     [whole | fraction] = String.split(mantissa, ".", parts: 2)
     fraction = List.first(fraction, "")
     exponent = String.to_integer(List.first(power, "0")) - byte_size(fraction)
     digits = String.trim_leading(whole <> fraction, "0")
-    {:decimal, if(digits == "", do: "0", else: digits), exponent, negative?, float}
+    {:decimal, if(digits == "", do: "0", else: digits), exponent, negative?, value}
   end
 
   def from_float(value), do: new(:erlang.float_to_binary(value, [:short]), value)
@@ -18,13 +18,13 @@ defmodule BeamJQ.Decimal do
   defp sign(<<"-", source::binary>>), do: {true, source}
   defp sign(source), do: {false, source}
 
-  def negate({:decimal, "0", exponent, _negative?, _value}),
-    do: {:decimal, "0", exponent, false, 0.0}
+  def negate({:decimal, "0", exponent, _negative?, value}),
+    do: {:decimal, "0", exponent, false, abs(value)}
 
   def negate({:decimal, digits, exponent, negative?, value}),
     do: {:decimal, digits, exponent, not negative?, -value}
 
-  def to_float({:decimal, _digits, _exponent, _negative?, value}), do: value
+  def value({:decimal, _digits, _exponent, _negative?, value}), do: value
 
   def compare(left, right) do
     {left_sign, left_magnitude} = ordering_key(left)

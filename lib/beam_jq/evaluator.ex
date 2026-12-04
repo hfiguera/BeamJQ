@@ -108,7 +108,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:order, mode}, current, pipeline, state),
-    do: emit_operation(Ordering.order(mode, current), pipeline, state)
+    do: emit_order(mode, Ordering.order(mode, current), pipeline, state)
 
   defp evaluate({:order_by, mode, keys}, current, pipeline, state) do
     subexpression(keys, current, [{:order_by_result, mode, current} | pipeline], state)
@@ -432,7 +432,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(keys, [{:order_by_result, mode, current} | pipeline], state) do
-    emit_operation(Ordering.order_by(mode, current, keys), pipeline, state)
+    emit_order(mode, Ordering.order_by(mode, current, keys), pipeline, state)
   end
 
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
@@ -486,6 +486,21 @@ defmodule BeamJQ.Evaluator do
 
   defp emit_operation({:ok, value}, pipeline, state), do: emit_changed(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
+
+  # Extrema return an existing value from the array and can preserve its path identity.
+  defp emit_order(mode, {:ok, value}, pipeline, %{path: {_, expected, _}} = state)
+       when mode in [:min, :max] and value === expected and
+              (is_binary(value) or is_list(value) or is_map(value) or
+                 (is_tuple(value) and elem(value, 0) in [:array, :decimal])) do
+    if :erts_debug.same(value, expected),
+      do: emit(value, pipeline, state),
+      else: emit_changed(value, pipeline, state)
+  end
+
+  defp emit_order(mode, {:ok, value}, pipeline, state) when mode in [:min, :max],
+    do: emit(value, pipeline, state)
+
+  defp emit_order(_mode, result, pipeline, state), do: emit_operation(result, pipeline, state)
 
   defp emit_path_edit({:ok, value}, path, pipeline, state) when path in [[], {:array, []}],
     do: emit(value, pipeline, state)
@@ -851,6 +866,6 @@ defmodule BeamJQ.Evaluator do
 
   defp to_value({:array, items}), do: Enum.map(items, &to_value/1)
   defp to_value({:number, value}), do: Number.to_value(value)
-  defp to_value({:decimal, _, _, _, _} = value), do: Decimal.to_float(value)
+  defp to_value({:decimal, _, _, _, _} = value), do: Decimal.value(value)
   defp to_value(value), do: value
 end

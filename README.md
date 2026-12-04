@@ -151,6 +151,14 @@ Enum.to_list(BeamJQ.stream(program, [["pear", "kiwi", "fig", "banana"]]))
 # => [["fig", "pear", "banana"]]
 ```
 
+Use `min` and `max` to select an array's smallest or largest element. Use `min_by(filter)` and `max_by(filter)` to compare the results of a key filter and return the selected original element. For tied keys, `min_by` keeps the first element and `max_by` keeps the last. All four filters return `null` for an empty array.
+
+```elixir
+{:ok, program} = BeamJQ.compile("max_by(.score) | .name")
+Enum.to_list(BeamJQ.stream(program, [[%{"name" => "Ada", "score" => 4}, %{"name" => "Grace", "score" => 7}]]))
+# => ["Grace"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
