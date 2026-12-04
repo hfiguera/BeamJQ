@@ -82,36 +82,42 @@ def Operation.results (original : Job) (pending : List Job) : Operation → List
   | .emit value | .emitChanged value => through original.pipeline value ++ queueResults pending
   | .evaluate job following => job.results ++ queueResults following
 
-theorem core_step_preserves_outputs (job : Job) (pending : List Job) :
-    ∃ operation : Operation,
-      «step/5» job.filter.encode job.input (encodeFilters job.pipeline)
-        (Term.list (pending.map Job.encode)) job.context = .ok operation.encode ∧
-      operation.results job pending = job.results ++ queueResults pending := by
+def Job.operation (job : Job) (pending : List Job) : Operation :=
+  match job.filter with
+  | .identity => .emit job.input
+  | .empty => .advance
+  | .literal value => .emitChanged value
+  | .pipe left right => .evaluate {job with filter := left, pipeline := right :: job.pipeline} pending
+  | .comma [] => .advance
+  | .comma [last] => .evaluate {job with filter := last} pending
+  | .comma (first :: second :: rest) =>
+    .evaluate {job with filter := first} ({job with filter := .comma (second :: rest)} :: pending)
+
+theorem core_step_evaluates (job : Job) (pending : List Job) :
+    «step/5» job.filter.encode job.input (encodeFilters job.pipeline)
+      (Term.list (pending.map Job.encode)) job.context = .ok (job.operation pending).encode := by
   rcases job with ⟨filter, input, pipeline, context⟩
   cases filter with
-  | identity =>
-    exact ⟨.emit input, rfl, by simp [Operation.results, Job.results, outputs]⟩
-  | empty =>
-    exact ⟨.advance, rfl, by simp [Operation.results, Job.results, outputs]⟩
-  | literal value =>
-    exact ⟨.emitChanged value, rfl, by simp [Operation.results, Job.results, outputs]⟩
-  | pipe left right =>
-    refine ⟨.evaluate ⟨left, input, right :: pipeline, context⟩ pending, rfl, ?_⟩
-    simp [Operation.results, Job.results, outputs, through, List.flatMap_assoc]
   | comma children =>
     cases children with
-    | nil =>
-      exact ⟨.advance, rfl, by simp [Operation.results, Job.results, outputs, outputsMany]⟩
+    | nil => rfl
+    | cons first rest => cases rest <;> rfl
+  | _ => rfl
+
+theorem core_step_preserves_outputs (job : Job) (pending : List Job) :
+    (job.operation pending).results job pending = job.results ++ queueResults pending := by
+  rcases job with ⟨filter, input, pipeline, context⟩
+  cases filter with
+  | identity | empty | literal =>
+    simp [Job.operation, Operation.results, Job.results, outputs]
+  | pipe left right =>
+    simp [Job.operation, Operation.results, Job.results, outputs, through, List.flatMap_assoc]
+  | comma children =>
+    cases children with
+    | nil => simp [Job.operation, Operation.results, Job.results, outputs, outputsMany]
     | cons first rest =>
-      cases rest with
-      | nil =>
-        exact ⟨.evaluate ⟨first, input, pipeline, context⟩ pending, rfl,
-          by simp [Operation.results, Job.results, outputs, outputsMany]⟩
-      | cons second rest =>
-        let next : Job := ⟨first, input, pipeline, context⟩
-        let later : Job := ⟨.comma (second :: rest), input, pipeline, context⟩
-        refine ⟨.evaluate next (later :: pending), rfl, ?_⟩
-        simp [Operation.results, Job.results, queueResults, next, later, outputs, outputsMany,
+      cases rest <;>
+        simp [Job.operation, Operation.results, Job.results, queueResults, outputs, outputsMany,
           List.flatMap_append, List.append_assoc]
 
 end Elixir.BeamJQ.CoreEvaluatorLawsTest
