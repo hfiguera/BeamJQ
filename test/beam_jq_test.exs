@@ -63,6 +63,31 @@ defmodule BeamJQTest do
     end
   end
 
+  test "the slice syntax requires at least one bound" do
+    for source <- [".[:]", ".[1:2:3]", ".[\"start\":2]", ".[1:"] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message)
+    end
+  end
+
+  test "iteration evaluates downstream filters only as their results are requested" do
+    assert {:ok, program} = BeamJQ.compile(".[] | .name")
+    results = BeamJQ.stream(program, [[%{"name" => "Ada"}, false, %{"name" => "Grace"}]])
+    assert Enum.take(results, 1) == ["Ada"]
+
+    assert_raise BeamJQ.RuntimeError, ~s'Cannot index boolean with string ("name")', fn ->
+      Enum.to_list(results)
+    end
+  end
+
+  test "a grouped optional filter preserves prior results and resumes after its scope" do
+    assert {:ok, program} = BeamJQ.compile("(.[] | inputs | .name)?, .")
+    last = %{"name" => "Grace"}
+    source = [[0], %{"name" => "Ada"}, false, last]
+
+    assert Enum.to_list(BeamJQ.stream(program, source, on_error: :emit)) == ["Ada", [0], last]
+  end
+
   test "pipeline results are lazy across comma branches" do
     assert {:ok, program} = BeamJQ.compile("(.valid, .invalid) | .name")
     input = %{"valid" => %{"name" => "Ada"}, "invalid" => []}

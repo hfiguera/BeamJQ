@@ -31,6 +31,10 @@ defmodule BeamJQ.Evaluator do
     )
   end
 
+  defp advance(%{pending: [{:optional_boundary, _} | pending]} = state) do
+    advance(%{state | pending: pending})
+  end
+
   defp advance(%{pending: [{filter, current, pipeline} | pending]} = state) do
     evaluate(filter, current, pipeline, %{state | pending: pending})
   end
@@ -53,8 +57,46 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:access, key}, current, pipeline, state) do
     case lookup(current, key) do
       {:ok, value} -> emit(value, pipeline, state)
-      {:error, error} -> {[{:error, error}], %{state | pending: []}}
+      {:error, error} -> handle_error(error, pipeline, state)
     end
+  end
+
+  defp evaluate({:slice, first, last}, current, pipeline, state) do
+    case slice(current, first, last) do
+      {:ok, value} -> emit(value, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
+    end
+  end
+
+  defp evaluate(:iterate, array, pipeline, state) when is_list(array),
+    do: evaluate(:array_items, array, pipeline, state)
+
+  defp evaluate(:iterate, object, pipeline, state) when is_map(object),
+    do: evaluate(:object_items, :maps.iterator(object), pipeline, state)
+
+  defp evaluate(:iterate, value, pipeline, state),
+    do: handle_error(RuntimeError.invalid_iteration(value), pipeline, state)
+
+  defp evaluate(:array_items, [], _pipeline, state), do: advance(state)
+
+  defp evaluate(:array_items, [value | rest], pipeline, state) do
+    emit_item(value, :array_items, rest, pipeline, state)
+  end
+
+  defp evaluate(:object_items, iterator, pipeline, state) do
+    case :maps.next(iterator) do
+      {_key, value, rest} -> emit_item(value, :object_items, rest, pipeline, state)
+      :none -> advance(state)
+    end
+  end
+
+  defp evaluate({:optional, filter}, current, pipeline, state) do
+    boundary = {:optional_boundary, make_ref()}
+
+    evaluate(filter, current, [boundary | pipeline], %{
+      state
+      | pending: [boundary | state.pending]
+    })
   end
 
   defp evaluate({:comma, []}, _current, _pipeline, state), do: advance(state)
@@ -70,8 +112,27 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [], state), do: {[{:value, value}], state}
 
+  defp emit(value, [{:optional_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
+
   defp emit(value, [filter | pipeline], state) do
     evaluate(filter, value, pipeline, state)
+  end
+
+  defp emit_item(value, filter, cursor, pipeline, state) do
+    pending = [{filter, cursor, pipeline} | state.pending]
+    emit(value, pipeline, %{state | pending: pending})
+  end
+
+  defp handle_error(error, pipeline, state) do
+    # A boundary protects its own filter. Stages after it receive ordinary values.
+    case Enum.find(pipeline, &match?({:optional_boundary, _}, &1)) do
+      nil ->
+        {[{:error, error}], %{state | pending: []}}
+
+      boundary ->
+        [_boundary | pending] = Enum.drop_while(state.pending, &(&1 != boundary))
+        advance(%{state | pending: pending})
+    end
   end
 
   defp lookup(nil, _key), do: {:ok, nil}
@@ -81,6 +142,28 @@ defmodule BeamJQ.Evaluator do
     do: {:ok, Enum.at(list, index)}
 
   defp lookup(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
+
+  defp slice(nil, _first, _last), do: {:ok, nil}
+
+  defp slice(array, first, last) when is_list(array), do: {:ok, slice_list(array, first, last)}
+
+  defp slice(string, first, last) when is_binary(string) do
+    codepoints = string |> String.to_charlist() |> slice_list(first, last)
+    {:ok, List.to_string(codepoints)}
+  end
+
+  defp slice(value, first, last), do: {:error, RuntimeError.invalid_slice(value, first, last)}
+
+  defp slice_list(values, first, last) do
+    size = length(values)
+    start = slice_bound(first, size, 0)
+    stop = slice_bound(last, size, size)
+    Enum.slice(values, start, max(stop - start, 0))
+  end
+
+  defp slice_bound(nil, _size, default), do: default
+  defp slice_bound(index, size, _default) when index < 0, do: max(index + size, 0)
+  defp slice_bound(index, size, _default), do: min(index, size)
 
   defp read_input(%{source: :done} = state, _on_value, on_end), do: on_end.(state)
 

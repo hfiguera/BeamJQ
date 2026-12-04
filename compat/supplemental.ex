@@ -4,7 +4,10 @@ defmodule BeamJQ.Compatibility.Supplemental do
   alias BeamJQ.RuntimeError
 
   def cases do
-    Enum.map(evaluator_cases() ++ navigation_cases(), &%{&1 | evaluator?: true}) ++
+    Enum.map(
+      evaluator_cases() ++ navigation_cases() ++ collection_cases(),
+      &%{&1 | evaluator?: true}
+    ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1]),
@@ -13,6 +16,167 @@ defmodule BeamJQ.Compatibility.Supplemental do
           stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
         )
       ] ++ shell_cases()
+  end
+
+  defp collection_cases, do: iteration_cases() ++ optional_cases() ++ slicing_cases()
+
+  defp iteration_cases do
+    object = Map.new(1..40, fn number -> {"key#{number}", number} end)
+
+    [
+      test("array iteration emits individual values in order", ".[]", [3, nil, [1], 3],
+        inputs: [[3, nil, [1], 3]]
+      ),
+      test("object iteration emits values rather than keys", ".[]", [5, nil, 5],
+        inputs: [%{"z" => 5, "a" => 5, "m" => nil}]
+      ),
+      test("object iteration follows the serialized map order", ".[]", Map.values(object),
+        inputs: [object]
+      ),
+      test("empty arrays and objects do not emit any values", ".[]", [], inputs: [[], %{}]),
+      test(
+        "chained iteration passes each element through the pipe",
+        ".groups[].members[] | .name",
+        ["Ada", "Grace", "Barbara"],
+        inputs: [
+          %{
+            "groups" => [
+              %{"members" => [%{"name" => "Ada"}, %{"name" => "Grace"}]},
+              %{"members" => []},
+              %{"members" => [%{"name" => "Barbara"}]}
+            ]
+          }
+        ]
+      ),
+      test("iteration reports a runtime error for null", ".[]", [],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot iterate over null (null)\n"
+      ),
+      test("iteration reports a runtime error for scalar strings", ".[]", [],
+        inputs: ["text"],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot iterate over string ("text")\n'
+      ),
+      test(
+        "iteration followed by inputs shares the original input cursor",
+        ".[] | ., inputs",
+        [1, 3, 4, 2],
+        inputs: [[1, 2], 3, 4]
+      )
+    ]
+  end
+
+  defp optional_cases do
+    mixed = [[%{"name" => 1}, false, %{"name" => 2}]]
+
+    [
+      test(
+        "optional fields emit null for missing keys and skip wrong types",
+        ".name?",
+        [nil, nil, "Ada"],
+        inputs: [%{}, 1, nil, %{"name" => "Ada"}]
+      ),
+      test("optional array positions preserve out-of-range nulls", ".[2]?", [nil, 3, nil],
+        inputs: [[], %{"2" => 3}, [1, 2, 3], nil]
+      ),
+      test("optional bracket keys skip numeric inputs", ~S'.["first-name"]?', ["Ada", nil],
+        inputs: [1, %{"first-name" => "Ada"}, %{}]
+      ),
+      test("optional iteration skips scalars and null", ".[]?", [1, 2, false],
+        inputs: [true, nil, [1, 2], %{"x" => false}, %{}]
+      ),
+      test("optional iteration suppresses errors from the iterator", ".a[]?", [1, 2],
+        inputs: [%{"a" => 0}, %{}, %{"a" => [1, 2]}]
+      ),
+      test("optional iteration leaves earlier field errors visible", ".a[]?", [],
+        inputs: [0],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index number with string ("a")\n'
+      ),
+      test("an optional field does not suppress later iterator errors", ".a?[]", [],
+        inputs: [%{}],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot iterate over null (null)\n"
+      ),
+      test(
+        "an optional pipeline aborts the group at its first error",
+        "(.[] | .name)?, 9",
+        [1, 9],
+        inputs: mixed
+      ),
+      test("an optional field after iteration skips only the bad element", ".[] | .name?", [1, 2],
+        inputs: mixed
+      ),
+      test("an optional iterator does not suppress downstream errors", "(.[])? | .name", [1],
+        inputs: mixed,
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index boolean with string ("name")\n'
+      ),
+      test(
+        "a grouped optional access suppresses errors anywhere in the chain",
+        "(.a.b)?",
+        [nil, 4],
+        inputs: [0, %{}, %{"a" => %{"b" => 4}}]
+      ),
+      test(
+        "nested optional groups recover at the nearest boundary",
+        "((1, .a)?, 2, .b)?, 3",
+        [1, 2, 3],
+        inputs: [0]
+      )
+    ]
+  end
+
+  defp slicing_cases do
+    values = [0, 1, 2, 3, 4]
+
+    [
+      test("slicing includes the start and excludes the end", ".[1:4]", [[1, 2, 3]],
+        inputs: [values]
+      ),
+      test(
+        "omitted and null bounds select the ends of the array",
+        ".[:2], .[2:], .[null:2], .[2:null], .[null:null]",
+        [[0, 1], [2, 3, 4], [0, 1], [2, 3, 4], values],
+        inputs: [values]
+      ),
+      test(
+        "negative bounds count from the end",
+        ".[-4:-1], .[-2:], .[:-3]",
+        [[1, 2, 3], [3, 4], [0, 1]],
+        inputs: [values]
+      ),
+      test(
+        "slice bounds clamp outside the array",
+        ".[-20:50], .[10:20], .[1:-20]",
+        [values, [], []],
+        inputs: [values]
+      ),
+      test("equal or reversed bounds emit one empty array each", ".[2:2], .[3:1]", [[], []],
+        inputs: [values]
+      ),
+      test(
+        "slicing an empty array emits an array and slicing null emits null",
+        ".[1:2]",
+        [[], nil],
+        inputs: [[], nil]
+      ),
+      test("a sliced field can be iterated and piped", ".items[1:-1][] | .name", ["Grace"],
+        inputs: [%{"items" => [%{"name" => "Ada"}, %{"name" => "Grace"}, %{"name" => "Barbara"}]}]
+      ),
+      test("string slices count Unicode codepoints", ".[1:3], .[-1:]", ["\u0301🙂", "z"],
+        inputs: ["e\u0301🙂z"]
+      ),
+      test("slicing an object reports a runtime error", ".[:2]", [],
+        inputs: [%{}],
+        status: 5,
+        stderr:
+          ~s'jq: error (at <stdin>:1): Cannot index object with object ({"start":null,"end":2})\n'
+      ),
+      test("optional slicing skips invalid input types", ".[1:]?", [[1, 2], nil],
+        inputs: [false, [0, 1, 2], %{}, nil]
+      )
+    ]
   end
 
   def evaluator_result(test, expected) do

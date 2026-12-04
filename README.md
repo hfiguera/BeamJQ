@@ -25,6 +25,17 @@ Enum.to_list(BeamJQ.stream(program, [input]))
 # => ["Grace"]
 ```
 
+Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
+
+Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
+
+```elixir
+{:ok, program} = BeamJQ.compile(".team[1:][] | .name?")
+input = %{"team" => [%{"name" => "Ada"}, false, %{"name" => "Grace"}]}
+Enum.to_list(BeamJQ.stream(program, [input]))
+# => ["Grace"]
+```
+
 The `inputs` builtin consumes the values after the current input. Pass `null_input: true` to start with `nil` and make the entire input enumerable available to `inputs`.
 
 ```elixir

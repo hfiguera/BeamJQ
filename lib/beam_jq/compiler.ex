@@ -87,13 +87,17 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_accessors(filter, <<"?", rest::binary>>) do
+    read_accessors({:optional, filter}, skip_whitespace(rest))
+  end
+
   defp read_accessors(filter, rest), do: {:ok, filter, rest}
 
   defp read_dot(filter, source) do
     case Regex.run(@identifier, source, return: :index) do
       [{0, length}] ->
         <<key::binary-size(^length), rest::binary>> = source
-        {:ok, access(filter, key), rest}
+        accessor(filter, {:access, key}, rest)
 
       nil ->
         read_dot_suffix(filter, skip_whitespace(source))
@@ -101,24 +105,62 @@ defmodule BeamJQ.Compiler do
   end
 
   defp read_dot_suffix(filter, <<"\"", _::binary>> = source) do
-    with {:ok, key, rest} <- read_string(source), do: {:ok, access(filter, key), rest}
+    with {:ok, key, rest} <- read_string(source), do: accessor(filter, {:access, key}, rest)
   end
 
   defp read_dot_suffix(filter, <<"[", rest::binary>>), do: read_bracket(filter, rest)
   defp read_dot_suffix(_filter, _rest), do: :none
 
   defp read_bracket(filter, source) do
-    with {:ok, key, rest} <- read_index(skip_whitespace(source)),
+    with {:ok, operation, rest} <- read_bracket_operation(skip_whitespace(source)),
          {:ok, rest} <- close(skip_whitespace(rest), "]") do
-      {:ok, access(filter, key), rest}
+      accessor(filter, operation, rest)
     end
   end
 
-  defp access(:identity, key), do: {:access, key}
-  defp access(filter, key), do: {:pipe, filter, {:access, key}}
+  defp accessor(filter, operation, rest) do
+    case skip_whitespace(rest) do
+      <<"?", rest::binary>> -> {:ok, chain(filter, {:optional, operation}), rest}
+      rest -> {:ok, chain(filter, operation), rest}
+    end
+  end
 
+  defp chain(:identity, operation), do: operation
+  defp chain(filter, operation), do: {:pipe, filter, operation}
+
+  defp read_bracket_operation(<<"]", _::binary>> = rest), do: {:ok, :iterate, rest}
+
+  defp read_bracket_operation(<<":", rest::binary>>) do
+    with {:ok, last, rest} <- read_bound(skip_whitespace(rest)) do
+      {:ok, {:slice, nil, last}, rest}
+    end
+  end
+
+  defp read_bracket_operation(source) do
+    with {:ok, first, rest} <- read_index(source) do
+      case skip_whitespace(rest) do
+        <<":", rest::binary>> when is_integer(first) or is_nil(first) ->
+          read_slice_end(first, skip_whitespace(rest))
+
+        rest when is_integer(first) or is_binary(first) ->
+          {:ok, {:access, first}, rest}
+
+        rest ->
+          syntax_error("expected ':' after a null slice bound", rest)
+      end
+    end
+  end
+
+  defp read_slice_end(first, <<"]", _::binary>> = rest), do: {:ok, {:slice, first, nil}, rest}
+
+  defp read_slice_end(first, source) do
+    with {:ok, last, rest} <- read_bound(source), do: {:ok, {:slice, first, last}, rest}
+  end
+
+  defp read_bound(<<"null", rest::binary>>), do: {:ok, nil, rest}
+  defp read_bound(source), do: read_integer(source)
   defp read_index(<<"\"", _::binary>> = source), do: read_string(source)
-  defp read_index(source), do: read_integer(source)
+  defp read_index(source), do: read_bound(source)
 
   defp read_string(source) do
     case JSON.decode(source, nil, []) do

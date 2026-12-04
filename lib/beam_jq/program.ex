@@ -8,8 +8,11 @@ defmodule BeamJQ.Program do
           :identity
           | :empty
           | :inputs
+          | :iterate
           | {:literal, integer() | nil | []}
           | {:access, String.t() | integer()}
+          | {:slice, integer() | nil, integer() | nil}
+          | {:optional, filter()}
           | {:comma, [filter()]}
           | {:pipe, filter(), filter()}
   @opaque t :: %__MODULE__{filter: filter()}
