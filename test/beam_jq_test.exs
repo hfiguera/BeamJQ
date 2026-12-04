@@ -125,6 +125,43 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "path streams generated indices without capturing the rest of the input" do
+    assert {:ok, program} = BeamJQ.compile("path(.[inputs])")
+
+    input =
+      Stream.resource(
+        fn -> 1 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input, null_input: true), 2) == [[1], [2]]
+    assert_received {:read, 1}
+    assert_received {:read, 2}
+    assert_received {:closed, 3}
+    refute_received {:read, 3}
+  end
+
+  test "explicit path operations enforce jq's path depth limit" do
+    boundary = List.duplicate(0, 10_000)
+    too_deep = [0 | boundary]
+
+    assert {:ok, program} = BeamJQ.compile("try getpath(inputs) catch .")
+    assert Enum.to_list(BeamJQ.stream(program, [boundary], null_input: true)) == [nil]
+
+    for {source, paths} <- [
+          {"getpath(inputs)", [too_deep]},
+          {"setpath(inputs; 1)", [too_deep]},
+          {"delpaths(inputs)", [[too_deep]]}
+        ] do
+      assert {:ok, program} = BeamJQ.compile("try (#{source}) catch .")
+      assert Enum.to_list(BeamJQ.stream(program, paths, null_input: true)) == ["Path too deep"]
+    end
+  end
+
   test "assignments require two operands and parentheses for chaining" do
     for source <- [
           ".a =",

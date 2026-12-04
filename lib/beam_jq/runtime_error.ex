@@ -65,6 +65,11 @@ defmodule BeamJQ.RuntimeError do
   end
 
   @doc false
+  def invalid_deletion_path(value) do
+    %__MODULE__{message: "Path must be specified as array, not #{kind(value)}"}
+  end
+
+  @doc false
   def invalid_object_key(key) do
     display = key |> encode() |> truncate()
     %__MODULE__{message: "Cannot use #{kind(key)} (#{display}) as object key"}
@@ -88,7 +93,6 @@ defmodule BeamJQ.RuntimeError do
   defp kind(value) when is_map(value), do: "object"
   defp kind(value) when is_list(value), do: "array"
   defp kind({:array, _items}), do: "array"
-  defp kind({:slice, _, _}), do: "object"
   defp kind(value) when is_binary(value), do: "string"
   defp kind(value) when is_numeric(value), do: "number"
   defp kind(value) when is_boolean(value), do: "boolean"
@@ -110,7 +114,6 @@ defmodule BeamJQ.RuntimeError do
 
   defp encode(array) when is_list(array), do: "[" <> Enum.map_join(array, ",", &encode/1) <> "]"
   defp encode({:array, items}), do: encode(items)
-  defp encode({:slice, first, last}), do: "{\"start\":#{encode(first)},\"end\":#{encode(last)}}"
   defp encode({:number, value}), do: Number.display(value)
   defp encode({:decimal, _, _, _, _} = value), do: Decimal.display(value)
   defp encode(value) when is_float(value), do: value |> Decimal.from_float() |> Decimal.display()

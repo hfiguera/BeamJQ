@@ -2,14 +2,22 @@ defmodule BeamJQ.Path do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Number, Object, RuntimeError}
+  alias BeamJQ.{Comparison, Number, Object, RuntimeError}
 
   @min_index -2_147_483_648
   @max_index 2_147_483_647
   @max_array_index 536_870_911
+  @max_depth 10_000
 
-  def access(nil, key) when is_binary(key) or is_numeric(key), do: {:ok, nil}
-  def access(nil, {:slice, _, _}), do: {:ok, nil}
+  defguardp is_array(value)
+            when is_list(value) or
+                   (is_tuple(value) and tuple_size(value) == 2 and elem(value, 0) == :array)
+
+  def slice_key(first, last) do
+    %Object{} |> Object.put("start", first) |> Object.put("end", last)
+  end
+
+  def access(nil, key) when is_binary(key) or is_numeric(key) or is_map(key), do: {:ok, nil}
   def access(%Object{fields: fields}, key) when is_binary(key), do: access(fields, key)
   def access(map, key) when is_map(map) and is_binary(key), do: {:ok, Map.get(map, key)}
   def access({:array, items}, key), do: access(items, key)
@@ -21,68 +29,109 @@ defmodule BeamJQ.Path do
     end
   end
 
-  def access(items, {:slice, first, last}) when is_list(items) do
-    {start, count} = slice_range(items, first, last)
-    {:ok, {:array, Enum.slice(items, start, count)}}
+  def access(items, key) when is_list(items) and is_array(key) do
+    {:ok, {:array, array_indexes(items, items(key), 0, [])}}
   end
 
-  def access(string, {:slice, first, last}) when is_binary(string) do
+  def access(items, key) when is_list(items) and is_map(key) do
+    with {:ok, start, count} <- slice_range(length(items), key) do
+      {:ok, {:array, Enum.slice(items, start, count)}}
+    end
+  end
+
+  def access(string, key) when is_binary(string) and is_map(key) do
     codepoints = String.to_charlist(string)
-    {start, count} = slice_range(codepoints, first, last)
-    {:ok, codepoints |> Enum.slice(start, count) |> List.to_string()}
+
+    with {:ok, start, count} <- slice_range(length(codepoints), key) do
+      {:ok, codepoints |> Enum.slice(start, count) |> List.to_string()}
+    end
   end
 
   def access(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
 
-  def get(value, []), do: {:ok, value}
-
-  def get(value, [key | rest]) do
-    with {:ok, child} <- access(value, key), do: get(child, rest)
+  def get(root, path) do
+    with {:ok, path} <- validate_path(path), do: walk(root, path)
   end
 
-  def set(_root, [], value), do: {:ok, value}
+  def set(root, path, value) do
+    with {:ok, path} <- validate_path(path), do: replace(root, path, value)
+  end
 
-  def set(root, [key | rest], value) do
+  def delete(root, paths) when is_array(paths) do
+    paths = Enum.sort(items(paths), &(Comparison.compare(&1, &2) != :gt))
+
+    with {:ok, paths} <- validate_paths(paths, []) do
+      delete_sorted(root, paths)
+    end
+  end
+
+  def delete(_root, _paths), do: error("Paths must be specified as an array")
+
+  defp validate_path(path) when is_array(path), do: validate_depth(items(path))
+  defp validate_path(_path), do: error("Path must be specified as an array")
+
+  defp validate_depth(path) when length(path) <= @max_depth, do: {:ok, path}
+  defp validate_depth(_path), do: error("Path too deep")
+
+  defp validate_paths([], validated), do: {:ok, Enum.reverse(validated)}
+
+  defp validate_paths([path | rest], validated) when is_array(path) do
+    with {:ok, path} <- validate_depth(items(path)), do: validate_paths(rest, [path | validated])
+  end
+
+  defp validate_paths([path | _], _validated),
+    do: {:error, RuntimeError.invalid_deletion_path(path)}
+
+  defp walk(value, []), do: {:ok, value}
+
+  defp walk(value, [key | rest]) do
+    with {:ok, child} <- access(value, key), do: walk(child, rest)
+  end
+
+  defp replace(_root, [], value), do: {:ok, value}
+
+  defp replace(root, [key | rest], value) do
     with {:ok, child} <- access(root, key),
-         :ok <- check_array_write(root, key),
-         {:ok, child} <- set(child, rest, value) do
+         :ok <- check_write(root, key),
+         {:ok, child} <- replace(child, rest, value) do
       put(root, key, child)
     end
   end
 
-  def delete(root, []), do: {:ok, root}
-  def delete(nil, _paths), do: {:ok, nil}
+  defp delete_sorted(root, []), do: {:ok, root, false}
+  defp delete_sorted(_root, [[] | _]), do: {:ok, nil, true}
+  defp delete_sorted(root, paths), do: delete_groups(root, paths, [], false)
 
-  def delete(root, paths) do
-    if [] in paths do
-      {:ok, nil}
-    else
-      groups =
-        paths |> Enum.group_by(&hd/1, &tl/1) |> Enum.sort_by(fn {key, _} -> key_order(key) end)
-
-      {direct, descendants} = Enum.split_with(groups, fn {_, children} -> [] in children end)
-
-      with {:ok, root} <- delete_descendants(root, descendants) do
-        delete_keys(root, Enum.map(direct, &elem(&1, 0)))
-      end
+  defp delete_groups(root, [], keys, changed?) do
+    with {:ok, value} <- delete_keys(root, Enum.reverse(keys)) do
+      {:ok, value, changed? or (keys != [] and not is_nil(root))}
     end
   end
 
-  defp delete_descendants(root, groups) do
-    Enum.reduce_while(groups, {:ok, root}, fn {key, children}, {:ok, root} ->
-      case delete_child(root, key, children) do
-        {:ok, root} -> {:cont, {:ok, root}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
+  defp delete_groups(root, [[key | path] | pending], keys, changed?) do
+    {matching, rest} =
+      Enum.split_while(pending, fn [other | _] ->
+        Comparison.compare(key, other) == :eq
+      end)
+
+    case path do
+      [] ->
+        delete_groups(root, rest, [key | keys], changed?)
+
+      path ->
+        with {:ok, root, written?} <- delete_child(root, key, [path | Enum.map(matching, &tl/1)]) do
+          delete_groups(root, rest, keys, changed? or written?)
+        end
+    end
   end
 
   defp delete_child(root, key, children) do
     with {:ok, child} when not is_nil(child) <- access(root, key),
-         {:ok, child} <- delete(child, children) do
-      put(root, key, child)
+         {:ok, child, _changed?} <- delete_sorted(child, children),
+         {:ok, root} <- put(root, key, child) do
+      {:ok, root, true}
     else
-      {:ok, nil} -> {:ok, root}
+      {:ok, nil} -> {:ok, root, false}
       error -> error
     end
   end
@@ -92,7 +141,7 @@ defmodule BeamJQ.Path do
   end
 
   defp put({:array, items}, key, value), do: put(items, key, value)
-  defp put(nil, key, value) when is_numeric(key) or is_tuple(key), do: put([], key, value)
+  defp put(nil, key, value) when is_numeric(key) or is_map(key), do: put([], key, value)
 
   defp put(items, key, value) when is_list(items) and is_numeric(key) do
     size = length(items)
@@ -106,32 +155,30 @@ defmodule BeamJQ.Path do
     end
   end
 
-  defp put(items, {:slice, first, last}, value) when is_list(items) do
-    case value do
-      {:array, insert} -> splice(items, first, last, insert)
-      insert when is_list(insert) -> splice(items, first, last, insert)
-      _ -> error("A slice of an array can only be assigned another array")
+  defp put(items, key, value) when is_list(items) and is_map(key) do
+    with {:ok, start, count} <- slice_range(length(items), key) do
+      if is_array(value) do
+        {before, rest} = Enum.split(items, start)
+        {:ok, {:array, before ++ items(value) ++ Enum.drop(rest, count)}}
+      else
+        error("A slice of an array can only be assigned another array")
+      end
     end
   end
 
-  defp put(string, {:slice, _, _}, _value) when is_binary(string),
+  defp put(string, key, _value) when is_binary(string) and is_map(key),
     do: error("Cannot update string slices")
 
   defp put(value, key, _replacement), do: {:error, RuntimeError.invalid_path_update(value, key)}
 
-  defp splice(items, first, last, insert) do
-    {start, count} = slice_range(items, first, last)
-    {before, rest} = Enum.split(items, start)
-    {:ok, {:array, before ++ insert ++ Enum.drop(rest, count)}}
+  defp check_write(value, key) when is_array(value) and is_array(key),
+    do: {:error, RuntimeError.invalid_path_update(value, key)}
+
+  defp check_write(value, key) when (is_array(value) or is_nil(value)) and is_numeric(key) do
+    with {:ok, _} <- write_index(key, length(items(value || []))), do: :ok
   end
 
-  defp check_array_write({:array, items}, key), do: check_array_write(items, key)
-
-  defp check_array_write(value, key) when (is_list(value) or is_nil(value)) and is_numeric(key) do
-    with {:ok, _} <- write_index(key, length(value || [])), do: :ok
-  end
-
-  defp check_array_write(_value, _key), do: :ok
+  defp check_write(_value, _key), do: :ok
 
   defp write_index(key, size) do
     case index(key) do
@@ -148,19 +195,18 @@ defmodule BeamJQ.Path do
   end
 
   defp delete_keys(value, []), do: {:ok, value}
+  defp delete_keys(nil, _keys), do: {:ok, nil}
   defp delete_keys({:array, items}, keys), do: delete_keys(items, keys)
 
   defp delete_keys(map, keys) when is_map(map) do
-    case Enum.find(keys, &(not is_binary(&1))) do
-      nil -> {:ok, Object.drop(Object.from_map(map), keys)}
+    case Enum.find(keys, :no_invalid_key, &(not is_binary(&1))) do
+      :no_invalid_key -> {:ok, Object.drop(Object.from_map(map), keys)}
       invalid -> {:error, RuntimeError.invalid_path_delete(map, invalid)}
     end
   end
 
   defp delete_keys(items, keys) when is_list(items) do
-    size = length(items)
-
-    with {:ok, positions} <- deleted_positions(keys, items, size) do
+    with {:ok, positions} <- deleted_positions(keys, items) do
       remaining =
         for {item, index} <- Enum.with_index(items),
             not MapSet.member?(positions, index),
@@ -172,28 +218,33 @@ defmodule BeamJQ.Path do
 
   defp delete_keys(value, [key | _]), do: {:error, RuntimeError.invalid_path_delete(value, key)}
 
-  defp deleted_positions(keys, items, size) do
+  defp deleted_positions(keys, items) do
+    size = length(items)
+
     Enum.reduce_while(keys, {:ok, MapSet.new()}, fn key, {:ok, positions} ->
-      case key do
-        {:slice, first, last} ->
-          {start, count} = slice_range(items, first, last)
-          {:cont, {:ok, Enum.into(Range.new(start, start + count - 1, 1), positions)}}
-
-        key when is_numeric(key) ->
-          {:cont, {:ok, delete_index(positions, Number.double(key), size)}}
-
-        invalid ->
-          {:halt, {:error, RuntimeError.invalid_path_delete(items, invalid)}}
+      case delete_positions(positions, key, items, size) do
+        {:ok, positions} -> {:cont, {:ok, positions}}
+        {:error, _} = error -> {:halt, error}
       end
     end)
   end
 
-  defp delete_index(positions, number, size) when is_number(number) do
-    index = if number < 0, do: size + trunc(number), else: trunc(number)
-    MapSet.put(positions, index)
+  defp delete_positions(positions, key, _items, size) when is_map(key) do
+    with {:ok, start, count} <- slice_range(size, key) do
+      {:ok, Enum.into(Range.new(start, start + count - 1, 1), positions)}
+    end
   end
 
-  defp delete_index(positions, _number, _size), do: positions
+  defp delete_positions(positions, key, _items, size) when is_numeric(key) do
+    case Number.double(key) do
+      number when number < 0 -> {:ok, MapSet.put(positions, size + trunc(number))}
+      number when is_number(number) -> {:ok, MapSet.put(positions, trunc(number))}
+      _special -> {:ok, positions}
+    end
+  end
+
+  defp delete_positions(_positions, key, items, _size),
+    do: {:error, RuntimeError.invalid_path_delete(items, key)}
 
   defp index(key) do
     case Number.double(key) do
@@ -207,24 +258,50 @@ defmodule BeamJQ.Path do
   defp normalize_index(index, size) when index < 0, do: size + index
   defp normalize_index(index, _size), do: index
 
-  defp slice_range(items, first, last) do
-    size = length(items)
-    start = slice_bound(first, size, 0)
-    stop = slice_bound(last, size, size)
-    {start, max(stop - start, 0)}
+  defp slice_range(size, key) do
+    with %{"start" => first, "end" => last} <- Object.fields(key),
+         {:ok, first} <- slice_bound(first, size, 0),
+         {:ok, last} <- slice_bound(last, size, size) do
+      start = floor(first)
+      {:ok, start, max(ceil(last) - start, 0)}
+    else
+      _ -> error("Array/string slice indices must be integers")
+    end
   end
 
-  defp slice_bound(nil, _size, default), do: default
+  defp slice_bound(nil, _size, default), do: {:ok, default}
 
-  defp slice_bound(index, size, _default),
-    do: index |> normalize_index(size) |> max(0) |> min(size)
+  defp slice_bound(number, size, default) when is_numeric(number) do
+    bound =
+      case Number.double(number) do
+        :nan -> default
+        :negative_infinity -> 0
+        :positive_infinity -> size
+        number -> number |> normalize_index(size) |> max(0) |> min(size)
+      end
 
-  defp key_order(key) when is_numeric(key), do: {0, index(key)}
-  defp key_order(key) when is_binary(key), do: {1, key}
-  defp key_order({:slice, first, last}), do: {2, {bound_order(last), bound_order(first)}}
+    {:ok, bound}
+  end
 
-  defp bound_order(nil), do: {0, 0}
-  defp bound_order(index), do: {1, index}
+  defp slice_bound(_value, _size, _default), do: :invalid
+
+  defp array_indexes([], _pattern, _index, matches), do: Enum.reverse(matches)
+  defp array_indexes(_items, [], _index, _matches), do: []
+
+  defp array_indexes([_ | rest] = items, pattern, index, matches) do
+    matches = if starts_with?(items, pattern), do: [index | matches], else: matches
+    array_indexes(rest, pattern, index + 1, matches)
+  end
+
+  defp starts_with?(_items, []), do: true
+  defp starts_with?([], [_ | _]), do: false
+
+  defp starts_with?([item | rest], [expected | pattern]) do
+    Comparison.compare(item, expected) == :eq and starts_with?(rest, pattern)
+  end
+
+  defp items({:array, items}), do: items
+  defp items(items), do: items
 
   defp error(message), do: {:error, %RuntimeError{message: message}}
 end

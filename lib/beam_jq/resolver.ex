@@ -149,6 +149,10 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
+  defp resolve_builtin({"path", 1}, [target]), do: {:ok, {:path, target}}
+  defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
+  defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
+  defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
 
   defp resolve_builtin({name, arity} = signature, _arguments) do
     case @builtins do

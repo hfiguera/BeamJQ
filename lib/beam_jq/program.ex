@@ -48,6 +48,10 @@ defmodule BeamJQ.Program do
           | {:assignment, assignment_operator(), filter(), filter()}
           | {:try, filter(), filter()}
           | {:raise, filter()}
+          | {:path, filter()}
+          | {:getpath, filter()}
+          | {:setpath, filter(), filter()}
+          | {:delpaths, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}
           | {:fold, filter(), reference(), filter(), filter(), :reduce | {:foreach, filter()}}

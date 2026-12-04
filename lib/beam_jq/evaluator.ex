@@ -86,11 +86,27 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
-    emit(Map.fetch!(state.scope.variables, slot), pipeline, state)
+    {value, origin} = Map.fetch!(state.scope.variables, slot)
+    emit_binding_value(value, origin, pipeline, state)
+  end
+
+  defp evaluate(
+         {:bind, slot, source, body},
+         current,
+         pipeline,
+         %{path: {keys, expected, {_, id}} = path} = state
+       )
+       when is_reference(id) do
+    continuation = {:binding_result, slot, body, current, {:capture, path}}
+
+    evaluate(source, current, [continuation | pipeline], %{
+      state
+      | path: {keys, expected, {:binding, id}}
+    })
   end
 
   defp evaluate({:bind, slot, source, body}, current, pipeline, state) do
-    binding = {:binding_result, slot, body, current}
+    binding = {:binding_result, slot, body, current, :ordinary}
     subexpression(source, current, [binding | pipeline], state)
   end
 
@@ -145,6 +161,28 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:raise, filter}, current, pipeline, state) do
     evaluate(filter, current, [:raise_result | pipeline], state)
+  end
+
+  defp evaluate({:path, target}, current, pipeline, state) do
+    origin =
+      if is_list(current) or (is_map(current) and not is_struct(current, Object)), do: make_ref()
+
+    evaluate(target, current, [{:path_result, state.path} | pipeline], %{
+      state
+      | path: {[], current, {:strict, origin}}
+    })
+  end
+
+  defp evaluate({:getpath, path}, current, pipeline, state) do
+    subexpression(path, current, [{:getpath_result, current} | pipeline], state)
+  end
+
+  defp evaluate({:setpath, path, value}, current, pipeline, state) do
+    subexpression(value, current, [{:setpath_value, path, current} | pipeline], state)
+  end
+
+  defp evaluate({:delpaths, paths}, current, pipeline, state) do
+    subexpression(paths, current, [{:delpaths_result, current} | pipeline], state)
   end
 
   defp evaluate({:array, filter}, current, pipeline, state) do
@@ -205,7 +243,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:slice, first, last}, current, pipeline, state) do
-    access_path(current, {:slice, first, last}, false, pipeline, state)
+    access_path(current, Path.slice_key(first, last), false, pipeline, state)
   end
 
   defp evaluate(:iterate, current, pipeline, state),
@@ -236,8 +274,8 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:optional_access, {:access, key}}, current, pipeline, state),
     do: access_path(current, key, true, pipeline, state)
 
-  defp evaluate({:optional_access, {:slice, _, _} = key}, current, pipeline, state),
-    do: access_path(current, key, true, pipeline, state)
+  defp evaluate({:optional_access, {:slice, first, last}}, current, pipeline, state),
+    do: access_path(current, Path.slice_key(first, last), true, pipeline, state)
 
   defp evaluate({:optional, filter}, current, pipeline, state) do
     evaluate({:try, filter, :empty}, current, pipeline, state)
@@ -264,16 +302,40 @@ defmodule BeamJQ.Evaluator do
     emit(value, pipeline, %{state | path: path})
   end
 
-  defp emit(value, [:path_result | pipeline], %{path: {keys, _}} = state) do
+  defp emit(value, [{:path_result, outer_path} | pipeline], %{path: {keys, _, _}} = state) do
     if path_intact?(state.path, value) do
-      emit(Enum.reverse(keys), pipeline, state)
+      emit_changed({:array, Enum.reverse(keys)}, pipeline, %{state | path: outer_path})
     else
       handle_error(RuntimeError.invalid_path(value, :result), pipeline, state)
     end
   end
 
-  defp emit(value, [{:binding_result, slot, body, current} | pipeline], state) do
-    scope = %{state.scope | variables: Map.put(state.scope.variables, slot, value)}
+  defp emit(path, [{:getpath_result, current} | pipeline], state) do
+    case Path.get(current, path) do
+      {:ok, value} -> emit(value, pipeline, track_getpath(state, current, path, value))
+      {:error, error} -> handle_error(error, pipeline, state)
+    end
+  end
+
+  defp emit(value, [{:setpath_value, path, current} | pipeline], state) do
+    subexpression(path, current, [{:setpath_result, current, value} | pipeline], state)
+  end
+
+  defp emit(path, [{:setpath_result, current, value} | pipeline], state) do
+    emit_path_edit(Path.set(current, path, value), path, pipeline, state)
+  end
+
+  defp emit(paths, [{:delpaths_result, current} | pipeline], state) do
+    case Path.delete(current, paths) do
+      {:ok, value, true} -> emit_changed(value, pipeline, state)
+      {:ok, value, false} -> emit(value, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
+    end
+  end
+
+  defp emit(value, [{:binding_result, slot, body, current, binding} | pipeline], state) do
+    {origin, state} = finish_binding(binding, value, state)
+    scope = put_in(state.scope, [:variables, slot], {value, origin})
     in_scope(body, current, pipeline, scope, state)
   end
 
@@ -291,7 +353,7 @@ defmodule BeamJQ.Evaluator do
   defp emit(item, [{:fold_item, id, slot, update, mode} | pipeline], state) do
     # jq moves the accumulator into UPDATE. An empty update leaves it null.
     {accumulator, state} = replace_accumulator(state, id, nil)
-    scope = %{state.scope | variables: Map.put(state.scope.variables, slot, item)}
+    scope = put_in(state.scope, [:variables, slot], {item, path_origin(state.path, item)})
     continuation = [{:fold_update, id, mode} | restore_scope(pipeline, state.scope)]
     evaluate(update, accumulator, continuation, %{state | scope: scope})
   end
@@ -375,10 +437,15 @@ defmodule BeamJQ.Evaluator do
   defp emit_operation({:ok, value}, pipeline, state), do: emit_changed(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
 
+  defp emit_path_edit({:ok, value}, path, pipeline, state) when path in [[], {:array, []}],
+    do: emit(value, pipeline, state)
+
+  defp emit_path_edit(result, _path, pipeline, state), do: emit_operation(result, pipeline, state)
+
   defp truthy?(value), do: value not in [false, nil]
 
-  defp isolate(filter, current, pipeline, state, path \\ nil) do
-    %{state | pending: [{filter, current, pipeline, {state.scope, path}}], each_input?: false}
+  defp isolate(filter, current, pipeline, state) do
+    %{state | pending: [{filter, current, pipeline, {state.scope, nil}}], each_input?: false}
   end
 
   # Predicates and computed keys can navigate without adding steps to the enclosing path.
@@ -389,17 +456,61 @@ defmodule BeamJQ.Evaluator do
     evaluate(filter, current, [{:restore_path, state.path} | pipeline], %{state | path: nil})
   end
 
-  defp emit_changed(value, pipeline, %{path: {keys, expected}} = state)
+  defp emit_changed(value, pipeline, %{path: {keys, expected, mode}} = state)
        when value === expected and value not in [nil, true, false] do
-    emit(value, pipeline, %{state | path: {keys, :replaced}})
+    emit(value, pipeline, %{state | path: {keys, :replaced, mode}})
   end
 
   defp emit_changed(value, pipeline, state), do: emit(value, pipeline, state)
 
   defp path_intact?(nil, _value), do: true
-  defp path_intact?({_keys, expected}, value), do: expected === value
+  defp path_intact?({_keys, expected, _mode}, value), do: expected === value
+
+  defp finish_binding(:ordinary, _value, state), do: {nil, state}
+
+  defp finish_binding({:capture, path}, value, state),
+    do: {path_origin(state.path, value), %{state | path: path}}
+
+  defp path_origin({keys, expected, {_, id}}, value) when expected === value and is_reference(id),
+    do: {id, keys}
+
+  defp path_origin(_path, _value), do: nil
+
+  defp emit_binding_value(
+         value,
+         {id, origin},
+         pipeline,
+         %{path: {keys, expected, {_, id}}} = state
+       )
+       when value === expected and value not in [nil, true, false] do
+    # Equal values read from separate locations in the input are distinct jq values.
+    if separate_locations?(Enum.reverse(origin), Enum.reverse(keys)) do
+      emit_changed(value, pipeline, state)
+    else
+      emit(value, pipeline, state)
+    end
+  end
+
+  defp emit_binding_value(value, _origin, pipeline, state), do: emit(value, pipeline, state)
+
+  defp separate_locations?([key | left], [key | right]), do: separate_locations?(left, right)
+
+  defp separate_locations?([left | _], [right | _])
+       when (is_binary(left) and is_binary(right)) or
+              (is_integer(left) and left >= 0 and is_integer(right) and right >= 0),
+       do: true
+
+  defp separate_locations?(_left, _right), do: false
+
+  defp prepare_navigation(%{path: {_, expected, {:binding, _}}} = state, value)
+       when expected !== value,
+       do: %{state | path: nil}
+
+  defp prepare_navigation(state, _value), do: state
 
   defp access_path(current, key, optional?, pipeline, state) do
+    state = prepare_navigation(state, current)
+
     if path_intact?(state.path, current) do
       case Path.access(current, key) do
         {:ok, value} -> emit(value, pipeline, append_path(state, key, value))
@@ -412,6 +523,8 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp iterate_path(current, optional?, pipeline, state) do
+    state = prepare_navigation(state, current)
+
     if path_intact?(state.path, current) do
       iterate(current, optional?, pipeline, state)
     else
@@ -438,14 +551,24 @@ defmodule BeamJQ.Evaluator do
 
   defp append_path(%{path: nil} = state, _key, _value), do: state
 
-  defp append_path(%{path: {keys, _}} = state, key, value),
-    do: %{state | path: {[key | keys], value}}
+  defp append_path(%{path: {keys, _, mode}} = state, key, value),
+    do: %{state | path: {[key | keys], value, mode}}
+
+  defp track_getpath(state, current, {:array, keys}, value),
+    do: track_getpath(state, current, keys, value)
+
+  defp track_getpath(%{path: {keys, expected, mode}} = state, current, added, value)
+       when expected === current do
+    %{state | path: {Enum.reverse(added, keys), value, mode}}
+  end
+
+  defp track_getpath(state, _current, _path, _value), do: state
 
   defp compound_update(:alternative, right), do: {:alternative, :identity, right}
   defp compound_update(operator, right), do: {:binary, operator, :identity, right}
 
   defp run_assignment(target, current, operation, pipeline, state) do
-    paths = isolate(target, current, [:path_result], state, {[], current})
+    paths = isolate({:path, target}, current, [], state)
 
     case assign_paths(paths, current, operation, []) do
       {{:ok, root, deletions}, source} ->
@@ -459,7 +582,13 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
-  defp finish_assignment(root, deletions, {:update, _, _}, pipeline, %{path: {_, _}} = state) do
+  defp finish_assignment(
+         root,
+         deletions,
+         {:update, _, _},
+         pipeline,
+         %{path: {_, _, {:strict, _}}} = state
+       ) do
     # jq reads slot 0 of its update state before applying its deferred deletions.
     pair = {:array, [root, {:array, Enum.reverse(deletions)}]}
     handle_error(RuntimeError.invalid_path(pair, {:index, 0}), pipeline, state)
@@ -468,7 +597,7 @@ defmodule BeamJQ.Evaluator do
   defp finish_assignment(root, deletions, _operation, pipeline, state) do
     # Keep array positions stable until every update has run.
     case Path.delete(root, deletions) do
-      {:ok, value} -> emit(value, pipeline, state)
+      {:ok, value, _changed?} -> emit(value, pipeline, state)
       {:error, error} -> handle_error(error, pipeline, state)
     end
   end
