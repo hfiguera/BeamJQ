@@ -1,7 +1,7 @@
 defmodule BeamJQ.Resolver do
   @moduledoc false
 
-  alias BeamJQ.{Builtins, Compiler, Pattern}
+  alias BeamJQ.{Builtins, Compiler, Numeric, Pattern}
 
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
@@ -9,9 +9,12 @@ defmodule BeamJQ.Resolver do
     {"empty", 0} => :empty,
     {"explode", 0} => :explode,
     {"first", 0} => {:access, 0},
+    {"have_decnum", 0} => {:literal, true},
+    {"have_literal_numbers", 0} => {:literal, true},
     {"flatten", 0} => :flatten,
     {"fromjson", 0} => :fromjson,
     {"implode", 0} => :implode,
+    {"infinite", 0} => {:literal, {:number, :positive_infinity}},
     {"input", 0} => :input,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
@@ -21,6 +24,10 @@ defmodule BeamJQ.Resolver do
     {"ltrim", 0} => {:trim, :left},
     {"max", 0} => {:order, :max},
     {"min", 0} => {:order, :min},
+    {"nan", 0} => {:literal, {:number, :nan}},
+    {"isinfinite", 0} => {:number_predicate, :infinite},
+    {"isnan", 0} => {:number_predicate, :nan},
+    {"isnormal", 0} => {:number_predicate, :normal},
     {"not", 0} => :not,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"rtrim", 0} => {:trim, :right},
@@ -310,9 +317,13 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve_builtin(signature, arguments) do
-    case @builtins do
-      %{^signature => filter} -> {:ok, filter}
-      _ -> resolve_library(signature, arguments)
+    with :error <- Map.fetch(@builtins, signature),
+         :error <- Numeric.fetch(signature) do
+      resolve_library(signature, arguments)
+    else
+      {:ok, operation} when is_atom(operation) -> {:ok, operation}
+      {:ok, filter} -> {:ok, filter}
+      {:numeric, operation} -> {:ok, {:numeric, operation, arguments}}
     end
   end
 

@@ -10,6 +10,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
         collection_cases() ++
         constructor_cases() ++
         arithmetic_cases() ++
+        numeric_cases() ++
         comparison_cases() ++
         boolean_cases() ++
         conditional_cases() ++
@@ -65,6 +66,31 @@ defmodule BeamJQ.Compatibility.Supplemental do
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp numeric_cases do
+    [
+      test(
+        "math functions classify nonfinite values and report invalid argument types",
+        ~S'[(infinite|[isfinite,isnormal,isinfinite]), (nan|[isnan,isfinite]), ("a"|try floor catch .)]',
+        [[[false, false, true], [true, true], ~s|string ("a") number required|]]
+      ),
+      test(
+        "numeric functions distinguish ties to even, ties away and truncation",
+        "[(-2.5,2.5) | [rint,round,trunc]]",
+        [[[-2, -3, -2], [2, 3, 2]]]
+      ),
+      test(
+        "fused multiply-add and scaling round once and preserve subnormal values",
+        "[fma(1.0000000000000002;1.0000000000000002;-1.0000000000000004),ldexp(1;-1074),nextafter(0;-1)]",
+        [[4.930380657631324e-32, 5.0e-324, -5.0e-324]]
+      ),
+      test(
+        "arithmetic converts exact literals to binary64 while formatting preserves them",
+        "[1e1000 | tostring, (isinfinite), (1e-324 | isnormal)]",
+        [["1E+1000", true, false]]
+      )
+    ]
   end
 
   defp regex_cases do

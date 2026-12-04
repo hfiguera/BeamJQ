@@ -24,6 +24,9 @@ defmodule BeamJQ.Builtins do
   # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
   @definitions %{
+    {"isfinite", 0} => "def isfinite: type == \"number\" and (isinfinite | not); .",
+    {"finites", 0} => "def finites: select(isfinite); .",
+    {"normals", 0} => "def normals: select(isnormal); .",
     {"match", 2} => ~S"""
     def match(re; mode): _match_impl(re; mode; false)|.[];
     .

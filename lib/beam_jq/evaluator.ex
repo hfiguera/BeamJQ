@@ -11,6 +11,7 @@ defmodule BeamJQ.Evaluator do
     Format,
     JSON,
     Number,
+    Numeric,
     Object,
     Operators,
     Ordering,
@@ -140,6 +141,15 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:toboolean, current, pipeline, state),
     do: emit_operation(Value.toboolean(current), pipeline, state)
+
+  defp evaluate({:number_predicate, predicate}, current, pipeline, state),
+    do: emit_changed(Numeric.predicate(predicate, current), pipeline, state)
+
+  defp evaluate({:numeric, operation, []}, current, pipeline, state),
+    do: emit_operation(Numeric.run(operation, [current]), pipeline, state)
+
+  defp evaluate({:numeric, operation, arguments}, current, pipeline, state),
+    do: numeric_arguments(Enum.reverse(arguments), [], operation, current, pipeline, state)
 
   defp evaluate(:explode, current, pipeline, state),
     do: emit_operation(Value.explode(current), pipeline, state)
@@ -650,6 +660,13 @@ defmodule BeamJQ.Evaluator do
   defp emit(name, [{:format_result, current} | pipeline], state),
     do: emit_operation(Format.run(name, current), pipeline, state)
 
+  defp emit(
+         value,
+         [{:numeric_argument, remaining, arguments, operation, current} | pipeline],
+         state
+       ),
+       do: numeric_arguments(remaining, [value | arguments], operation, current, pipeline, state)
+
   defp emit(pattern, [{:regex_split_pattern, flags, current} | pipeline], state) do
     subexpression(flags, current, [{:regex_split_flags, pattern, current} | pipeline], state)
   end
@@ -844,6 +861,14 @@ defmodule BeamJQ.Evaluator do
 
   defp emit_operation({:ok, value}, pipeline, state), do: emit_changed(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
+
+  defp numeric_arguments([], arguments, operation, _current, pipeline, state),
+    do: emit_operation(Numeric.run(operation, arguments), pipeline, state)
+
+  defp numeric_arguments([filter | remaining], arguments, operation, current, pipeline, state) do
+    next = {:numeric_argument, remaining, arguments, operation, current}
+    subexpression(filter, current, [next | pipeline], state)
+  end
 
   defp flatten(current, depth, pipeline, state) do
     state = prepare_navigation(state, current)

@@ -14,6 +14,7 @@ defmodule BeamJQ.Program do
           | nil
           | {:array, [literal()]}
           | Object.t()
+          | {:number, :positive_infinity | :negative_infinity | :nan}
   @type arithmetic_operator ::
           :add
           | :subtract
@@ -67,6 +68,8 @@ defmodule BeamJQ.Program do
           | {:raise, filter()}
           | {:format_value, String.t()}
           | {:format_filter, filter()}
+          | {:number_predicate, :infinite | :nan | :normal}
+          | {:numeric, atom(), [filter()]}
           | {:path, filter()}
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}

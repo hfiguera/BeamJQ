@@ -543,24 +543,7 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp parse_number(literal) do
-    case Integer.parse(literal) do
-      {number, ""} -> {:ok, Decimal.new(literal, number)}
-      _ -> parse_float(literal)
-    end
-  end
-
-  defp parse_float(literal) do
-    normalized =
-      literal
-      |> String.replace(~r/\A\./, "0.")
-      |> String.replace(~r/\.(?=[eE]|\z)/, ".0")
-
-    case Float.parse(normalized) do
-      {number, ""} -> {:ok, Decimal.new(literal, number)}
-      _ -> syntax_error("number is outside the supported range", literal)
-    end
-  end
+  defp parse_number(literal), do: Decimal.parse(literal)
 
   defp read_format(source, context) do
     case take_string_chunk(@formatter, source) do
