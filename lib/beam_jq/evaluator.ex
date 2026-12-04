@@ -25,7 +25,7 @@ defmodule BeamJQ.Evaluator do
     Value
   }
 
-  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Search}
+  alias BeamJQ.Evaluator.{ArrayCollector, Bindings, Core, ErrorHandler, Fold, Search}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -682,14 +682,14 @@ defmodule BeamJQ.Evaluator do
     match_pattern(item, binding, {:fold, id, update, mode}, pipeline, state)
   end
 
-  defp emit(value, [{:fold_update, id, :reduce} | _pipeline], state) do
-    {_previous, state} = replace_accumulator(state, id, value)
-    advance(state)
-  end
+  defp emit(value, [{:fold_update, id, mode} | pipeline], state) do
+    case Fold.accept_update(state.pending, id, value, mode) do
+      {:advance, pending} ->
+        advance(%{state | pending: pending})
 
-  defp emit(value, [{:fold_update, id, {:foreach, extract}} | pipeline], state) do
-    {_previous, state} = replace_accumulator(state, id, value)
-    evaluate(extract, value, pipeline, state)
+      {:extract, filter, current, pending} ->
+        evaluate(filter, current, pipeline, %{state | pending: pending})
+    end
   end
 
   defp emit(value, [{:assign_result, target, current} | pipeline], state) do
@@ -1054,10 +1054,9 @@ defmodule BeamJQ.Evaluator do
     do: in_scope(body, current, pipeline, scope, state)
 
   defp run_pattern_body({:fold, id, update, mode}, scope, pipeline, state) do
-    # jq moves the accumulator into UPDATE. An empty update leaves it null.
-    {accumulator, state} = replace_accumulator(state, id, nil)
+    {accumulator, pending} = Fold.take_accumulator(state.pending, id)
     continuation = [{:fold_update, id, mode} | restore_scope(pipeline, state.scope)]
-    evaluate(update, accumulator, continuation, %{state | scope: scope})
+    evaluate(update, accumulator, continuation, %{state | pending: pending, scope: scope})
   end
 
   defp emit_changed(value, pipeline, %{path: {keys, expected, mode}} = state)
@@ -1304,19 +1303,11 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp fold_input(:reduce, id, state) do
-    # jq moves the original input into the first generator run of a reduce.
-    {^id, {:reduce_input, current}} = List.keyfind(state.pending, id, 0)
-    pending = List.keyreplace(state.pending, id, 0, {id, {:reduce_input, nil}})
+    {current, pending} = Fold.take_input(state.pending, id)
     {current, %{state | pending: pending}}
   end
 
   defp fold_input({:foreach, _}, current, state), do: {current, state}
-
-  defp replace_accumulator(state, id, value) do
-    {^id, {:fold_finish, previous, mode, pipeline, scope}} = List.keyfind(state.pending, id, 0)
-    frame = {id, {:fold_finish, value, mode, pipeline, scope}}
-    {previous, %{state | pending: List.keyreplace(state.pending, id, 0, frame)}}
-  end
 
   defp handle_error(error, pipeline, state) do
     case ErrorHandler.unwind(pipeline, state.pending) do

@@ -4818,6 +4818,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
       ),
       test("an empty update clears the accumulator", "reduce (1, 2) as $x (10; empty)", [nil]),
       test(
+        "reduce and foreach keep the last update and clear state after an empty update",
+        "[(reduce (1,2,3) as $x (10; if $x == 2 then empty else [.,$x], $x end)), [foreach (1,2,3) as $x (10; if $x == 2 then empty else [.,$x], $x end; .)]]",
+        [[3, [[10, 1], 1, [nil, 3], 3]]]
+      ),
+      test(
         "reduce continues with null after an empty update",
         "reduce (1, 2, 3) as $x (0; if $x == 2 then empty else .+$x end)",
         [3]
@@ -4859,6 +4864,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp foreach_cases do
     [
+      test(
+        "a nested reduce keeps the foreach accumulator for later update results",
+        "foreach (1,2) as $x (10; (reduce (2,3) as $y (.; .+$x+$y)), .+$x; [$x,.])",
+        [[1, 17], [1, 11], [2, 20], [2, 13]],
+        inputs: [0]
+      ),
       test(
         "foreach implicitly emits each updated accumulator",
         "foreach .[] as $x (0; .+$x)",

@@ -371,6 +371,8 @@ The `last` proof covers finite generator traces. At exhaustion the search return
 
 The `min`, `max`, `min_by`, and `max_by` selection proof covers finite inputs and a comparator consistent with an ordering of the keys. It returns the original value at the first minimum or last maximum, and returns null on empty input. Translating the production comparator reaches the same `Enum.reduce/3` dependency cycle as `nth` in Lynx 0.2.0. Pinned jq checks exercise the production comparator, including its NaN behavior.
 
+The `reduce` and `foreach` proofs cover accumulator updates and their pending continuations. Starting an update moves the prior value into the update and clears the accumulator to null. Given a finite trace of update values, the last becomes the accumulator, and `foreach` schedules extraction for each value in order. Updates preserve the surrounding pending work. A separate law verifies that a `reduce` generator takes the original input from its frame and clears it for the next generator run.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.
