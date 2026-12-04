@@ -13,13 +13,179 @@ defmodule BeamJQ.Compatibility.Supplemental do
         comparison_cases() ++
         boolean_cases() ++
         conditional_cases() ++
-        alternative_cases() ++ error_cases() ++ binding_cases() ++ definition_cases(),
+        alternative_cases() ++
+        error_cases() ++
+        binding_cases() ++
+        definition_cases() ++
+        reduce_cases() ++ foreach_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp reduce_cases do
+    [
+      test("reduce emits the final accumulated value", "reduce .[] as $x (0; .+$x)", [6],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "reduce initializes and generates from the original input",
+        "reduce .items[] as $x (.base; .+$x)",
+        [15],
+        inputs: [%{"base" => 10, "items" => [2, 3]}]
+      ),
+      test(
+        "reduce emits every initial value when the generator is empty",
+        "reduce empty as $x (1, 2; .+$x)",
+        [1, 2]
+      ),
+      test(
+        "an empty initializer does not evaluate the generator",
+        ~S'reduce error("unexpected") as $x (empty; .+$x)',
+        []
+      ),
+      test(
+        "reduce starts a new generator for each initial value",
+        "reduce (1, 2) as $x (1, 2; .+$x)",
+        [4, 5]
+      ),
+      test(
+        "reduce moves the original input into its first generator run",
+        "reduce . as $x (1, .base; [$x, .])",
+        [[%{"base" => 10}, 1], [nil, 10]],
+        inputs: [%{"base" => 10}]
+      ),
+      test(
+        "a later reduce generator run can fail after the first result",
+        "reduce .[] as $x (1, 2; .+$x)",
+        [4],
+        inputs: [[1, 2]],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): Cannot iterate over null (null)\n"
+      ),
+      test(
+        "the last result of an update becomes the next accumulator",
+        "reduce (1, 2) as $x (0; .+$x, .+$x+10)",
+        [23]
+      ),
+      test("an empty update clears the accumulator", "reduce (1, 2) as $x (10; empty)", [nil]),
+      test(
+        "reduce continues with null after an empty update",
+        "reduce (1, 2, 3) as $x (0; if $x == 2 then empty else .+$x end)",
+        [3]
+      ),
+      test(
+        "a reducer's binding shadows the outer variable only in its body",
+        "100 as $x | [(reduce .[] as $x ($x; .+$x)), $x]",
+        [[103, 100]],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "reduce supports user-defined filters in the generator and update",
+        "def items: .items[]; def plus($x): .+$x; reduce items as $x (.base; plus($x))",
+        [9],
+        inputs: [%{"base" => 2, "items" => [3, 4]}]
+      ),
+      test(
+        "reduce initializer and generator consume the same cursor",
+        "reduce inputs as $x (inputs; .+$x)",
+        [6],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "reduce update and generator consume the same cursor",
+        "reduce inputs as $x (0; .+$x + ([inputs] | .[0] // 0)), .",
+        [3, 0],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "reduce does not emit a partial result on an update error",
+        "reduce (1, 0) as $x (10; ./$x)",
+        [],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (10) and number (0) cannot be divided because the divisor is zero\n"
+      )
+    ]
+  end
+
+  defp foreach_cases do
+    [
+      test(
+        "foreach implicitly emits each updated accumulator",
+        "foreach .[] as $x (0; .+$x)",
+        [1, 3, 6],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "foreach extract can read the generator value and updated accumulator",
+        "foreach .[] as $x (0; .+1; {index: ., $x})",
+        [%{"index" => 1, "x" => "a"}, %{"index" => 2, "x" => "b"}],
+        inputs: [["a", "b"]]
+      ),
+      test(
+        "foreach emits nothing for an empty generator",
+        "foreach empty as $x (1, 2; .+$x)",
+        []
+      ),
+      test(
+        "foreach runs the generator on the original input for each initializer",
+        "foreach .[] as $x (1, 2; .+$x)",
+        [2, 4, 3, 5],
+        inputs: [[1, 2]]
+      ),
+      test(
+        "foreach extracts each update result and keeps the last as state",
+        "foreach (1, 2) as $x (0; .+$x, .+$x+10; [$x, .])",
+        [[1, 1], [1, 11], [2, 13], [2, 23]]
+      ),
+      test(
+        "an empty update skips extract and clears state for the next item",
+        "foreach (1, 2, 3) as $x (0; if $x == 2 then empty else .+$x end; [$x, .])",
+        [[1, 1], [3, 3]]
+      ),
+      test(
+        "an empty extract preserves the updated state",
+        "foreach (1, 2, 3) as $x (0; .+$x; if $x == 2 then empty else [$x, .] end)",
+        [[1, 1], [3, 6]]
+      ),
+      test(
+        "foreach yields all extract results before the next item",
+        "foreach (1, 2) as $x (0; .+$x; ., .+10)",
+        [1, 11, 3, 13]
+      ),
+      test(
+        "a nested reduce uses its own accumulator and sees the outer binding",
+        "foreach .[] as $row (0; .+1; {index: ., sum: reduce $row[] as $x (0; .+$x)})",
+        [%{"index" => 1, "sum" => 3}, %{"index" => 2, "sum" => 0}, %{"index" => 3, "sum" => 4}],
+        inputs: [[[1, 2], [], [4]]]
+      ),
+      test(
+        "foreach extract can consume inputs from the shared cursor",
+        "foreach inputs as $x (0; .+$x; [$x, ., [inputs]]), .",
+        [[1, 1, [2, 3]], 0],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "foreach can emit results before the generator fails",
+        "try (foreach (1, 2/0) as $x (0; .+$x)) catch .",
+        [1, "number (2) and number (0) cannot be divided because the divisor is zero"]
+      ),
+      test(
+        "foreach supports optional extraction without losing the accumulator",
+        "foreach (1, 0, 2) as $x (0; .+$x; (1/$x)?, .)",
+        [1, 1, 1, 0.5, 3]
+      ),
+      test(
+        "foreach restores the caller's binding when streaming intermediate results",
+        "9 as $x | foreach (1, 2) as $x (0; .+$x; [$x, .]) | [$x, .]",
+        [[9, [1, 1]], [9, [2, 3]]]
+      ),
+      test("foreach works as an arithmetic operand", "2 * foreach (1, 2) as $x (0; .+$x)", [2, 6])
+    ]
   end
 
   defp binding_cases do

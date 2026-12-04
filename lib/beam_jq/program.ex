@@ -45,6 +45,7 @@ defmodule BeamJQ.Program do
           | {:raise, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}
+          | {:fold, filter(), reference(), filter(), filter(), :reduce | {:foreach, filter()}}
           | {:define, reference(), [reference()], filter(), filter()}
           | {:call, reference(), [filter()]}
           | {:index_variable, filter()}

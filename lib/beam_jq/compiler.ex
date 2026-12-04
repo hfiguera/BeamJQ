@@ -268,6 +268,12 @@ defmodule BeamJQ.Compiler do
       {:ok, "try", rest} ->
         read_try(rest)
 
+      {:ok, "reduce", rest} ->
+        read_fold(:reduce, rest)
+
+      {:ok, "foreach", rest} ->
+        read_fold(:foreach, rest)
+
       {:ok, name, rest} when name not in @keywords ->
         read_named_filter(name, skip_whitespace(rest))
 
@@ -278,6 +284,30 @@ defmodule BeamJQ.Compiler do
         syntax_error("expected a supported filter", source)
     end
   end
+
+  defp read_fold(kind, source) do
+    with {:ok, generator, rest} <- parse_alternative(skip_whitespace(source)),
+         {:ok, rest} <- require_keyword(rest, "as"),
+         {:ok, name, rest} <- read_variable(rest),
+         {:ok, rest} <- close(skip_whitespace(rest), "("),
+         {:ok, clauses, rest} <- read_arguments(rest, &parse_pipe/1, []),
+         {:ok, initial, update, mode} <- fold_clauses(kind, clauses) do
+      {:ok, {:fold, generator, name, initial, update, mode}, rest}
+    end
+  end
+
+  defp fold_clauses(:reduce, [initial, update]), do: {:ok, initial, update, :reduce}
+
+  defp fold_clauses(:foreach, [initial, update]),
+    do: {:ok, initial, update, {:foreach, :identity}}
+
+  defp fold_clauses(:foreach, [initial, update, extract]),
+    do: {:ok, initial, update, {:foreach, extract}}
+
+  defp fold_clauses(:reduce, _clauses), do: {:error, "reduce expects (initial; update)"}
+
+  defp fold_clauses(:foreach, _clauses),
+    do: {:error, "foreach expects (initial; update; extract) or (initial; update)"}
 
   defp read_named_filter(name, <<"(", rest::binary>>) do
     with {:ok, arguments, rest} <- read_arguments(rest, &parse_pipe/1, []) do

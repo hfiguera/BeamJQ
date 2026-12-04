@@ -41,6 +41,23 @@ defmodule BeamJQ.Evaluator do
     advance(%{state | pending: pending})
   end
 
+  defp advance(%{pending: [{_id, {:reduce_input, _current}} | pending]} = state) do
+    advance(%{state | pending: pending})
+  end
+
+  defp advance(
+         %{pending: [{_id, {:fold_finish, value, :reduce, pipeline, scope}} | pending]} = state
+       ) do
+    emit(value, pipeline, %{state | pending: pending, scope: scope})
+  end
+
+  defp advance(
+         %{pending: [{_id, {:fold_finish, _value, {:foreach, _}, _pipeline, _scope}} | pending]} =
+           state
+       ) do
+    advance(%{state | pending: pending})
+  end
+
   defp advance(
          %{pending: [{_id, :alternative_fallback, fallback, current, pipeline, scope} | pending]} =
            state
@@ -65,6 +82,23 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:bind, slot, source, body}, current, pipeline, state) do
     binding = {:binding_result, slot, body, current}
     evaluate(source, current, [binding | pipeline], state)
+  end
+
+  defp evaluate({:fold, source, slot, initial, update, :reduce}, current, pipeline, state) do
+    id = make_ref()
+    initialize = {:fold_initial, source, slot, update, :reduce, id}
+    pending = [{id, {:reduce_input, current}} | state.pending]
+    evaluate(initial, current, [initialize | pipeline], %{state | pending: pending})
+  end
+
+  defp evaluate(
+         {:fold, source, slot, initial, update, {:foreach, _} = mode},
+         current,
+         pipeline,
+         state
+       ) do
+    initialize = {:fold_initial, source, slot, update, mode, current}
+    evaluate(initial, current, [initialize | pipeline], state)
   end
 
   defp evaluate({:define, id, params, body, continuation}, current, pipeline, state) do
@@ -217,6 +251,35 @@ defmodule BeamJQ.Evaluator do
     in_scope(body, current, pipeline, scope, state)
   end
 
+  defp emit(initial, [{:fold_initial, source, slot, update, mode, input} | pipeline], state) do
+    {current, state} = fold_input(mode, input, state)
+    id = make_ref()
+    pending = [{id, {:fold_finish, initial, mode, pipeline, state.scope}} | state.pending]
+
+    evaluate(source, current, [{:fold_item, id, slot, update, mode} | pipeline], %{
+      state
+      | pending: pending
+    })
+  end
+
+  defp emit(item, [{:fold_item, id, slot, update, mode} | pipeline], state) do
+    # jq moves the accumulator into UPDATE. An empty update leaves it null.
+    {accumulator, state} = replace_accumulator(state, id, nil)
+    scope = %{state.scope | variables: Map.put(state.scope.variables, slot, item)}
+    continuation = [{:fold_update, id, mode} | restore_scope(pipeline, state.scope)]
+    evaluate(update, accumulator, continuation, %{state | scope: scope})
+  end
+
+  defp emit(value, [{:fold_update, id, :reduce} | _pipeline], state) do
+    {_previous, state} = replace_accumulator(state, id, value)
+    advance(state)
+  end
+
+  defp emit(value, [{:fold_update, id, {:foreach, extract}} | pipeline], state) do
+    {_previous, state} = replace_accumulator(state, id, value)
+    evaluate(extract, value, pipeline, state)
+  end
+
   defp emit(key, [{:index_result, current} | pipeline], state) do
     emit_operation(lookup_variable(current, key), pipeline, state)
   end
@@ -318,6 +381,21 @@ defmodule BeamJQ.Evaluator do
     emit(value, pipeline, %{state | pending: pending})
   end
 
+  defp fold_input(:reduce, id, state) do
+    # jq moves the original input into the first generator run of a reduce.
+    {^id, {:reduce_input, current}} = List.keyfind(state.pending, id, 0)
+    pending = List.keyreplace(state.pending, id, 0, {id, {:reduce_input, nil}})
+    {current, %{state | pending: pending}}
+  end
+
+  defp fold_input({:foreach, _}, current, state), do: {current, state}
+
+  defp replace_accumulator(state, id, value) do
+    {^id, {:fold_finish, previous, mode, pipeline, scope}} = List.keyfind(state.pending, id, 0)
+    frame = {id, {:fold_finish, value, mode, pipeline, scope}}
+    {previous, %{state | pending: List.keyreplace(state.pending, id, 0, frame)}}
+  end
+
   defp handle_error(error, pipeline, state) do
     # Only boundaries in the current continuation protect the failing filter.
     case Enum.drop_while(pipeline, &(not match?({:handler_boundary, _}, &1))) do
@@ -393,10 +471,13 @@ defmodule BeamJQ.Evaluator do
 
   defp read_input(state, on_value, on_end) do
     case pull(state.source) do
-      {:suspended, value, next} ->
+      {:suspended, {:value, value}, next} ->
         on_value.(value, %{state | source: {:suspended, next}})
 
-      {tag, _acc} when tag in [:done, :halted] ->
+      {tag, {:value, value}} when tag in [:done, :halted] ->
+        on_value.(value, %{state | source: :done})
+
+      {tag, :unread} when tag in [:done, :halted] ->
         on_end.(%{state | source: :done})
 
       {:source_failure, kind, reason, stack} ->
@@ -405,20 +486,23 @@ defmodule BeamJQ.Evaluator do
   end
 
   # The suspended reduction is shared by top-level inputs and inputs inside a filter.
+  # A bounded stream can halt with its final value in the accumulator.
   # If pulling raises, the source has already unwound its own resources.
   defp pull(source) do
     case source do
       {:unopened, values} ->
-        Enumerable.reduce(values, {:cont, nil}, fn value, _acc -> {:suspend, value} end)
+        Enumerable.reduce(values, {:cont, :unread}, fn value, _acc ->
+          {:suspend, {:value, value}}
+        end)
 
       {:suspended, next} ->
-        next.({:cont, nil})
+        next.({:cont, :unread})
     end
   catch
     kind, reason -> {:source_failure, kind, reason, __STACKTRACE__}
   end
 
-  defp close(%{source: {:suspended, next}}), do: next.({:halt, nil})
+  defp close(%{source: {:suspended, next}}), do: next.({:halt, :unread})
   defp close(_state), do: :ok
 
   defp output({:value, value}, _on_error), do: to_value(value)

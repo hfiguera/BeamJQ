@@ -125,6 +125,65 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "fold syntax requires an initializer, an update, and a simple binding" do
+    for source <- [
+          "reduce .[] (0; .)",
+          "reduce .[] as $item (0)",
+          "reduce .[] as $item (0; .; .)",
+          "foreach .[] as $item (0; .; .; .)",
+          "foreach 1, 2 as $item (0; .)"
+        ] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message) and message != ""
+    end
+  end
+
+  test "the item binding is visible only in the update and extract" do
+    for source <- [
+          "reduce $item as $item (0; .)",
+          "foreach .[] as $item ($item; .)",
+          "(reduce .[] as $item (0; .+$item)), $item"
+        ] do
+      assert {:error, "$item is not defined"} = BeamJQ.compile(source)
+    end
+  end
+
+  test "foreach can stop an infinite input stream after the requested outputs" do
+    assert {:ok, program} = BeamJQ.compile("foreach inputs as $item (0; .+$item)")
+
+    input =
+      Stream.resource(
+        fn -> 1 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.take(BeamJQ.stream(program, input, null_input: true), 3) == [1, 3, 6]
+    assert_received {:read, 1}
+    assert_received {:read, 2}
+    assert_received {:read, 3}
+    assert_received {:closed, 4}
+    refute_received {:read, 4}
+  end
+
+  test "foreach emits an update before evaluating a later branch of that update" do
+    assert {:ok, program} =
+             BeamJQ.compile(~S'foreach .[] as $item (0; .+$item, error("later"))')
+
+    results = BeamJQ.stream(program, [[4]])
+    assert Enum.take(results, 1) == [4]
+    assert_raise BeamJQ.RuntimeError, "later", fn -> Enum.take(results, 2) end
+  end
+
+  test "reduce can consume a lazy source without collecting its items" do
+    assert {:ok, program} = BeamJQ.compile("reduce inputs as $item (0; .+$item)")
+    input = Stream.iterate(1, &(&1 + 1)) |> Stream.take(20_000)
+    assert Enum.to_list(BeamJQ.stream(program, input, null_input: true)) == [200_010_000]
+  end
+
   test "malformed alternative and error-handling syntax fails at compile time" do
     for source <- [
           "false //",

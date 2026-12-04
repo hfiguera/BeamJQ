@@ -26,6 +26,17 @@ defmodule BeamJQ.Resolver do
     end
   end
 
+  defp resolve({:fold, source, name, initial, update, mode}, scope) do
+    slot = make_ref()
+    iteration_scope = put_in(scope.variables[name], slot)
+
+    with {:ok, [source, initial]} <- resolve_list([source, initial], scope),
+         {:ok, update} <- resolve(update, iteration_scope),
+         {:ok, mode} <- resolve_fold_mode(mode, iteration_scope) do
+      {:ok, {:fold, source, slot, initial, update, mode}}
+    end
+  end
+
   defp resolve({:declare, name, params, body, continuation}, scope) do
     id = make_ref()
     signature = {name, length(params)}
@@ -86,6 +97,12 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve(filter, _scope), do: {:ok, filter}
+
+  defp resolve_fold_mode(:reduce, _scope), do: {:ok, :reduce}
+
+  defp resolve_fold_mode({:foreach, extract}, scope) do
+    with {:ok, extract} <- resolve(extract, scope), do: {:ok, {:foreach, extract}}
+  end
 
   defp resolve_member({key, value}, scope) do
     with {:ok, [key, value]} <- resolve_list([key, value], scope), do: {:ok, {key, value}}

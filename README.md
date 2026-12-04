@@ -76,6 +76,19 @@ Enum.to_list(BeamJQ.stream(program, [%{"factor" => 3, "items" => [2, 4]}]))
 # => [[6.0, 12.0]]
 ```
 
+Use `reduce source as $item (initial; update)` to emit the final accumulator. `foreach source as $item (initial; update; extract)` emits the results of `extract` for each update result. When `extract` is omitted, `foreach` emits the updated accumulator directly.
+
+The initializer receives the original input. When it emits multiple values, `foreach` runs the generator with the original input each time. `reduce` uses the original input for the first generator run and `null` for subsequent runs. In `update`, `.` is the current accumulator and `$item` is the generated value. In `extract`, `.` is the updated accumulator. The last result of `update` carries forward, and an update with no results leaves a `null` accumulator.
+
+```elixir
+{:ok, total} = BeamJQ.compile(~S'reduce .[] as $item (0; . + $item)')
+{:ok, running} = BeamJQ.compile(~S'foreach .[] as $item (0; . + $item)')
+Enum.to_list(BeamJQ.stream(total, [[1, 2, 3]]))
+# => [6.0]
+Enum.to_list(BeamJQ.stream(running, [[1, 2, 3]]))
+# => [1.0, 3.0, 6.0]
+```
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
