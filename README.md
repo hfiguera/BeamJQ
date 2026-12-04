@@ -250,6 +250,14 @@ Enum.to_list(BeamJQ.stream(program, ["one,,three"]))
 
 `split(pattern; flags)` splits at regular expression matches. BeamJQ uses the OTP regular expression engine for this form. Oniguruma-specific patterns and some zero-width Unicode matches can behave differently from jq.
 
+Use `ascii_downcase` to change `A` through `Z` to lowercase and `ascii_upcase` to change `a` through `z` to uppercase. Other characters are preserved.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[ascii_downcase, ascii_upcase]")
+Enum.to_list(BeamJQ.stream(program, ["Café 42"]))
+# => [["café 42", "CAFé 42"]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

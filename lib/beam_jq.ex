@@ -10,7 +10,8 @@ defmodule BeamJQ do
   keys, has, sorting, grouping, uniqueness filters, minima and maxima, add,
   any, all, flatten, range, limit, first, last, nth, index, rindex, indices,
   contains, inside, startswith, endswith, ltrimstr, rtrimstr, trimstr, trim,
-  ltrim, rtrim, explode, implode, split, join, comma and pipe expressions, and inputs.
+  ltrim, rtrim, explode, implode, split, join, ascii_downcase, ascii_upcase,
+  comma and pipe expressions, and inputs.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}

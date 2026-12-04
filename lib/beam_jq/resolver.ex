@@ -233,6 +233,12 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"split", 2}, [pattern, flags]), do: {:ok, {:regex_split, pattern, flags}}
   defp resolve_builtin({"join", 1}, [separator]), do: {:ok, join_filter(separator)}
 
+  defp resolve_builtin({"ascii_downcase", 0}, []),
+    do: {:ok, ascii_case_filter(?A, ?Z, ?a - ?A)}
+
+  defp resolve_builtin({"ascii_upcase", 0}, []),
+    do: {:ok, ascii_case_filter(?a, ?z, ?A - ?a)}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
@@ -249,6 +255,17 @@ defmodule BeamJQ.Resolver do
   defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   defp map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
   defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
+
+  defp ascii_case_filter(first, last, offset) do
+    at_least_first = {:binary, :gte, :identity, {:literal, first}}
+    at_most_last = {:binary, :lte, :identity, {:literal, last}}
+    shift = {:binary, :add, :identity, {:literal, offset}}
+
+    convert =
+      {:conditional, at_least_first, {:conditional, at_most_last, shift, :identity}, :identity}
+
+    {:pipe, :explode, {:pipe, map_filter(convert), :implode}}
+  end
 
   defp trim_string(predicate, pattern) do
     slot = make_ref()

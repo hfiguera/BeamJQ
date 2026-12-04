@@ -49,13 +49,93 @@ defmodule BeamJQ.Compatibility.Supplemental do
         search_cases() ++
         containment_cases() ++
         string_predicate_cases() ++
-        string_trim_cases() ++ trim_cases() ++ codepoint_cases() ++ split_cases() ++ join_cases(),
+        string_trim_cases() ++
+        trim_cases() ++ codepoint_cases() ++ split_cases() ++ join_cases() ++ ascii_case_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp ascii_case_cases do
+    [
+      test(
+        "ASCII case filters convert only the corresponding letter range",
+        "[ascii_downcase, ascii_upcase]",
+        [
+          ["abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
+          ["abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
+          ["", ""]
+        ],
+        inputs: ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", ""]
+      ),
+      test(
+        "punctuation, digits, and controls on either side of the ASCII ranges are preserved",
+        "[ascii_downcase, ascii_upcase]",
+        [["\0\t0@az[`az{\n", "\0\t0@AZ[`AZ{\n"]],
+        inputs: ["\0\t0@AZ[`az{\n"]
+      ),
+      test(
+        "ASCII case conversion preserves accented letters and non-ASCII case equivalents",
+        "[ascii_downcase, ascii_upcase]",
+        [["abéÉßİıKſ", "ABéÉßİıKſ"], ["useful but not for é", "USEFUL BUT NOT FOR é"]],
+        inputs: ["aBéÉßİıKſ", "useful but not for é"]
+      ),
+      test(
+        "combining marks and supplementary codepoints are preserved",
+        "[ascii_downcase, ascii_upcase]",
+        [["e\u0301e\u0301👩‍💻𐐀𐐨", "E\u0301E\u0301👩‍💻𐐀𐐨"]],
+        inputs: ["e\u0301E\u0301👩‍💻𐐀𐐨"]
+      ),
+      test(
+        "both ASCII case filters report jq's explode error for nonstrings",
+        "[try ascii_downcase catch ., try ascii_upcase catch .]",
+        List.duplicate(["explode input must be a string", "explode input must be a string"], 5),
+        inputs: [nil, false, 3, [], %{}]
+      ),
+      test(
+        "ASCII case conversion can be used in filters that skip invalid inputs",
+        "[map(ascii_downcase?), map(ascii_upcase?)]",
+        [[["aé", "bÉ"], ["Aé", "BÉ"]]],
+        inputs: [[3, "Aé", nil, "bÉ", %{}]]
+      ),
+      test(
+        "ASCII case conversion composes with prior string filters",
+        ~S'trim | split(",") | map(ascii_downcase) | join("/") | ascii_upcase',
+        ["Aé/BÉ/Cß"],
+        inputs: ["  aé,bÉ,Cß  "]
+      ),
+      test(
+        "ASCII case filters use the built-in definitions even when their components are shadowed",
+        ~S'def explode: []; def map(f): "mapped"; def implode: "override"; [ascii_downcase,ascii_upcase,explode,map(.),implode]',
+        [["abé", "ABé", [], "mapped", "override"]],
+        inputs: ["aBé"]
+      ),
+      test(
+        "a caller may shadow one ASCII case filter by name",
+        ~S'def ascii_upcase: "override"; [ascii_downcase,ascii_upcase]',
+        [["hello", "override"]],
+        inputs: ["Hello"]
+      ),
+      test(
+        "path iteration inside the ASCII case filters raises for transformed arrays",
+        "[try path(ascii_downcase) catch ., try path(ascii_upcase) catch .]",
+        [
+          List.duplicate("Invalid path expression near attempt to iterate through [97,98,99]", 2),
+          List.duplicate("Invalid path expression near attempt to iterate through [233]", 2),
+          List.duplicate("Invalid path expression near attempt to iterate through []", 2)
+        ],
+        inputs: ["abc", "é", ""]
+      ),
+      test(
+        "ASCII case conversion preserves jq's path error when used as an assignment target",
+        ~S'try (ascii_upcase = "changed") catch .',
+        ["Invalid path expression near attempt to iterate through [120]"],
+        inputs: ["x"]
+      )
+    ]
   end
 
   defp split_cases do
