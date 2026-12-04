@@ -1,22 +1,131 @@
 defmodule BeamJQ.Decimal do
   @moduledoc false
 
-  @type t :: {:decimal, String.t(), integer(), boolean(), number()}
+  alias BeamJQ.Number
+
+  @decimal ~r/\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/
+  @infinity ~r/\A[+-]?inf(?:inity)?\z/i
+  @nan ~r/\A[+-]?s?nan0*\z/i
+  @max_adjusted_exponent 999_999_999
+  @min_exponent -1_147_483_646
+  @exponent_limit 1_999_999_998
+  @binary_precision 17
+
+  @type infinity :: :negative_infinity | :positive_infinity
+  @type t :: {:decimal, String.t() | :infinity, integer(), boolean(), number() | infinity()}
+
+  def parse(source) do
+    cond do
+      Regex.match?(@decimal, source) -> {:ok, parsed_decimal(parts(source))}
+      Regex.match?(@infinity, source) -> {:ok, infinity(String.starts_with?(source, "-"))}
+      Regex.match?(@nan, source) -> {:ok, {:number, :nan}}
+      true -> :error
+    end
+  end
 
   def new(source, value) do
+    {digits, exponent, negative?} = parts(source)
+    {:decimal, digits, exponent, negative?, value}
+  end
+
+  defp parts(source) do
     {negative?, source} = sign(source)
     [mantissa | power] = String.split(source, ~r/[eE]/, parts: 2)
     [whole | fraction] = String.split(mantissa, ".", parts: 2)
     fraction = List.first(fraction, "")
-    exponent = String.to_integer(List.first(power, "0")) - byte_size(fraction)
+    exponent = parse_exponent(List.first(power, "0")) - byte_size(fraction)
     digits = String.trim_leading(whole <> fraction, "0")
-    {:decimal, if(digits == "", do: "0", else: digits), exponent, negative?, value}
+    {if(digits == "", do: "0", else: digits), exponent, negative?}
+  end
+
+  defp parse_exponent(source) do
+    {negative?, source} = sign(source)
+    digits = String.trim_leading(source, "0")
+
+    magnitude =
+      case digits do
+        "" -> 0
+        digits when byte_size(digits) > 10 -> @exponent_limit
+        digits -> min(String.to_integer(digits), @exponent_limit)
+      end
+
+    if negative?, do: -magnitude, else: magnitude
+  end
+
+  defp parsed_decimal({"0", 0, false}), do: {:decimal, "0", 0, false, 0}
+
+  defp parsed_decimal({"0", exponent, negative?}) do
+    exponent = max(@min_exponent, min(exponent, @max_adjusted_exponent))
+    {:decimal, "0", exponent, negative?, signed_zero(negative?)}
+  end
+
+  defp parsed_decimal({digits, exponent, negative?})
+       when exponent + byte_size(digits) - 1 > @max_adjusted_exponent,
+       do: infinity(negative?)
+
+  defp parsed_decimal({digits, exponent, negative?}) when exponent < @min_exponent do
+    keep = byte_size(digits) + exponent - @min_exponent
+    parsed_decimal({round_coefficient(digits, keep), @min_exponent, negative?})
+  end
+
+  defp parsed_decimal({digits, exponent, negative?}) do
+    {:decimal, digits, exponent, negative?, storage_value(digits, exponent, negative?)}
+  end
+
+  defp round_coefficient(_digits, keep) when keep < 0, do: "0"
+  defp round_coefficient(<<digit, _rest::binary>>, 0) when digit >= ?5, do: "1"
+  defp round_coefficient(_digits, 0), do: "0"
+
+  defp round_coefficient(digits, keep) do
+    <<coefficient::binary-size(^keep), next, _rest::binary>> = digits
+
+    if next >= ?5,
+      do: coefficient |> String.to_integer() |> Kernel.+(1) |> Integer.to_string(),
+      else: coefficient
+  end
+
+  defp storage_value(digits, 0, negative?),
+    do: String.to_integer(sign_prefix(negative?) <> digits)
+
+  defp storage_value(digits, exponent, negative?) do
+    adjusted = byte_size(digits) + exponent - 1
+
+    cond do
+      adjusted > 308 -> infinity_value(negative?)
+      adjusted < -324 -> signed_zero(negative?)
+      true -> parse_double(digits, exponent, negative?)
+    end
+  end
+
+  defp parse_double(digits, exponent, negative?) do
+    case Float.parse(sign_prefix(negative?) <> digits <> "e" <> Integer.to_string(exponent)) do
+      {value, ""} -> value
+      :error -> infinity_value(negative?)
+    end
   end
 
   def from_float(value), do: new(:erlang.float_to_binary(value, [:short]), value)
 
   defp sign(<<"-", source::binary>>), do: {true, source}
+  defp sign(<<"+", source::binary>>), do: {false, source}
   defp sign(source), do: {false, source}
+
+  defp sign_prefix(true), do: "-"
+  defp sign_prefix(false), do: ""
+
+  defp signed_zero(true), do: -0.0
+  defp signed_zero(false), do: 0.0
+
+  defp infinity(negative?), do: {:decimal, :infinity, 0, negative?, infinity_value(negative?)}
+
+  defp infinity_value(true), do: :negative_infinity
+  defp infinity_value(false), do: :positive_infinity
+
+  def negate({:decimal, :infinity, _, negative?, _}), do: infinity(not negative?)
+
+  def negate({:decimal, digits, exponent, negative?, value})
+      when value in [:negative_infinity, :positive_infinity],
+      do: {:decimal, digits, exponent, not negative?, infinity_value(not negative?)}
 
   def negate({:decimal, "0", exponent, _negative?, value}),
     do: {:decimal, "0", exponent, false, abs(value)}
@@ -25,6 +134,25 @@ defmodule BeamJQ.Decimal do
     do: {:decimal, digits, exponent, not negative?, -value}
 
   def value({:decimal, _digits, _exponent, _negative?, value}), do: value
+
+  def arithmetic_value({:decimal, digits, exponent, negative?, _value})
+      when is_binary(digits) and byte_size(digits) > @binary_precision do
+    # jq reduces exact decimals to 17 significant digits before converting to binary64.
+    <<coefficient::binary-size(@binary_precision), next, rest::binary>> = digits
+    coefficient = String.to_integer(coefficient)
+    rounded = if round_up?(coefficient, next, rest), do: coefficient + 1, else: coefficient
+    exponent = exponent + byte_size(digits) - @binary_precision
+    storage_value(Integer.to_string(rounded), exponent, negative?)
+  end
+
+  def arithmetic_value(decimal), do: value(decimal)
+
+  defp round_up?(_coefficient, next, _rest) when next > ?5, do: true
+
+  defp round_up?(coefficient, ?5, rest),
+    do: rem(coefficient, 2) != 0 or String.trim(rest, "0") != ""
+
+  defp round_up?(_coefficient, _next, _rest), do: false
 
   def compare(left, right) do
     {left_sign, left_magnitude} = ordering_key(left)
@@ -43,6 +171,10 @@ defmodule BeamJQ.Decimal do
   defp ordering_key(value) when is_float(value), do: ordering_key(from_float(value))
   defp ordering_key({:decimal, "0", _exponent, _negative?, _value}), do: {0, nil}
 
+  defp ordering_key({:decimal, :infinity, _, negative?, _}) do
+    {if(negative?, do: -1, else: 1), {@max_adjusted_exponent + 2, ""}}
+  end
+
   defp ordering_key({:decimal, digits, exponent, negative?, _value}) do
     {if(negative?, do: -1, else: 1),
      {byte_size(digits) + exponent, String.trim_trailing(digits, "0")}}
@@ -52,11 +184,11 @@ defmodule BeamJQ.Decimal do
   defp order(left, right) when left < right, do: :lt
   defp order(_left, _right), do: :gt
 
+  def display({:decimal, :infinity, _, _, value}), do: Number.display(value)
+
   def display({:decimal, digits, exponent, negative?, _value}) do
     point = byte_size(digits) + exponent
-    prefix = if negative?, do: "-", else: ""
-
-    prefix <> format(digits, point, exponent)
+    sign_prefix(negative?) <> format(digits, point, exponent)
   end
 
   defp format(digits, point, exponent) when exponent > 0 or point < -5 do

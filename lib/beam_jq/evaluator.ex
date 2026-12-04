@@ -8,6 +8,7 @@ defmodule BeamJQ.Evaluator do
     Containment,
     Decimal,
     Flatten,
+    JSON,
     Number,
     Object,
     Operators,
@@ -121,6 +122,18 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:join_value, current, pipeline, state),
     do: emit_changed(Value.join_value(current), pipeline, state)
+
+  defp evaluate(:tonumber, current, pipeline, state) when is_numeric(current),
+    do: emit(current, pipeline, state)
+
+  defp evaluate(:tonumber, current, pipeline, state),
+    do: emit_operation(Value.tonumber(current), pipeline, state)
+
+  defp evaluate(:tostring, current, pipeline, state) when is_binary(current),
+    do: emit(current, pipeline, state)
+
+  defp evaluate(:tostring, current, pipeline, state),
+    do: emit_changed(JSON.encode(current), pipeline, state)
 
   # A computed number keeps its jq identity if its magnitude is already unchanged.
   defp evaluate(:length, {:number, _} = current, pipeline, state),
@@ -1203,6 +1216,6 @@ defmodule BeamJQ.Evaluator do
 
   defp to_value({:array, items}), do: Enum.map(items, &to_value/1)
   defp to_value({:number, value}), do: Number.to_value(value)
-  defp to_value({:decimal, _, _, _, _} = value), do: Decimal.value(value)
+  defp to_value({:decimal, _, _, _, _} = value), do: value |> Decimal.value() |> Number.to_value()
   defp to_value(value), do: value
 end

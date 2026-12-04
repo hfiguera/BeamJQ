@@ -1,7 +1,7 @@
 defmodule BeamJQ.RuntimeError do
   @moduledoc "An error produced while evaluating a compiled filter."
 
-  alias BeamJQ.{Decimal, Number, Object, Value}
+  alias BeamJQ.{JSON, Value}
 
   defexception [:message, payload: :message]
 
@@ -11,7 +11,7 @@ defmodule BeamJQ.RuntimeError do
   def from_value(value) when is_binary(value),
     do: %__MODULE__{message: value, payload: {:value, value}}
 
-  def from_value(value), do: %__MODULE__{message: encode(value), payload: {:value, value}}
+  def from_value(value), do: %__MODULE__{message: JSON.encode(value), payload: {:value, value}}
 
   @doc false
   def catch_value(%__MODULE__{payload: {:value, value}}), do: value
@@ -24,7 +24,7 @@ defmodule BeamJQ.RuntimeError do
 
   @doc false
   def invalid_iteration(value) do
-    display = value |> encode() |> truncate()
+    display = display(value)
     %__MODULE__{message: "Cannot iterate over #{Value.type(value)} (#{display})"}
   end
 
@@ -72,7 +72,7 @@ defmodule BeamJQ.RuntimeError do
 
   @doc false
   def invalid_object_key(key) do
-    display = key |> encode() |> truncate()
+    display = display(key)
     %__MODULE__{message: "Cannot use #{Value.type(key)} (#{display}) as object key"}
   end
 
@@ -148,33 +148,7 @@ defmodule BeamJQ.RuntimeError do
   defp truncate(<<"[", _::binary>> = encoded), do: utf8_prefix(encoded, 25) <> "...]"
   defp truncate(encoded), do: binary_part(encoded, 0, 26) <> "..."
 
-  defp encode(%Object{fields: fields} = object) do
-    pairs = Enum.map_join(Object.keys(object), ",", &encode_pair(&1, Map.fetch!(fields, &1)))
-    "{" <> pairs <> "}"
-  end
-
-  defp encode(map) when is_map(map) do
-    "{" <> Enum.map_join(map, ",", fn {key, value} -> encode_pair(key, value) end) <> "}"
-  end
-
-  defp encode(array) when is_list(array), do: "[" <> Enum.map_join(array, ",", &encode/1) <> "]"
-  defp encode({:array, items}), do: encode(items)
-  defp encode({:number, value}), do: Number.display(value)
-  defp encode({:decimal, _, _, _, _} = value), do: Decimal.display(value)
-  defp encode(value) when is_float(value), do: value |> Decimal.from_float() |> Decimal.display()
-
-  defp encode(value) when is_binary(value) do
-    value
-    |> JSON.encode!()
-    |> String.replace(<<127>>, "\\u007f")
-    |> String.replace(~r/\\\\|\\u[0-9A-F]{4}/, &String.downcase/1)
-  end
-
-  defp encode(value), do: JSON.encode!(value)
-
-  defp encode_pair(key, value), do: encode(key) <> ":" <> encode(value)
-
-  defp display(value), do: value |> encode() |> truncate()
+  defp display(value), do: value |> JSON.encode() |> truncate()
 
   defp utf8_prefix(encoded, bytes) do
     case :unicode.characters_to_binary(binary_part(encoded, 0, bytes)) do

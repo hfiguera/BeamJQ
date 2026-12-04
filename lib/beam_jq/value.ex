@@ -3,7 +3,7 @@ defmodule BeamJQ.Value do
 
   import Kernel, except: [length: 1]
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, Number, Object, RuntimeError}
+  alias BeamJQ.{Decimal, JSON, Number, Object, RuntimeError}
 
   @array_index_limit 2_147_483_648
   @replacement_codepoint 0xFFFD
@@ -116,14 +116,20 @@ defmodule BeamJQ.Value do
     do: {:error, RuntimeError.from_value("split input and separator must be strings")}
 
   def join_value(nil), do: ""
-  def join_value({:decimal, _, _, _, _} = value), do: Decimal.display(value)
-  def join_value({:number, value}), do: Number.display(value)
-
-  def join_value(value) when is_float(value),
-    do: value |> Decimal.from_float() |> Decimal.display()
-
-  def join_value(value) when is_integer(value) or is_boolean(value), do: to_string(value)
+  def join_value(value) when is_numeric(value) or is_boolean(value), do: JSON.encode(value)
   def join_value(value), do: value
+
+  def tonumber(value) when is_binary(value) do
+    case Decimal.parse(value) do
+      {:ok, number} -> {:ok, number}
+      :error -> tonumber_error(value)
+    end
+  end
+
+  def tonumber(value), do: tonumber_error(value)
+
+  defp tonumber_error(value),
+    do: {:error, RuntimeError.invalid_type(value, "cannot be parsed as a number")}
 
   def string_indices(_string, ""), do: {:array, []}
 

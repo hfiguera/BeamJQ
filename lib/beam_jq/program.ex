@@ -43,6 +43,8 @@ defmodule BeamJQ.Program do
           | :keys
           | :length
           | :not
+          | :tonumber
+          | :tostring
           | :truthy
           | :type
           | {:literal, literal()}

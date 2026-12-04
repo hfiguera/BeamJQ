@@ -50,13 +50,198 @@ defmodule BeamJQ.Compatibility.Supplemental do
         containment_cases() ++
         string_predicate_cases() ++
         string_trim_cases() ++
-        trim_cases() ++ codepoint_cases() ++ split_cases() ++ join_cases() ++ ascii_case_cases(),
+        trim_cases() ++
+        codepoint_cases() ++
+        split_cases() ++ join_cases() ++ ascii_case_cases() ++ conversion_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp conversion_cases do
+    [
+      test(
+        "tonumber accepts decimal text and leaves numbers alone",
+        "[.[] | tonumber]",
+        [[42, 3.15, -1, 0.5, -0.5, 12, 1200, 0.125, 9_007_199_254_740_993]],
+        inputs: [[42, 3.15, "-001", "+.5", "-.5", "12.", "12.e+2", "1.25E-1", "9007199254740993"]]
+      ),
+      test(
+        "tonumber preserves significant digits, decimal scale, and signed zero for tostring",
+        "[.[] | tonumber | tostring]",
+        [
+          [
+            "123456789012345678901234567890",
+            "0.12300",
+            "1.0E-7",
+            "1.2E+3",
+            "1E+2",
+            "-0",
+            "-0.00",
+            "0.50"
+          ]
+        ],
+        inputs: [
+          [
+            "123456789012345678901234567890",
+            "+001.2300e-01",
+            "0.00000010",
+            "12.e2",
+            "01e02",
+            "-0",
+            "-00.00",
+            "+000.50"
+          ]
+        ]
+      ),
+      test(
+        "parsed decimals compare exactly before arithmetic converts them to binary64",
+        ~S'("9007199254740993" | tonumber) as $x | [$x > 9007199254740992, ($x + 0 | tostring), ($x | tostring)]',
+        [[true, "9007199254740992", "9007199254740993"]]
+      ),
+      test(
+        "parsed decimal exponents beyond binary64 remain exact until used in arithmetic",
+        ~S'[.[] | tonumber | [tostring, (. + 0 | tostring)]]',
+        [[["1E+309", "1.7976931348623157e+308"], ["1E-400", "0"], ["5E-324", "5e-324"]]],
+        inputs: [["1e309", "1e-400", "5e-324"]]
+      ),
+      test(
+        "arithmetic rounds parsed decimal coefficients the same way as jq",
+        "[.[] | tonumber | [tostring, (. + 0 | tostring)]]",
+        [
+          [
+            ["1.23456789012345678901234567890E+44", "1.2345678901234569e+44"],
+            ["-1.23456789012345678901234567890E-279", "-1.2345678901234569e-279"]
+          ]
+        ],
+        inputs: [["123456789012345678901234567890e15", "-123456789012345678901234567890e-308"]]
+      ),
+      test(
+        "tonumber accepts case-insensitive infinities and NaN without a nonzero payload",
+        "[.[] | tonumber | [type, tostring]]",
+        [
+          [
+            ["number", "1.7976931348623157e+308"],
+            ["number", "-1.7976931348623157e+308"],
+            ["number", "null"],
+            ["number", "null"]
+          ]
+        ],
+        inputs: [["+InF", "-infinity", "sNaN000", "-NaN"]]
+      ),
+      test(
+        "extreme exponents use jq's decimal limits and rounding",
+        "[.[] | tonumber | tostring]",
+        [
+          [
+            "1E+999999999",
+            "1.7976931348623157e+308",
+            "-0E+999999999",
+            "0E-1147483646",
+            "2E-1147483646"
+          ]
+        ],
+        inputs: [
+          ["1e999999999", "1e1000000000", "-0e1000000000", "1e-1147483647", "15e-1147483647"]
+        ]
+      ),
+      test(
+        "tonumber distinguishes literal infinity from finite decimals beyond binary64",
+        ~S'("Inf" | tonumber) as $inf | ("1e800" | tonumber) as $big | [$big < $inf, $big == $inf, $inf == (1e308*1e308)]',
+        [[true, false, true]]
+      ),
+      test(
+        "tonumber rejects whitespace, embedded nulls, and other numeric syntaxes",
+        "try tonumber catch .",
+        [
+          ~S'string (" 2 ") cannot be parsed as a number',
+          ~S'string ("1\u0000") cannot be parsed as a number',
+          ~S'string ("") cannot be parsed as a number',
+          ~S'string ("0x10") cannot be parsed as a number',
+          ~S'string ("1_000") cannot be parsed as a number',
+          ~S'string ("1e-") cannot be parsed as a number',
+          ~S'string ("nan42") cannot be parsed as a number',
+          ~S'string ("１２") cannot be parsed as a number'
+        ],
+        inputs: [" 2 ", "1\0", "", "0x10", "1_000", "1e-", "nan42", "１２"]
+      ),
+      test(
+        "tonumber reports the type and value of unsupported inputs",
+        "try tonumber catch .",
+        [
+          "null (null) cannot be parsed as a number",
+          "boolean (true) cannot be parsed as a number",
+          "object ({}) cannot be parsed as a number",
+          "array ([1,2]) cannot be parsed as a number"
+        ],
+        inputs: [nil, true, %{}, [1, 2]]
+      ),
+      test(
+        "optional tonumber drops invalid results while retaining numeric zero",
+        "[.[] | tonumber?]",
+        [[0, -2, 3]],
+        inputs: [["0", "invalid", -2, "3", false, %{}]]
+      ),
+      test(
+        "tostring passes through existing strings and encodes other scalar types",
+        "[.[] | tostring]",
+        [["1", "1.0", "true", "false", "null", "a\nb", "a\0b", "", "é💡"]],
+        inputs: [[1, 1.0, true, false, nil, "a\nb", "a\0b", "", "é💡"]]
+      ),
+      test(
+        "tostring encodes nested data compactly and preserves constructed key order",
+        ~S'{z: 1.0, a: [true, null, {b: "💡", a: "line\nend"}]} | tostring',
+        [~S'{"z":1.0,"a":[true,null,{"b":"💡","a":"line\nend"}]}']
+      ),
+      test(
+        "tostring uses jq escaping for nested quotes, control characters, and Unicode",
+        "tostring",
+        [~S'["\"\\\r\n\t\u0000\u001f\u007fé💡/"]'],
+        inputs: [["\"\\\r\n\t\0\u001F\u007Fé💡/"]]
+      ),
+      test(
+        "tostring formats computed large numbers and nonfinite values as jq does",
+        "[1.2345678901234568e17 + 0, 1e16 + 0, 0 * (-1e308), 1e308*1e308, 0*(1e308*1e308)] | tostring",
+        ["[123456789012345680,1e+16,-0,1.7976931348623157e+308,null]"]
+      ),
+      test(
+        "tostring applies jq's nesting limit when printing",
+        "reduce range(10001) as $i ([]; [.]) | tostring | [length, .[9995:10027]]",
+        [[20_021, "[[[[[[<skipped: too deep>]]]]]]]"]]
+      ),
+      test(
+        "path keeps numbers passed through tonumber and strings passed through tostring",
+        "[try path(tonumber) catch ., try path(tostring) catch .]",
+        [
+          [[], ~S'Invalid path expression with result "1"'],
+          ["Invalid path expression with result 1", []]
+        ],
+        inputs: [1, "1"]
+      ),
+      test(
+        "conversion round trips produce new values even when their contents match",
+        "[try path(tostring | tonumber) catch ., try path(tonumber | tostring) catch .]",
+        List.duplicate(
+          ["Invalid path expression with result 1", ~S'Invalid path expression with result "1"'],
+          2
+        ),
+        inputs: [1, "1"]
+      ),
+      test(
+        "the conversions work on values drawn from the shared input cursor",
+        "(first(inputs) | tonumber), (first(inputs) | tostring), .",
+        [2, "true", 0],
+        inputs: [0, "2", true]
+      ),
+      test(
+        "a caller definition can shadow tostring independently of join and tonumber",
+        ~S'def tostring: "local"; [tostring, ([1,true] | join("|")), ("3" | tonumber)]',
+        [["local", "1|true", 3]]
+      )
+    ]
   end
 
   defp ascii_case_cases do

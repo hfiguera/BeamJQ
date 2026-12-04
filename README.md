@@ -258,6 +258,14 @@ Enum.to_list(BeamJQ.stream(program, ["Café 42"]))
 # => [["café 42", "CAFé 42"]]
 ```
 
+Use `tonumber` to parse a numeric string or pass through a number. It preserves exact decimal digits for comparison and conversion back to text. Invalid input raises a runtime error. Use `tostring` to pass through a string or encode any other value as compact JSON.
+
+```elixir
+{:ok, program} = BeamJQ.compile("tonumber | tostring")
+Enum.to_list(BeamJQ.stream(program, ["+000.50", "9007199254740993"]))
+# => ["0.50", "9007199254740993"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

@@ -35,7 +35,8 @@ defmodule BeamJQ.Number do
 
   def double({:number, value}) when is_integer(value), do: :erlang.float(value)
   def double({:number, value}), do: value
-  def double({:decimal, _, _, _, _} = value), do: double(Decimal.value(value))
+  def double({:decimal, _, _, _, _} = value), do: double(Decimal.arithmetic_value(value))
+  def double(value) when value in @infinities, do: value
   def double(value) when is_float(value), do: value
   def double(value) when value > @max_float, do: :positive_infinity
   def double(value) when value < -@max_float, do: :negative_infinity
@@ -86,10 +87,17 @@ defmodule BeamJQ.Number do
     sign <> formatted
   end
 
-  defp scientific(mantissa, exponent) when exponent in -4..15 do
-    digits = mantissa |> String.replace_suffix(".0", "") |> String.replace(".", "")
+  defp scientific(mantissa, exponent) do
+    mantissa = String.replace_suffix(mantissa, ".0", "")
+    digits = String.replace(mantissa, ".", "")
     point = exponent + 1
 
+    if point > -4 and point <= byte_size(digits) + 15,
+      do: fixed(digits, point),
+      else: exponent_text(mantissa, exponent)
+  end
+
+  defp fixed(digits, point) do
     cond do
       point <= 0 ->
         "0." <> String.duplicate("0", -point) <> digits
@@ -103,10 +111,10 @@ defmodule BeamJQ.Number do
     end
   end
 
-  defp scientific(mantissa, exponent) do
+  defp exponent_text(mantissa, exponent) do
     sign = if exponent < 0, do: "-", else: "+"
     digits = exponent |> abs() |> Integer.to_string() |> String.pad_leading(2, "0")
-    String.replace_suffix(mantissa, ".0", "") <> "e" <> sign <> digits
+    mantissa <> "e" <> sign <> digits
   end
 
   defp calculate(:divide, _left, right) when right == 0.0, do: :zero_divisor

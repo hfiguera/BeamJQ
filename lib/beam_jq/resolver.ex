@@ -20,6 +20,8 @@ defmodule BeamJQ.Resolver do
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
     {"rtrim", 0} => {:trim, :right},
     {"sort", 0} => {:order, :sort},
+    {"tonumber", 0} => :tonumber,
+    {"tostring", 0} => :tostring,
     {"trim", 0} => {:trim, :both},
     {"type", 0} => :type,
     {"unique", 0} => {:order, :unique},
