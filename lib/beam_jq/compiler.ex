@@ -2,7 +2,18 @@ defmodule BeamJQ.Compiler do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, JSON.Parser, Modules, Number, Object, Program, Resolver, RuntimeError}
+
+  alias BeamJQ.{
+    Decimal,
+    JSON.Parser,
+    Modules,
+    Number,
+    Object,
+    Operators,
+    Program,
+    Resolver,
+    RuntimeError
+  }
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @qualified ~r/\A[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/
@@ -66,9 +77,68 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp module_metadata({:literal, %Object{} = metadata}), do: {:ok, metadata}
-  defp module_metadata({:literal, _value}), do: {:error, "Module metadata must be an object"}
-  defp module_metadata(_filter), do: {:error, "Module metadata must be constant"}
+  defp module_metadata(filter) do
+    case constant(filter) do
+      {:ok, %Object{} = metadata} -> {:ok, metadata}
+      {:ok, _value} -> {:error, "Module metadata must be an object"}
+      :dynamic -> {:error, "Module metadata must be constant"}
+    end
+  end
+
+  defp constant({:literal, value}), do: {:ok, value}
+
+  defp constant({:binary, operator, left, right})
+       when operator in [
+              :add,
+              :subtract,
+              :multiply,
+              :divide,
+              :remainder,
+              :eq,
+              :neq,
+              :lt,
+              :lte,
+              :gt,
+              :gte
+            ] do
+    with {:ok, left} <- constant(left),
+         {:ok, right} <- constant(right),
+         {:ok, result} <- Operators.binary(operator, left, right) do
+      {:ok, result}
+    else
+      _nonconstant -> :dynamic
+    end
+  end
+
+  defp constant({:object, members}) do
+    Enum.reduce_while(members, {:ok, %Object{}}, &constant_member/2)
+  end
+
+  defp constant({:array, {:comma, filters}}), do: constant_array(filters)
+  defp constant({:array, filter}), do: constant_array([filter])
+  defp constant(_filter), do: :dynamic
+
+  defp constant_member({key, value}, {:ok, object}) do
+    with {:ok, key} when is_binary(key) <- constant(key),
+         {:ok, value} <- constant(value) do
+      {:cont, {:ok, Object.put(object, key, value)}}
+    else
+      _nonconstant -> {:halt, :dynamic}
+    end
+  end
+
+  defp constant_array(filters) do
+    Enum.reduce_while(filters, [], fn filter, values ->
+      case constant(filter) do
+        {:ok, value} -> {:cont, [value | values]}
+        :dynamic -> {:halt, :dynamic}
+      end
+    end)
+    |> case do
+      :dynamic -> :dynamic
+      values -> {:ok, {:array, Enum.reverse(values)}}
+    end
+  end
 
   defp read_imports(source, imports) do
     case take_identifier(source) do

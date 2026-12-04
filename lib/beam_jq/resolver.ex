@@ -55,10 +55,11 @@ defmodule BeamJQ.Resolver do
 
   def resolve_program(filter, source, options) do
     bindings = Keyword.fetch!(options, :bindings)
+    arguments = Keyword.fetch!(options, :arguments)
 
     globals =
       Map.merge(
-        %{"ENV" => System.get_env(), "ARGS" => %{"named" => bindings, "positional" => []}},
+        %{"ENV" => System.get_env(), "ARGS" => %{"named" => bindings, "positional" => arguments}},
         bindings
       )
 
@@ -70,6 +71,9 @@ defmodule BeamJQ.Resolver do
 
   defp resolve({:import, import, continuation}, scope) do
     case Modules.load(import, scope.modules) do
+      {:ok, :missing} ->
+        resolve(continuation, scope)
+
       {:ok, {:data, values}} ->
         resolve_data_import(import.alias, values, continuation, scope)
 

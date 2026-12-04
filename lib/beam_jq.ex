@@ -34,11 +34,17 @@ defmodule BeamJQ do
 
   Pass :module_paths to look up imports in additional directories, :source_name
   to identify the program source, or :bindings to supply named jq variables.
+  Pass :arguments to populate $ARGS.positional.
   """
   @spec compile(String.t(), keyword()) :: {:ok, Program.t()} | {:error, String.t()}
   def compile(source, options \\ []) when is_binary(source) do
     options =
-      Keyword.validate!(options, module_paths: [], source_name: "<top-level>", bindings: %{})
+      Keyword.validate!(options,
+        module_paths: [],
+        source_name: "<top-level>",
+        bindings: %{},
+        arguments: []
+      )
 
     Compiler.compile(source, options)
   end

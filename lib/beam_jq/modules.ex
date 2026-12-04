@@ -23,17 +23,18 @@ defmodule BeamJQ.Modules do
   end
 
   def load(%{path: name, alias: {:data, _}, metadata: metadata}, context) do
-    with {:ok, path} <- find(name, search(metadata, context), ".json", context),
+    with {:ok, path} <- find_import(name, metadata, ".json", context),
          {:ok, source} <- File.read(path),
-         {:ok, values} <- Parser.decode_many(source) do
+         {:ok, values} <- load_data(source, metadata) do
       {:ok, {:data, values}}
     else
-      {:error, reason} -> {:error, import_error(name, reason)}
+      :missing -> {:ok, :missing}
+      {:error, reason} -> optional_import(metadata, name, reason)
     end
   end
 
   def load(%{path: name, metadata: metadata}, context) do
-    with {:ok, path} <- find(name, search(metadata, context), ".jq", context),
+    with {:ok, path} <- find_import(name, metadata, ".jq", context),
          {:ok, active} <- enter(path, context.active),
          {:ok, unit} <- read(path) do
       inner = %{
@@ -45,6 +46,7 @@ defmodule BeamJQ.Modules do
 
       {:ok, {:module, unit, inner}}
     else
+      :missing -> {:ok, :missing}
       {:error, reason} -> {:error, import_error(name, reason)}
     end
   end
@@ -86,6 +88,23 @@ defmodule BeamJQ.Modules do
   defp read(path) do
     with {:ok, source} <- File.read(path), do: Compiler.parse_unit(source, :module)
   end
+
+  defp load_data(source, %Object{fields: %{"raw" => true}}),
+    do: {:ok, String.replace_invalid(source)}
+
+  defp load_data(source, _metadata), do: Parser.decode_many(source)
+
+  defp find_import(name, metadata, extension, context) do
+    case {find(name, search(metadata, context), extension, context), metadata} do
+      {{:error, _reason}, %Object{fields: %{"optional" => true}}} -> :missing
+      {result, _metadata} -> result
+    end
+  end
+
+  defp optional_import(%Object{fields: %{"optional" => true}}, _name, _reason),
+    do: {:ok, :missing}
+
+  defp optional_import(_metadata, name, reason), do: {:error, import_error(name, reason)}
 
   defp enter(path, active) do
     with {:ok, stat} <- File.stat(path) do

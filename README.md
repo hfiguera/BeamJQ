@@ -307,7 +307,7 @@ Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
 
 An uncaught runtime error raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value. Exceptions raised by the Elixir input enumerable propagate to the caller.
 
-Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `import` and `include` directives at compile time. Namespaced imports expose filters through names such as `tools::filter`. Data imports read JSON values into an array. The `bindings` option supplies named variables and populates `$ARGS.named`. Pass `source_name` to set the file name reported by `$__loc__`.
+Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `import` and `include` directives at compile time. Namespaced imports expose filters through names such as `tools::filter`. Data imports read JSON values into an array, or return the file as text with `{raw:true}`. The `bindings` and `arguments` options populate `$ARGS.named` and `$ARGS.positional`. Pass `source_name` to set the file name reported by `$__loc__`.
 
 The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`.
 

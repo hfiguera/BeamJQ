@@ -639,6 +639,11 @@ defmodule BeamJQTest do
              Enum.to_list(BeamJQ.stream(program, [1, 2], on_error: :emit))
   end
 
+  test "compile arguments are available as jq positional arguments" do
+    assert {:ok, program} = BeamJQ.compile(~S'$ARGS.positional', arguments: ["one", 2])
+    assert [["one", 2]] = Enum.to_list(BeamJQ.stream(program, [nil]))
+  end
+
   test "debug and stderr deliver values through library callbacks" do
     assert {:ok, program} = BeamJQ.compile(~S'{x: .} | debug(.x, .x + 1) | stderr')
     debug = fn value -> send(self(), {:debug, value}) end

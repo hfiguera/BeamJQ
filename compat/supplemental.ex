@@ -162,6 +162,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
             %{"__loc__" => %{"file" => "<top-level>", "line" => 3}}
           ]
         ]
+      ),
+      test(
+        "import metadata supports raw files, optional imports and constant expressions",
+        ~S'module {build:(1+2), tags:[(1+2)]}; include "__beamjq_missing__" {optional:true}; import "data" as $raw {raw:true}; $raw | fromjson | [.this, .that]',
+        [["is a test", "is too"]]
       )
     ]
   end
