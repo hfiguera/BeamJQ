@@ -12,7 +12,8 @@ defmodule BeamJQ do
   contains, inside, startswith, endswith, ltrimstr, rtrimstr, trimstr, trim,
   ltrim, rtrim, explode, implode, split, join, ascii_downcase, ascii_upcase,
   tonumber, tostring, tojson, fromjson, formatters, string interpolation,
-  comma and pipe expressions, and inputs.
+  comma and pipe expressions, input streams, collection transforms, and
+  generators from jq's standard library.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
@@ -39,10 +40,11 @@ defmodule BeamJQ do
   JSON-compatible Elixir values. Wrap a single input value in a list.
 
   By default, each value becomes the current input in turn. The inputs builtin
-  emits and consumes all remaining values from the same enumerable.
+  emits and consumes all remaining values from the same enumerable. The input
+  builtin consumes one value and raises a catchable error at end of input.
 
   Pass the null_input option to evaluate once with nil as the current input.
-  The supplied values are then available to the inputs builtin.
+  The supplied values are then available to input and inputs.
 
   Evaluation errors raise BeamJQ.RuntimeError as the stream is consumed. With
   on_error: :emit, errors are emitted as {:error, exception} and evaluation

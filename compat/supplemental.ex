@@ -58,13 +58,79 @@ defmodule BeamJQ.Compatibility.Supplemental do
         conversion_cases() ++
         json_cases() ++
         formats_cases() ++
-        escaping_cases(),
+        escaping_cases() ++ library_cases(),
       &%{&1 | evaluator?: true}
     ) ++
-      [
-        test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
-        test("input exhaustion", "try input catch .", ["break"], inputs: [1])
-      ] ++ shell_cases()
+      shell_cases()
+  end
+
+  defp library_cases do
+    [
+      test("input consumes a single value from the shared source", "., input", [3, 1, 2, 4],
+        inputs: [3, 1, 2, 4]
+      ),
+      test("input exhaustion can be caught", "try input catch .", ["break"], inputs: [1]),
+      test(
+        "input and inputs consume the same source from null input",
+        "input, [inputs]",
+        [1, [2, 3]],
+        inputs: [1, 2, 3],
+        null_input: true
+      ),
+      test(
+        "entry conversion preserves object order and supports filtering and rebuilding",
+        ~S'{z:2,a:1} | [keys_unsorted,to_entries,with_entries(.value *= 2),del(.z),pick(.z,.missing)]',
+        [
+          [
+            ["z", "a"],
+            [%{"key" => "z", "value" => 2}, %{"key" => "a", "value" => 1}],
+            %{"z" => 4, "a" => 2},
+            %{"a" => 1},
+            %{"z" => 2, "missing" => nil}
+          ]
+        ]
+      ),
+      test(
+        "collection filters select paths and skip elements",
+        "[reverse,[.[] | numbers],[paths(numbers)],[skip(2;.[])],isempty(.[]),isempty(empty)]",
+        [[[3, 2, 1, 0], [0, 1, 2, 3], [[0], [1], [2], [3]], [2, 3], false, true]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
+        "recursive library generators work with closures and bounded consumers",
+        ~S'[([while(.<8;.*2)]), until(.>=8;.*2), [limit(3;repeat("r"))]]',
+        [[[1, 2, 4], 8, ["r", "r", "r"]]],
+        inputs: [1]
+      ),
+      test(
+        "standard library calls keep their own definitions when a caller shadows names",
+        ~S'def to_entries: 3; def map(f): 4; {a: 1} | [to_entries,with_entries(.value += 2)]',
+        [[3, %{"a" => 3}]]
+      ),
+      test(
+        "streaming path entries round trip and walk is bottom up",
+        ~S'{z:[0,{a:1}],e:{}} | [[tostream], fromstream(tostream), walk(if type=="number" then .+1 else . end)]',
+        [
+          [
+            [
+              [["z", 0], 0],
+              [["z", 1, "a"], 1],
+              [["z", 1, "a"]],
+              [["z", 1]],
+              [["e"], %{}],
+              [["e"]]
+            ],
+            %{"z" => [0, %{"a" => 1}], "e" => %{}},
+            %{"z" => [1, %{"a" => 2}], "e" => %{}}
+          ]
+        ]
+      ),
+      test(
+        "SQL-style filters index rows and join generators on their keys",
+        ~S'[{id:1,x:"a"},{id:2,x:"b"}] | INDEX(.id) as $index | [JOIN($index; (2,3); tostring), IN(.[]; {id:2,x:"b"})]',
+        [[[2, %{"id" => 2, "x" => "b"}], [3, nil], true]]
+      )
+    ]
   end
 
   defp formats_cases do

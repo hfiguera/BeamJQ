@@ -32,10 +32,15 @@ defmodule BeamJQ.Compiler do
   @keywords ~w(as import include module def if then else elif and or end reduce foreach try catch label break)
 
   def compile(source) do
-    with {:ok, filter, ""} <- parse_pipe(skip_whitespace(source)),
+    with {:ok, filter} <- parse(source),
          {:ok, filter} <- Resolver.resolve(filter) do
       {:ok, %Program{filter: filter}}
-    else
+    end
+  end
+
+  def parse(source) do
+    case parse_pipe(skip_whitespace(source)) do
+      {:ok, filter, ""} -> {:ok, filter}
       {:ok, _filter, rest} -> syntax_error("expected end of filter", rest)
       {:error, _reason} = error -> error
     end

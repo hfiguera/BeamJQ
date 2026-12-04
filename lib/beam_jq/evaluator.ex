@@ -122,6 +122,18 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:keys, current, pipeline, state),
     do: emit_operation(Value.keys(current), pipeline, state)
 
+  defp evaluate(:keys_unsorted, current, pipeline, state),
+    do: emit_operation(Value.keys_unsorted(current), pipeline, state)
+
+  defp evaluate(:utf8bytelength, current, pipeline, state),
+    do: emit_operation(Value.utf8bytelength(current), pipeline, state)
+
+  defp evaluate(:toboolean, current, pipeline, state) when is_boolean(current),
+    do: emit(current, pipeline, state)
+
+  defp evaluate(:toboolean, current, pipeline, state),
+    do: emit_operation(Value.toboolean(current), pipeline, state)
+
   defp evaluate(:explode, current, pipeline, state),
     do: emit_operation(Value.explode(current), pipeline, state)
 
@@ -408,6 +420,14 @@ defmodule BeamJQ.Evaluator do
         emit_changed(value, pipeline, defer(:inputs, current, pipeline, state))
       end,
       &advance/1
+    )
+  end
+
+  defp evaluate(:input, _current, pipeline, state) do
+    read_input(
+      state,
+      &emit_changed(&1, pipeline, &2),
+      &handle_error(RuntimeError.from_value("break"), pipeline, &1)
     )
   end
 

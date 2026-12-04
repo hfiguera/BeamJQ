@@ -1,6 +1,8 @@
 defmodule BeamJQ.Resolver do
   @moduledoc false
 
+  alias BeamJQ.{Builtins, Compiler}
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -10,8 +12,10 @@ defmodule BeamJQ.Resolver do
     {"flatten", 0} => :flatten,
     {"fromjson", 0} => :fromjson,
     {"implode", 0} => :implode,
+    {"input", 0} => :input,
     {"inputs", 0} => :inputs,
     {"keys", 0} => :keys,
+    {"keys_unsorted", 0} => :keys_unsorted,
     {"last", 0} => {:access, -1},
     {"length", 0} => :length,
     {"ltrim", 0} => {:trim, :left},
@@ -22,11 +26,13 @@ defmodule BeamJQ.Resolver do
     {"rtrim", 0} => {:trim, :right},
     {"sort", 0} => {:order, :sort},
     {"tojson", 0} => :tojson,
+    {"toboolean", 0} => :toboolean,
     {"tonumber", 0} => :tonumber,
     {"tostring", 0} => :tostring,
     {"trim", 0} => {:trim, :both},
     {"type", 0} => :type,
     {"unique", 0} => {:order, :unique},
+    {"utf8bytelength", 0} => :utf8bytelength,
     {"error", 0} => {:raise, :identity}
   }
 
@@ -261,10 +267,22 @@ defmodule BeamJQ.Resolver do
     {:ok, {:recurse, {:pipe, step, select_filter(condition)}}}
   end
 
-  defp resolve_builtin({name, arity} = signature, _arguments) do
+  defp resolve_builtin(signature, arguments) do
     case @builtins do
       %{^signature => filter} -> {:ok, filter}
-      _ -> {:error, "#{name}/#{arity} is not defined"}
+      _ -> resolve_library(signature, arguments)
+    end
+  end
+
+  defp resolve_library({name, arity} = signature, arguments) do
+    with {:ok, source} <- Builtins.fetch(signature),
+         {:ok, {:declare, ^name, params, body, :identity}} <- Compiler.parse(source) do
+      id = make_ref()
+      scope = %{variables: %{}, functions: %{signature => id}}
+      resolve_definition(id, params, body, {:call, id, arguments}, scope)
+    else
+      :error -> {:error, "#{name}/#{arity} is not defined"}
+      {:error, _reason} = error -> error
     end
   end
 

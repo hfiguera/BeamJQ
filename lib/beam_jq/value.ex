@@ -38,6 +38,22 @@ defmodule BeamJQ.Value do
 
   def keys(value), do: {:error, RuntimeError.invalid_keys(value)}
 
+  def keys_unsorted(value) when is_map(value),
+    do: {:ok, {:array, Enum.map(Object.entries(value), &elem(&1, 0))}}
+
+  def keys_unsorted(value), do: keys(value)
+
+  def utf8bytelength(value) when is_binary(value), do: {:ok, {:number, byte_size(value)}}
+
+  def utf8bytelength(value),
+    do: {:error, RuntimeError.invalid_type(value, "only strings have UTF-8 byte length")}
+
+  def toboolean("true"), do: {:ok, true}
+  def toboolean("false"), do: {:ok, false}
+
+  def toboolean(value),
+    do: {:error, RuntimeError.invalid_type(value, "cannot be parsed as a boolean")}
+
   def has(nil, _key), do: {:ok, false}
   def has({:array, items}, key), do: has(items, key)
 

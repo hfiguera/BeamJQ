@@ -38,17 +38,21 @@ defmodule BeamJQ.Program do
           | :flatten
           | :fromjson
           | :implode
+          | :input
           | :inputs
           | :iterate
           | :join_value
           | :keys
+          | :keys_unsorted
           | :length
           | :not
           | :tojson
+          | :toboolean
           | :tonumber
           | :tostring
           | :truthy
           | :type
+          | :utf8bytelength
           | {:literal, literal()}
           | {:array, filter()}
           | {:object, [{filter(), filter() | :shorthand}]}
