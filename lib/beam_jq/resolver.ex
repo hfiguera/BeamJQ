@@ -84,6 +84,13 @@ defmodule BeamJQ.Resolver do
     end
   end
 
+  defp resolve({:format, name}, scope) do
+    case scope.functions do
+      %{{"format", 1} => id} -> {:ok, {:call, id, [{:literal, name}]}}
+      _ -> {:ok, builtin_formatter(name)}
+    end
+  end
+
   defp resolve({tag, child}, scope)
        when tag in [:array, :negate, :optional, :optional_access, :raise] do
     with {:ok, child} <- resolve(child, scope), do: {:ok, {tag, child}}
@@ -135,6 +142,9 @@ defmodule BeamJQ.Resolver do
   defp resolve_member({key, value}, scope) do
     with {:ok, [key, value]} <- resolve_list([key, value], scope), do: {:ok, {key, value}}
   end
+
+  defp builtin_formatter("text"), do: :tostring
+  defp builtin_formatter("json"), do: :tojson
 
   defp resolve_definition(id, params, body, continuation, scope) do
     {params, body_scope} = Enum.map_reduce(params, scope, &resolve_parameter/2)

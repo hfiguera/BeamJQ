@@ -2,10 +2,13 @@ defmodule BeamJQ.Compiler do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, Number, Object, Program, Resolver, RuntimeError}
+  alias BeamJQ.{Decimal, JSON.Parser, Number, Object, Program, Resolver, RuntimeError}
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
+  @formatter ~r/\A(?:text|json)(?![A-Za-z_0-9])/
+  @string_text ~r/\A[^"\\]+/
+  @string_escapes ~r/\A(?:\\[^u(]|\\u[A-Za-z0-9]{0,4})+/
   @assignments [
     {"|=", :update},
     {"=", :assign},
@@ -284,9 +287,8 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp read_term(<<"\"", _::binary>> = source) do
-    with {:ok, string, rest} <- read_string(source), do: {:ok, {:literal, string}, rest}
-  end
+  defp read_term(<<"\"", _::binary>> = source), do: read_quoted(source)
+  defp read_term(<<"@", rest::binary>>), do: read_format(rest, :filter)
 
   defp read_term(<<"(", rest::binary>>), do: read_group(rest)
   defp read_term(<<"[", rest::binary>>), do: read_array(skip_whitespace(rest))
@@ -453,6 +455,71 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_format(source, context) do
+    case take_string_chunk(@formatter, source) do
+      {:ok, name, rest} -> read_format_tail(skip_whitespace(rest), name, context)
+      {:error, _} -> syntax_error("expected @text or @json", "@" <> source)
+    end
+  end
+
+  defp read_format_tail(<<"\"", content::binary>>, name, _context),
+    do: read_template(content, name)
+
+  defp read_format_tail(rest, name, :filter), do: {:ok, {:format, name}, rest}
+
+  defp read_format_tail(rest, _name, :string),
+    do: syntax_error("expected a quoted string after the formatter", rest)
+
+  defp read_template(source, name), do: read_template(source, name, {:literal, ""}, [])
+
+  defp read_template(<<"\"", rest::binary>>, _name, prefix, text),
+    do: {:ok, append_string_text(prefix, text), rest}
+
+  defp read_template(<<"\\(", rest::binary>>, name, prefix, text) do
+    with {:ok, expression, rest} <- read_group(rest) do
+      piece = {:pipe, expression, {:format, name}}
+      read_template(rest, name, {:binary, :add, append_string_text(prefix, text), piece}, [])
+    end
+  end
+
+  defp read_template(source, name, prefix, text) do
+    with {:ok, chunk, rest} <- read_string_chunk(source) do
+      read_template(rest, name, prefix, [chunk | text])
+    end
+  end
+
+  defp append_string_text(prefix, []), do: prefix
+
+  defp append_string_text({:literal, ""}, text),
+    do: {:literal, text |> Enum.reverse() |> IO.iodata_to_binary()}
+
+  defp append_string_text(prefix, text) do
+    {:binary, :add, prefix, {:literal, text |> Enum.reverse() |> IO.iodata_to_binary()}}
+  end
+
+  defp read_string_chunk(<<"\\", _::binary>> = source) do
+    with {:ok, escapes, rest} <- take_string_chunk(@string_escapes, source),
+         {:ok, text} <- Parser.decode("\"" <> escapes <> "\"") do
+      {:ok, text, rest}
+    end
+  end
+
+  defp read_string_chunk(source), do: take_string_chunk(@string_text, source)
+
+  defp take_string_chunk(pattern, source) do
+    case Regex.run(pattern, source, return: :index) do
+      [{0, size}] ->
+        <<text::binary-size(^size), rest::binary>> = source
+        {:ok, text, rest}
+
+      nil ->
+        syntax_error("expected a string fragment", source)
+    end
+  end
+
+  defp read_quoted(<<"\"", rest::binary>>), do: read_template(rest, "text")
+  defp read_quoted(<<"@", rest::binary>>), do: read_format(rest, :string)
+
   defp read_group(source) do
     with {:ok, filter, rest} <- parse_pipe(skip_whitespace(source)),
          {:ok, rest} <- close(rest, ")") do
@@ -511,6 +578,15 @@ defmodule BeamJQ.Compiler do
     end
   end
 
+  defp read_member(<<start, _::binary>> = source) when start in [?", ?@] do
+    with {:ok, key, rest} <- read_quoted(source) do
+      case skip_whitespace(rest) do
+        <<":", rest::binary>> -> read_member_value(key, rest)
+        rest -> {:ok, {key, shorthand_value(key)}, rest}
+      end
+    end
+  end
+
   defp read_member(source) do
     with {:ok, key, rest} <- read_static_key(source) do
       literal = {:literal, key}
@@ -521,6 +597,9 @@ defmodule BeamJQ.Compiler do
       end
     end
   end
+
+  defp shorthand_value({:literal, key}), do: {:access, key}
+  defp shorthand_value(_key), do: :shorthand
 
   defp read_member_value(key, source) do
     with {:ok, value, rest} <- parse_pipe(skip_whitespace(source), :member) do
@@ -533,8 +612,6 @@ defmodule BeamJQ.Compiler do
   end
 
   defp validate_key(_key), do: :ok
-
-  defp read_static_key(<<"\"", _::binary>> = source), do: read_string(source)
 
   defp read_static_key(source) do
     case take_identifier(source) do
@@ -596,8 +673,12 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp read_dot_suffix(filter, <<"\"", _::binary>> = source) do
-    with {:ok, key, rest} <- read_string(source), do: accessor(filter, {:access, key}, rest)
+  defp read_dot_suffix(filter, <<start, _::binary>> = source) when start in [?", ?@] do
+    case read_quoted(source) do
+      {:ok, {:literal, key}, rest} -> accessor(filter, {:access, key}, rest)
+      {:ok, key, rest} -> accessor(filter, {:index, key}, rest)
+      {:error, _} = error -> error
+    end
   end
 
   defp read_dot_suffix(filter, <<"[", rest::binary>>), do: read_bracket(filter, rest)
@@ -693,7 +774,16 @@ defmodule BeamJQ.Compiler do
   defp skip_whitespace(<<char, rest::binary>>) when char in [?\s, ?\t, ?\r, ?\n],
     do: skip_whitespace(rest)
 
+  defp skip_whitespace(<<?#, rest::binary>>), do: skip_comment(rest)
   defp skip_whitespace(source), do: source
+
+  defp skip_comment(<<?\\, escaped, rest::binary>>) when escaped in [?\\, ?\n],
+    do: skip_comment(rest)
+
+  defp skip_comment(<<?\\, ?\r, ?\n, rest::binary>>), do: skip_comment(rest)
+  defp skip_comment(<<?\n, rest::binary>>), do: skip_whitespace(rest)
+  defp skip_comment(<<_byte, rest::binary>>), do: skip_comment(rest)
+  defp skip_comment(""), do: ""
 
   defp syntax_error(message, ""), do: {:error, "#{message} at end of source"}
 

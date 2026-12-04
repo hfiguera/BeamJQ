@@ -51,7 +51,7 @@ defmodule BeamJQ.Program do
           | :type
           | {:literal, literal()}
           | {:array, filter()}
-          | {:object, [{filter(), filter()}]}
+          | {:object, [{filter(), filter() | :shorthand}]}
           | {:negate, filter()}
           | {:binary, operator(), filter(), filter()}
           | {:conditional, filter(), filter(), filter()}

@@ -735,6 +735,7 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
     field = {:object_value, key, object, members, current}
+    value = if value == :shorthand, do: {:access, key}, else: value
     subexpression(value, current, [field | pipeline], state)
   end
 

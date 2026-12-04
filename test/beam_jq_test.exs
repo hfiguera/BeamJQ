@@ -110,6 +110,13 @@ defmodule BeamJQTest do
     end
   end
 
+  test "format templates require complete quotes and interpolation expressions" do
+    for source <- ["@", ~S'@json "unfinished', ~S'@text "\(.a"', ~S'@json "\()"', ~S'@text "\v"'] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message) and message != ""
+    end
+  end
+
   test "comparison chains require explicit grouping" do
     for source <- ["1 < 2 < 3", "1 == 1 == true", "1 >= 2 != false"] do
       assert {:error, "expected parentheses around chained comparisons" <> _} =

@@ -52,13 +52,126 @@ defmodule BeamJQ.Compatibility.Supplemental do
         string_trim_cases() ++
         trim_cases() ++
         codepoint_cases() ++
-        split_cases() ++ join_cases() ++ ascii_case_cases() ++ conversion_cases() ++ json_cases(),
+        split_cases() ++
+        join_cases() ++
+        ascii_case_cases() ++ conversion_cases() ++ json_cases() ++ formats_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp formats_cases do
+    [
+      test(
+        "standalone @text passes strings through while @json quotes and escapes them",
+        "[@text, @json]",
+        [["abc\n\0", ~S'"abc\n\u0000"'], ["é💡", ~S'"é💡"'], ["", ~S'""']],
+        inputs: ["abc\n\0", "é💡", ""]
+      ),
+      test(
+        "standalone formatters produce compact JSON for nonstrings",
+        "[@text, @json]",
+        [["12", "12"], ["true", "true"], ["null", "null"], [~S'[1,"é"]', ~S'[1,"é"]']],
+        inputs: [12, true, nil, [1, "é"]]
+      ),
+      test(
+        "both formatters preserve exact decimals and key order",
+        ~S'{z:1.250,a:9007199254740993} | [@text,@json]',
+        [List.duplicate(~S'{"z":1.250,"a":9007199254740993}', 2)]
+      ),
+      test(
+        "formatters on literal templates preserve the surrounding text",
+        ~S'[@text "literal", @json "literal", @json "", @text "a\"b"]',
+        [["literal", "literal", "", "a\"b"]],
+        inputs: ["unused"]
+      ),
+      test(
+        "text and JSON templates format their individual interpolations",
+        ~S'[@text "name=\(.name)", @json "name=\(.name), active=\(.active)", "ordinary=\(.name)"]',
+        [["name=Ana", ~S'name="Ana", active=true', "ordinary=Ana"]],
+        inputs: [%{"name" => "Ana", "active" => true}]
+      ),
+      test(
+        "nested quoted and formatted strings work inside interpolations",
+        ~S'@json "top: \(@text "nested=\(.x)")"',
+        [~S'top: "nested={\"z\":1}"'],
+        inputs: [%{"x" => %{"z" => 1}}]
+      ),
+      test(
+        "interpolation supports expressions, generators, and object constructors",
+        ~S'@text "x\(.items[] | {k: .})y"',
+        [~S'x{"k":1}y', ~S'x{"k":2}y'],
+        inputs: [%{"items" => [1, 2]}]
+      ),
+      test(
+        "multiple interpolations emit Cartesian products in jq's order",
+        ~S'[@text "\((1,2))-\((3,4))", @json "\((1,2))-\((3,4))"]',
+        [List.duplicate(["1-3", "2-3", "1-4", "2-4"], 2) |> List.flatten()]
+      ),
+      test(
+        "text interpolation evaluates the right-hand interpolation first",
+        ~S'(@text "\(first(inputs)) / \(first(inputs))"), [inputs]',
+        ["2 / 1", [3]],
+        inputs: [0, 1, 2, 3]
+      ),
+      test(
+        "empty and failing interpolations use normal filter behavior",
+        ~S'[@text "a\(empty)b", @json "c\(empty)d", try @text "\(error("broken"))" catch ., @json "\(.x)"]',
+        [["broken", "null"]],
+        inputs: [%{}]
+      ),
+      test(
+        "templates decode escapes without interpreting a doubled backslash as interpolation",
+        ~S'[@text "a\u00E9\uD83D\uDCA1:\(.x)", @json "\(.x)\uDC00", @json "literal \\(.)", @json "literal\t\n"]',
+        [["aé💡:é", "\"é\"�", "literal \\(.)", "literal\t\n"]],
+        inputs: [%{"x" => "é"}]
+      ),
+      test(
+        "comments can separate a formatter from its template and occur inside an interpolation",
+        "@json # literal tag \\\r\n skipped\r\n \"key=\\(.a # ignore closing )\n | . )\"",
+        [~S'key="x"'],
+        inputs: [%{"a" => "x"}]
+      ),
+      test(
+        "formatted strings can be used as field selectors and object keys",
+        ~S'[.@text "key-\(.n)", .@json "\(.n)", .["key-\(.n)"], {@text "key-\(.n)"}, {@json "out\(.n)": .n}]',
+        [["text", "json", "text", %{"key-2" => "text"}, %{"out2" => 2}]],
+        inputs: [%{"n" => 2, "key-2" => "text", "2" => "json"}]
+      ),
+      test(
+        "a formatted shorthand object member evaluates its key once",
+        ~S'({@text "\(first(inputs))"}), [inputs]',
+        [%{"a" => 1}, ["later"]],
+        inputs: [%{"a" => 1}, "a", "later"]
+      ),
+      test(
+        "formatters use the caller's format definition when it is in scope",
+        ~S'def format(x): "custom-" + x; [@text, @json, @json "x\(.)", "x\(.)"]',
+        [["custom-text", "custom-json", "xcustom-json", "xcustom-text"]],
+        inputs: ["a"]
+      ),
+      test(
+        "tostring and tojson definitions do not shadow the built-in formatters",
+        ~S'def tostring: "shadow"; def tojson: "shadow"; [@text, @json, @json "x\(.)"]',
+        [["a", ~S'"a"', ~S'x"a"']],
+        inputs: ["a"]
+      ),
+      test(
+        "standalone text formatting can keep a string path while interpolation creates a new string",
+        ~S'[path(@text), try path(@text "\(.)") catch ., try path(@json) catch .]',
+        [
+          [
+            [],
+            ~S'Invalid path expression with result "abc"',
+            ~S'Invalid path expression with result "\"abc\""'
+          ]
+        ],
+        inputs: ["abc"]
+      )
+    ]
   end
 
   defp json_cases do

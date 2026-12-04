@@ -274,6 +274,14 @@ Enum.to_list(BeamJQ.stream(program, [~S'{"amount":1.250,"currency":"USD"}']))
 # => [[1.25, ~S'{"amount":1.250,"currency":"USD"}']]
 ```
 
+Use `@text` to format the current value like `tostring` and `@json` to encode it like `tojson`. When a formatter precedes a quoted string, it formats each `\(filter)` interpolation and preserves the surrounding literal text. Quoted templates without a formatter use text formatting.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'@json "user=\(.name), active=\(.active)"')
+Enum.to_list(BeamJQ.stream(program, [%{"name" => "Ana", "active" => true}]))
+# => ["user=\"Ana\", active=true"]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
