@@ -91,6 +91,19 @@ defmodule BeamJQ.RuntimeError do
   end
 
   @doc false
+  def invalid_order(value) do
+    %__MODULE__{message: "#{describe(value)} cannot be sorted, as it is not an array"}
+  end
+
+  @doc false
+  def invalid_order(value, keys) do
+    %__MODULE__{
+      message:
+        "#{describe(value)} and #{describe(keys)} cannot be sorted, as they are not both arrays"
+    }
+  end
+
+  @doc false
   def invalid_arithmetic(left, right, description) do
     %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
   end

@@ -1,7 +1,7 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
-  alias BeamJQ.{Decimal, Number, Object, Operators, Path, Program, RuntimeError, Value}
+  alias BeamJQ.{Decimal, Number, Object, Operators, Ordering, Path, Program, RuntimeError, Value}
 
   @empty_scope %{variables: %{}, functions: %{}}
 
@@ -105,6 +105,13 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:has, key}, current, pipeline, state) do
     subexpression(key, current, [{:has_result, current} | pipeline], state)
+  end
+
+  defp evaluate({:order, mode}, current, pipeline, state),
+    do: emit_operation(Ordering.order(mode, current), pipeline, state)
+
+  defp evaluate({:order_by, mode, keys}, current, pipeline, state) do
+    subexpression(keys, current, [{:order_by_result, mode, current} | pipeline], state)
   end
 
   defp evaluate({:variable, slot}, _current, pipeline, state) do
@@ -422,6 +429,10 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(key, [{:has_result, current} | pipeline], state) do
     emit_operation(Value.has(current, key), pipeline, state)
+  end
+
+  defp emit(keys, [{:order_by_result, mode, current} | pipeline], state) do
+    emit_operation(Ordering.order_by(mode, current, keys), pipeline, state)
   end
 
   defp emit(value, [{:handler_boundary, _} | pipeline], state), do: emit(value, pipeline, state)

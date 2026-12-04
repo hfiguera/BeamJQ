@@ -8,7 +8,9 @@ defmodule BeamJQ.Resolver do
     {"length", 0} => :length,
     {"not", 0} => :not,
     {"recurse", 0} => {:recurse, {:optional_access, :iterate}},
+    {"sort", 0} => {:order, :sort},
     {"type", 0} => :type,
+    {"unique", 0} => {:order, :unique},
     {"error", 0} => {:raise, :identity}
   }
 
@@ -159,10 +161,14 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
   defp resolve_builtin({"has", 1}, [key]), do: {:ok, {:has, key}}
   defp resolve_builtin({"select", 1}, [predicate]), do: {:ok, select_filter(predicate)}
-  defp resolve_builtin({"map", 1}, [filter]), do: {:ok, {:array, {:pipe, :iterate, filter}}}
+  defp resolve_builtin({"map", 1}, [filter]), do: {:ok, map_filter(filter)}
 
   defp resolve_builtin({"map_values", 1}, [filter]),
     do: {:ok, {:assignment, :update, :iterate, filter}}
+
+  defp resolve_builtin({"sort_by", 1}, [key]), do: {:ok, order_filter(:sort, key)}
+  defp resolve_builtin({"group_by", 1}, [key]), do: {:ok, order_filter(:group, key)}
+  defp resolve_builtin({"unique_by", 1}, [key]), do: {:ok, order_filter(:unique, key)}
 
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
@@ -178,6 +184,8 @@ defmodule BeamJQ.Resolver do
   end
 
   defp select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
+  defp map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
+  defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
 
   defp resolve_list(items, scope), do: resolve_each(items, &resolve(&1, scope), [])
   defp resolve_each([], _resolver, results), do: {:ok, Enum.reverse(results)}

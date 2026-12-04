@@ -125,6 +125,36 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [-3])) == [-3]
   end
 
+  test "ordering preserves input order for NaN keys and compares slices by contents" do
+    assert {:ok, program} =
+             BeamJQ.compile(
+               "(0*(1e308*1e308)) as $key | [sort_by($key), group_by($key), unique_by($key)]"
+             )
+
+    input = [8, 7, 6, 5, 4, 3, 2, 1]
+    groups = Enum.map(input, &[&1])
+    assert Enum.to_list(BeamJQ.stream(program, [input])) == [[input, groups, input]]
+
+    assert {:ok, program} = BeamJQ.compile("[.[0:2], .[1:3]] | unique")
+    assert Enum.to_list(BeamJQ.stream(program, [[1, 2, 3]])) == [[[1, 2], [2, 3]]]
+  end
+
+  test "sorting and grouping filters report comparison errors for deeply nested keys" do
+    allowed = Enum.reduce(1..10_000, [], fn _, value -> [value] end)
+    too_deep = [allowed]
+
+    assert {:ok, program} = BeamJQ.compile("try (sort | length) catch .")
+    assert Enum.to_list(BeamJQ.stream(program, [[allowed, allowed]])) == [2]
+
+    for filter <- ["sort", "sort_by(.)", "group_by(.)", "unique", "unique_by(.)"] do
+      assert {:ok, program} = BeamJQ.compile("try (#{filter} | length) catch .")
+
+      assert Enum.to_list(BeamJQ.stream(program, [[too_deep, too_deep]])) == [
+               "Comparison too deep"
+             ]
+    end
+  end
+
   test "has streams computed keys without reading ahead" do
     assert {:ok, program} = BeamJQ.compile("[null, false] | has(inputs)")
 

@@ -32,13 +32,293 @@ defmodule BeamJQ.Compatibility.Supplemental do
         map_values_cases() ++
         length_cases() ++
         type_cases() ++
-        keys_cases() ++ has_cases(),
+        keys_cases() ++
+        has_cases() ++ sort_cases() ++ sort_by_cases() ++ group_by_cases() ++ unique_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp sort_cases do
+    [
+      test(
+        "sort uses jq's total order across JSON types",
+        "sort",
+        [[nil, false, true, -1, 8, "a", "b", [], [0], %{}, %{"a" => 1}]],
+        inputs: [[%{"a" => 1}, "b", false, [], 8, true, -1, %{}, nil, "a", [0]]]
+      ),
+      test(
+        "sort compares arrays lexicographically and puts a prefix before its extensions",
+        "sort",
+        [[[], [0, 1], [1], [1, nil], [1, 2], [2]]],
+        inputs: [[[1, 2], [], [1, nil], [2], [1], [0, 1]]]
+      ),
+      test(
+        "sort compares object key sets before comparing their values",
+        "sort",
+        [[%{"a" => 8}, %{"a" => 1, "b" => 9}, %{"a" => 2, "b" => 0}, %{"b" => 0}]],
+        inputs: [[%{"b" => 0}, %{"a" => 2, "b" => 0}, %{"a" => 8}, %{"a" => 1, "b" => 9}]]
+      ),
+      test(
+        "sort compares strings in codepoint order",
+        "sort",
+        [["A", "e\u0301", "z", "é", "𐀀", "💡"]],
+        inputs: [["💡", "z", "é", "e\u0301", "A", "𐀀"]]
+      ),
+      test(
+        "sort preserves precision of numeric literals",
+        "[9007199254740993, 9007199254740992, -0.0001] | sort",
+        [[-0.0001, 9_007_199_254_740_992, 9_007_199_254_740_993]]
+      ),
+      test(
+        "sort orders NaN before other numbers and after booleans",
+        "[1, (0*(1e308*1e308)), false, null, -1] | sort | map(type)",
+        [["null", "boolean", "number", "number", "number"]]
+      ),
+      test("sort returns an empty array for an empty input array", "sort", [[]], inputs: [[]]),
+      test(
+        "sort rejects a non-array input",
+        "sort",
+        [],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): null (null) cannot be sorted, as it is not an array\n"
+      ),
+      test(
+        "sort reports the pinned comparison depth limit",
+        "reduce inputs as $ignored ([]; [.]) as $nested | try ([$nested,$nested] | sort) catch .",
+        ["Comparison too deep"],
+        inputs: List.duplicate(0, 10_001),
+        null_input: true
+      ),
+      test(
+        "sort produces a new value even when the input is already sorted",
+        "try path(sort) catch .",
+        ["Invalid path expression with result [1,2]"],
+        inputs: [[1, 2]]
+      )
+    ]
+  end
+
+  defp sort_by_cases do
+    [
+      test(
+        "sort_by preserves input order for tied keys",
+        "[sort_by(.rank)[] | .id]",
+        [["low", "first", "second"]],
+        inputs: [
+          [
+            %{"id" => "first", "rank" => 2},
+            %{"id" => "low", "rank" => 1},
+            %{"id" => "second", "rank" => 2}
+          ]
+        ]
+      ),
+      test(
+        "sort_by uses subsequent key results to break ties",
+        "[sort_by(.rank, -.score)[] | .id]",
+        [["high", "low", "last"]],
+        inputs: [
+          [
+            %{"id" => "low", "rank" => 1, "score" => 2},
+            %{"id" => "last", "rank" => 2, "score" => 9},
+            %{"id" => "high", "rank" => 1, "score" => 7}
+          ]
+        ]
+      ),
+      test(
+        "sort_by compares keys with different numbers of results lexicographically",
+        "sort_by(if . == 3 then empty elif . == 2 then 1 else 1, 0 end)",
+        [[3, 2, 1]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "sort_by keeps original values when a key filter emits nothing",
+        "sort_by(empty)",
+        [[3, 1, 2]],
+        inputs: [[3, 1, 2]]
+      ),
+      test(
+        "sort_by evaluates keys through caller filters and variables",
+        "-1 as $sign | def sorted(f): sort_by(f); sorted(. * $sign)",
+        [[4, 2, 1]],
+        inputs: [[4, 1, 2]]
+      ),
+      test(
+        "sort_by evaluates keys in input order using the shared cursor",
+        "([30,20,10] | sort_by(inputs)), [inputs]",
+        [[20, 10, 30], []],
+        inputs: [3, 1, 2, 9],
+        null_input: true
+      ),
+      test(
+        "a sort_by callback error discards all partial keys",
+        ~S'try sort_by(if . == 2 then error("key") else . end) catch .',
+        ["key"],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "sort_by does not run its callback on an empty array",
+        ~S'sort_by(error("key"))',
+        [[]],
+        inputs: [[]]
+      ),
+      test(
+        "keyed sort evaluates object value keys before rejecting the non-array input",
+        ~S'{z:2,a:1} | try sort_by(.) catch .',
+        [
+          ~S'object ({"z":2,"a":1}) and array ([[2],[1]]) cannot be sorted, as they are not both arrays'
+        ]
+      ),
+      test(
+        "keyed sort reports scalar iteration errors before evaluating the callback",
+        ~S'try sort_by(error("key")) catch .',
+        ["Cannot iterate over null (null)"]
+      ),
+      test(
+        "a user-defined map leaves the builtin keyed sorter unchanged",
+        ~S'def map(f): error("custom"); sort_by(.)',
+        [[1, 2, 3]],
+        inputs: [[3, 1, 2]]
+      )
+    ]
+  end
+
+  defp group_by_cases do
+    [
+      test(
+        "group_by orders groups by key and preserves source order within each group",
+        "[group_by(.kind)[] | map(.id)]",
+        [[["b", "d"], ["a", "c"]]],
+        inputs: [
+          [
+            %{"id" => "a", "kind" => 2},
+            %{"id" => "b", "kind" => 1},
+            %{"id" => "c", "kind" => 2},
+            %{"id" => "d", "kind" => 1}
+          ]
+        ]
+      ),
+      test(
+        "group_by separates an empty key from a key that emits null",
+        "group_by(if . == 2 then empty else null end)",
+        [[[2], [1, 3]]],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "group_by compares all results from the key filter",
+        "group_by(.[0], .[1])",
+        [[[[0, 5]], [[1, 1]], [[1, 2], [1, 2]]]],
+        inputs: [[[1, 2], [1, 1], [0, 5], [1, 2]]]
+      ),
+      test(
+        "group_by groups numerically equal keys regardless of their numeric representation",
+        "[0, 1, 1.0, (1+0), 0.0] | group_by(.) | map(length)",
+        [[2, 3]]
+      ),
+      test(
+        "group_by groups equal object keys regardless of field order",
+        "[{b:2,a:1},{a:1,b:2},{a:0,b:2}] | group_by(.) | map(length)",
+        [[1, 2]]
+      ),
+      test(
+        "group_by leaves an empty input array empty",
+        ~S'group_by(error("key"))',
+        [[]],
+        inputs: [[]]
+      ),
+      test(
+        "group_by can surface a key error before reporting a non-array input",
+        ~S'try group_by(error("key")) catch .',
+        ["key"],
+        inputs: [%{"a" => 1}]
+      )
+    ]
+  end
+
+  defp unique_cases do
+    [
+      test("unique removes duplicates after sorting", "unique", [[nil, false, 1, 2, "x", []]],
+        inputs: [[2, "x", 1, nil, 2, [], "x", false, []]]
+      ),
+      test(
+        "unique handles equal nested values in differently ordered objects",
+        "[{b:[2],a:1},{a:1,b:[2]},{a:0,b:[2]}] | unique | map([.[]])",
+        [[[0, [2]], [[2], 1]]]
+      ),
+      test(
+        "grouping and uniqueness treat a shared container with NaN as one value",
+        "(0*(1e308*1e308)) as $n | [$n] as $a | [$a,$a,[$n]] | [(unique | length), (unique_by(.) | length), (group_by(.) | map(length))]",
+        [[2, 2, [2, 1]]]
+      ),
+      test(
+        "unique keeps independently generated NaN values",
+        "[(0*(1e308*1e308)), (0*(1e308*1e308)), null] | unique | map(type)",
+        [["null", "number", "number"]]
+      ),
+      test(
+        "unique returns an empty array for an empty input array",
+        "unique",
+        [[]],
+        inputs: [[]]
+      ),
+      test(
+        "unique rejects non-array input",
+        "try unique catch .",
+        [~S'string ("x") cannot be sorted, as it is not an array'],
+        inputs: ["x"]
+      ),
+      test(
+        "unique_by keeps the first input element per key in sorted key order",
+        "[unique_by(.rank)[] | .id]",
+        [["low", "first"]],
+        inputs: [
+          [
+            %{"id" => "first", "rank" => 2},
+            %{"id" => "low", "rank" => 1},
+            %{"id" => "second", "rank" => 2}
+          ]
+        ]
+      ),
+      test(
+        "unique_by uses every key result to distinguish entries",
+        "[unique_by(.k, .n)[] | .id]",
+        [["first", "next"]],
+        inputs: [
+          [
+            %{"id" => "first", "k" => 1, "n" => 2},
+            %{"id" => "next", "k" => 1, "n" => 3},
+            %{"id" => "duplicate", "k" => 1, "n" => 2}
+          ]
+        ]
+      ),
+      test(
+        "unique_by groups all empty key results together",
+        "unique_by(empty)",
+        [[3]],
+        inputs: [[3, 1, 2]]
+      ),
+      test(
+        "unique_by can use Unicode string lengths as keys",
+        "unique_by(length)",
+        [["a", "e\u0301", "abc"]],
+        inputs: [["e\u0301", "a", "ab", "abc", "🙂"]]
+      ),
+      test(
+        "unique_by evaluates later keys even after finding duplicates",
+        ~S'try unique_by(if . == 3 then error("key") else 0 end) catch .',
+        ["key"],
+        inputs: [[1, 2, 3]]
+      ),
+      test(
+        "a user definition can shadow unique_by",
+        ~S'def unique_by(k): 9; unique_by(error("key"))',
+        [9],
+        inputs: [[1, 2]]
+      )
+    ]
   end
 
   defp length_cases do

@@ -139,6 +139,18 @@ Enum.to_list(BeamJQ.stream(program, [%{"b" => 2, "a" => nil}]))
 # => [["object", 2, ["a", "b"], true]]
 ```
 
+Use `sort` to order an array by jq's value ordering. Use `sort_by(filter)` to order by the filter results for each element. The results are compared in sequence, so `sort_by(.team, .score)` sorts by team and uses score to break ties. Elements with equal keys retain their input order.
+
+Use `group_by(filter)` to collect elements with equal keys into groups ordered by key. Use `unique` to sort an array and remove duplicates, and `unique_by(filter)` to keep the first input element for each key in sorted key order.
+
+BeamJQ keeps input order when a key comparison reaches two NaN values. Grouping and duplicate removal compare array slices by their contents.
+
+```elixir
+{:ok, program} = BeamJQ.compile("unique_by(length)")
+Enum.to_list(BeamJQ.stream(program, [["pear", "kiwi", "fig", "banana"]]))
+# => [["fig", "pear", "banana"]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
