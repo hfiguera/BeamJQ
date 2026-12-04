@@ -3,7 +3,7 @@ defmodule BeamJQ.Value do
 
   import Kernel, except: [length: 1]
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Number, Object, RuntimeError}
+  alias BeamJQ.{Decimal, Number, Object, RuntimeError}
 
   @array_index_limit 2_147_483_648
   @replacement_codepoint 0xFFFD
@@ -105,6 +105,25 @@ defmodule BeamJQ.Value do
   end
 
   defp normalize_codepoint(_number), do: @replacement_codepoint
+
+  def split("", separator) when is_binary(separator), do: {:ok, {:array, []}}
+  def split(string, "") when is_binary(string), do: {:ok, {:array, String.codepoints(string)}}
+
+  def split(string, separator) when is_binary(string) and is_binary(separator),
+    do: {:ok, {:array, :binary.split(string, separator, [:global])}}
+
+  def split(_value, _separator),
+    do: {:error, RuntimeError.from_value("split input and separator must be strings")}
+
+  def join_value(nil), do: ""
+  def join_value({:decimal, _, _, _, _} = value), do: Decimal.display(value)
+  def join_value({:number, value}), do: Number.display(value)
+
+  def join_value(value) when is_float(value),
+    do: value |> Decimal.from_float() |> Decimal.display()
+
+  def join_value(value) when is_integer(value) or is_boolean(value), do: to_string(value)
+  def join_value(value), do: value
 
   def string_indices(_string, ""), do: {:array, []}
 

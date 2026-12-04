@@ -39,6 +39,7 @@ defmodule BeamJQ.Program do
           | :implode
           | :inputs
           | :iterate
+          | :join_value
           | :keys
           | :length
           | :not
@@ -73,6 +74,8 @@ defmodule BeamJQ.Program do
           | {:contains, filter()}
           | {:string_predicate, :startswith | :endswith, filter()}
           | {:trim, :both | :left | :right}
+          | {:split, filter()}
+          | {:regex_split, filter(), filter()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

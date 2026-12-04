@@ -48,13 +48,221 @@ defmodule BeamJQ.Compatibility.Supplemental do
         position_cases() ++
         search_cases() ++
         containment_cases() ++
-        string_predicate_cases() ++ string_trim_cases() ++ trim_cases() ++ codepoint_cases(),
+        string_predicate_cases() ++
+        string_trim_cases() ++ trim_cases() ++ codepoint_cases() ++ split_cases() ++ join_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp split_cases do
+    [
+      test(
+        "literal split preserves empty fields at both ends and between separators",
+        ~S'split(",")',
+        [[], ["abc"], ["", "a", "", "b", ""], ["", ""], ["a", "", ""]],
+        inputs: ["", "abc", ",a,,b,", ",", "a,,"]
+      ),
+      test(
+        "literal split consumes each separator once without overlap",
+        ~S'[split("aa"), split(".")]',
+        [[["", "", "a"], ["aaaaa"]], [["x.y.z"], ["x", "y", "z"]]],
+        inputs: ["aaaaa", "x.y.z"]
+      ),
+      test(
+        "an empty separator splits a string into codepoints and agrees with division",
+        ~S'[split(""), . / ""]',
+        [
+          [["e", "\u0301", "é", "👩", "\u200D", "💻"], ["e", "\u0301", "é", "👩", "\u200D", "💻"]],
+          [[], []]
+        ],
+        inputs: ["e\u0301é👩‍💻", ""]
+      ),
+      test(
+        "literal split handles multibyte separators and embedded nulls",
+        ~S'[split("💡"), split("\u0000")]',
+        [[["é", "\0a\0", ""], ["é💡", "a", "💡"]]],
+        inputs: ["é💡\0a\0💡"]
+      ),
+      test(
+        "every split argument result searches the original string",
+        ~S'[split((.[0:1], "|", empty))]',
+        [[["", ",b|c"], ["a,b", "c"]]],
+        inputs: ["a,b|c"]
+      ),
+      test(
+        "literal split checks both operands after evaluating the separator",
+        ~S'[try split(",") catch ., try split(0) catch ., split(empty), try split(error("argument")) catch .]',
+        [
+          [["abc"], "split input and separator must be strings", "argument"],
+          [
+            "split input and separator must be strings",
+            "split input and separator must be strings",
+            "argument"
+          ]
+        ],
+        inputs: ["abc", false]
+      ),
+      test(
+        "the result of literal split is a new array in path expressions",
+        ~S'[try path(split(",")) catch ., try path(split(",") | .[0]) catch .]',
+        [
+          [
+            ~S'Invalid path expression with result ["a","b"]',
+            ~S'Invalid path expression near attempt to access element 0 of ["a","b"]'
+          ]
+        ],
+        inputs: ["a,b"]
+      ),
+      test(
+        "regex split uses global matches and ignores capture groups",
+        ~S'[split("(,+)";null), split(",+";""), split(",";"")]',
+        [[["a", "b", ""], ["a", "b", ""], ["a", "", "b", ""]], [[""], [""], [""]]],
+        inputs: ["a,,b,", ""]
+      ),
+      test(
+        "regex split accepts case-insensitive, extended, and dot-all flags",
+        ~S'[split("x";"i"), split(" x + ";"ix"), split(".";"m")]',
+        [[["a", "", "\nb"], ["a", "\nb"], ["", "", "", "", "", ""]]],
+        inputs: ["aXx\nb"]
+      ),
+      test(
+        "regex split handles nonempty and longest matching modes",
+        ~S'[split("a*";"n"), split("a|b{3}";"l"), split("a|ab";"l")]',
+        [[["", "bbb"], ["a", ""], ["", "bb"]], [["b", ""], ["b", "", ""], ["b", "", ""]]],
+        inputs: ["abbb", "baa"]
+      ),
+      test(
+        "regex split preserves zero-width fields and byte advancement for an empty pattern",
+        ~S'[split("";""),split("";"n"),split("^|$";"")]',
+        [
+          [["", "é", "", "💡", "", "", "", ""], ["é💡"], ["", "é💡", ""]],
+          [["", ""], [""], ["", ""]]
+        ],
+        inputs: ["é💡", ""]
+      ),
+      test(
+        "regex split matches Unicode classes and multibyte separators",
+        ~S'[split("\\d+";""),split("💡+";"")]',
+        [[["é", "💡💡x", ""], ["é12", "x3"]]],
+        inputs: ["é12💡💡x3"]
+      ),
+      test(
+        "regex split evaluates pattern and flags in their argument order",
+        "split(first(inputs); first(inputs)), [inputs]",
+        [["a", "b", ""], ["later"]],
+        inputs: ["aXbX", "x", "i", "later"]
+      ),
+      test(
+        "regex split reports pattern, type, and flag errors",
+        ~S'[try split("[";"") catch ., try split(1;"") catch ., try split("x";false) catch ., try split("x";"z") catch .]',
+        [
+          [
+            "Regex failure: premature end of char-class",
+            "number (1) is not a string",
+            ~S'boolean (false) and string ("g") cannot be added',
+            "zg is not a valid modifier string"
+          ]
+        ],
+        inputs: ["abc"]
+      ),
+      test(
+        "regex split reports a nonstring subject before compiling the regex",
+        ~S'try split("[";"") catch .',
+        ["number (7) cannot be matched, as it is not a string"],
+        inputs: [7]
+      ),
+      test(
+        "regex split retains the path error from slicing the generated subject",
+        ~S'try path("a,b" | split(",";"")) catch .',
+        [
+          ~S'Invalid path expression near attempt to access element {"start":null,"end":1,"ne...} of "a,b"'
+        ],
+        inputs: ["root"]
+      )
+    ]
+  end
+
+  defp join_cases do
+    [
+      test(
+        "join combines arrays or object values in iteration order",
+        ~S'(["a","b"] | join(",")), ({z:"first",a:"second",b:"third"} | join("/"))',
+        ["a,b", "first/second/third"]
+      ),
+      test(
+        "join preserves empty values and emits an empty string for empty containers",
+        ~S'join(",")',
+        ["", "", "", ",", "a,", ",a"],
+        inputs: [[], %{}, [nil], [nil, nil], ["a", nil], [nil, "a"]]
+      ),
+      test(
+        "join stringifies booleans and numbers while keeping exact decimal literals",
+        ~S'[1.0,1E+7,9007199254740993,true,false,null,3.4] | join(",")',
+        ["1.0,1E+7,9007199254740993,true,false,,3.4"]
+      ),
+      test(
+        "join uses jq text representations for computed numeric values",
+        ~S'[(1e308*1e308),(0*(1e308*1e308)),(0.1+0.2),(3/2)] | join("|")',
+        ["1.7976931348623157e+308|null|0.30000000000000004|1.5"]
+      ),
+      test(
+        "join supports empty, null, Unicode, and embedded null separators",
+        ~S'[join(""), join(null), join("💡"), join("\u0000")]',
+        [["ab", "ab", "a💡b", "a\0b"]],
+        inputs: [["a", "b"]]
+      ),
+      test(
+        "join evaluates each separator result on the original input",
+        ~S'[join((",", "/", empty)), join(.[0])]',
+        [["a,b,c", "a/b/c", "aabac"]],
+        inputs: [["a", "b", "c"]]
+      ),
+      test(
+        "join consumes a separator from the input cursor only once",
+        ~S'join(first(inputs)), [inputs]',
+        ["a/b/c", ["later"]],
+        inputs: [["a", "b", "c"], "/", "later"]
+      ),
+      test(
+        "join uses jq addition for separators only when another element needs joining",
+        ~S'[try join(1) catch ., try join(false) catch ., join(null)]',
+        [
+          ["", "", ""],
+          ["1", "1", "1"],
+          [
+            ~S'string ("1") and number (1) cannot be added',
+            ~S'string ("1") and boolean (false) cannot be added',
+            "12"
+          ]
+        ],
+        inputs: [[], [1], [1, 2]]
+      ),
+      test(
+        "join reports the accumulated text when it reaches a nested value",
+        ~S'try join(",") catch .',
+        [
+          ~S'string ("1,2,") and object ({"a":{"b":{"c":33}}}) cannot be added',
+          ~S'string ("1,2,") and array ([3,4,5]) cannot be added'
+        ],
+        inputs: [["1", "2", %{"a" => %{"b" => %{"c" => 33}}}], ["1", "2", [3, 4, 5]]]
+      ),
+      test(
+        "join reports scalar iteration errors and skips iteration for empty arguments",
+        ~S'[try join(",") catch ., join(empty)]',
+        [[~S'Cannot iterate over string ("abc")'], ["Cannot iterate over null (null)"]],
+        inputs: ["abc", nil]
+      ),
+      test(
+        "splitting and joining with the same literal separator round-trips strings",
+        ~S'split(",") | join(",")',
+        ["", "abc", "a,,b,", ","],
+        inputs: ["", "abc", "a,,b,", ","]
+      )
+    ]
   end
 
   defp codepoint_cases do

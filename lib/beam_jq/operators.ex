@@ -2,7 +2,7 @@ defmodule BeamJQ.Operators do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Comparison, Number, Object, RuntimeError}
+  alias BeamJQ.{Comparison, Number, Object, RuntimeError, Value}
 
   @arithmetic [:add, :subtract, :multiply, :divide, :remainder]
   @max_repeat 2_147_483_647
@@ -63,13 +63,8 @@ defmodule BeamJQ.Operators do
   def binary(:multiply, left, right) when is_map(left) and is_map(right),
     do: {:ok, merge_objects(left, right, :recursive)}
 
-  def binary(:divide, "", separator) when is_binary(separator), do: {:ok, {:array, []}}
-
-  def binary(:divide, string, "") when is_binary(string),
-    do: {:ok, {:array, String.codepoints(string)}}
-
   def binary(:divide, string, separator) when is_binary(string) and is_binary(separator),
-    do: {:ok, {:array, :binary.split(string, separator, [:global])}}
+    do: Value.split(string, separator)
 
   def binary(operator, left, right) when operator in @arithmetic,
     do: {:error, RuntimeError.invalid_arithmetic(left, right, description(operator))}

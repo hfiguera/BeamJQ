@@ -240,6 +240,16 @@ Enum.to_list(BeamJQ.stream(program, ["é💡"]))
 # => [[[233, 128161], "é💡"]]
 ```
 
+Use `split(separator)` to split a string at a literal separator. Empty fields around separators are preserved. An empty input returns `[]`, and an empty separator splits into individual Unicode codepoints. Use `join(separator)` to combine array elements or object values in iteration order. It converts numbers and booleans to strings and treats null elements as empty strings.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'split(",") | join(" / ")')
+Enum.to_list(BeamJQ.stream(program, ["one,,three"]))
+# => ["one /  / three"]
+```
+
+`split(pattern; flags)` splits at regular expression matches. BeamJQ uses the OTP regular expression engine for this form. Oniguruma-specific patterns and some zero-width Unicode matches can behave differently from jq.
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

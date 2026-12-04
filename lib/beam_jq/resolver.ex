@@ -229,6 +229,10 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"rtrimstr", 1}, [suffix]), do: {:ok, trim_string(:endswith, suffix)}
   defp resolve_builtin({"trimstr", 1}, [pattern]), do: {:ok, trim_string(:both, pattern)}
 
+  defp resolve_builtin({"split", 1}, [separator]), do: {:ok, {:split, separator}}
+  defp resolve_builtin({"split", 2}, [pattern, flags]), do: {:ok, {:regex_split, pattern, flags}}
+  defp resolve_builtin({"join", 1}, [separator]), do: {:ok, join_filter(separator)}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
@@ -267,6 +271,21 @@ defmodule BeamJQ.Resolver do
 
   defp trim_bounds(:startswith, size), do: {size, {:literal, nil}}
   defp trim_bounds(:endswith, size), do: {{:literal, nil}, {:binary, :subtract, :length, size}}
+
+  defp join_filter(separator) do
+    separator_slot = make_ref()
+    item = make_ref()
+    empty = {:literal, ""}
+    initial = {:literal, nil}
+    append_separator = {:binary, :add, :identity, {:variable, separator_slot}}
+    is_initial = {:binary, :eq, :identity, initial}
+    prefix = {:conditional, is_initial, empty, append_separator}
+    text = {:pipe, {:variable, item}, :join_value}
+    update = {:binary, :add, prefix, text}
+    fold = {:fold, :iterate, item, initial, update, :reduce}
+
+    {:bind, separator_slot, separator, {:alternative, fold, empty}}
+  end
 
   defp add_filter(generator) do
     slot = make_ref()

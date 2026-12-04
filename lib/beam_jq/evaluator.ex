@@ -14,6 +14,7 @@ defmodule BeamJQ.Evaluator do
     Ordering,
     Path,
     Program,
+    RegexSplit,
     RuntimeError,
     Value
   }
@@ -118,6 +119,9 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:implode, current, pipeline, state),
     do: emit_operation(Value.implode(current), pipeline, state)
 
+  defp evaluate(:join_value, current, pipeline, state),
+    do: emit_changed(Value.join_value(current), pipeline, state)
+
   # A computed number keeps its jq identity if its magnitude is already unchanged.
   defp evaluate(:length, {:number, _} = current, pipeline, state),
     do: emit(Number.absolute(current), pipeline, state)
@@ -200,6 +204,14 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:contains, pattern}, current, pipeline, state) do
     subexpression(pattern, current, [{:contains_result, current} | pipeline], state)
+  end
+
+  defp evaluate({:split, separator}, current, pipeline, state) do
+    subexpression(separator, current, [{:split_result, current} | pipeline], state)
+  end
+
+  defp evaluate({:regex_split, pattern, flags}, current, pipeline, state) do
+    subexpression(pattern, current, [{:regex_split_pattern, flags, current} | pipeline], state)
   end
 
   defp evaluate({:string_predicate, name, pattern}, current, pipeline, state) do
@@ -537,6 +549,33 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(pattern, [{:contains_result, current} | pipeline], state) do
     emit_operation(Containment.check(current, pattern), pipeline, state)
+  end
+
+  defp emit(separator, [{:split_result, current} | pipeline], state) do
+    emit_operation(Value.split(current, separator), pipeline, state)
+  end
+
+  defp emit(pattern, [{:regex_split_pattern, flags, current} | pipeline], state) do
+    subexpression(flags, current, [{:regex_split_flags, pattern, current} | pipeline], state)
+  end
+
+  defp emit(flags, [{:regex_split_flags, pattern, current} | pipeline], state) do
+    case RegexSplit.split(current, pattern, flags) do
+      {:ok, array, first_slice} ->
+        state = prepare_navigation(state, current)
+
+        if path_intact?(state.path, current),
+          do: emit_changed(array, pipeline, state),
+          else:
+            handle_error(
+              RuntimeError.invalid_path(current, {:index, first_slice}),
+              pipeline,
+              state
+            )
+
+      {:error, error} ->
+        handle_error(error, pipeline, state)
+    end
   end
 
   defp emit(pattern, [{:string_predicate_result, name, current} | pipeline], state) do

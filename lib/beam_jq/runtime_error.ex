@@ -118,6 +118,10 @@ defmodule BeamJQ.RuntimeError do
   def invalid_arithmetic(left, right, description), do: invalid_operands(left, right, description)
 
   @doc false
+  def invalid_type(value, description),
+    do: %__MODULE__{message: "#{describe(value)} #{description}"}
+
+  @doc false
   def invalid_containment(left, right),
     do: invalid_operands(left, right, "cannot have their containment checked")
 
