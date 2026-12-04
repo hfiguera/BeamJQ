@@ -5884,6 +5884,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("inputs shares the source across comma branches", "., inputs, inputs, .", [0, 1, 2, 0],
         inputs: [0, 1, 2]
       ),
+      test(
+        "a downstream inputs consumes the shared source before the next comma branch",
+        ~S'((., inputs) | ("branch", ., inputs)), "done"',
+        ["branch", 0, 1, 2, 3, "done"],
+        inputs: [0, 1, 2, 3]
+      ),
       test("identity resumes after inputs exhausts the source", "inputs, .", [nil],
         inputs: [],
         null_input: true

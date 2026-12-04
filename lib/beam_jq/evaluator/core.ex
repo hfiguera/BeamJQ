@@ -6,6 +6,10 @@ defmodule BeamJQ.Evaluator.Core do
   def step(:empty, _current, _pipeline, _pending, _context), do: :advance
   def step({:literal, value}, _current, _pipeline, _pending, _context), do: {:emit_changed, value}
 
+  def step(:inputs, current, pipeline, pending, context) do
+    {:read_inputs, [{:inputs, current, pipeline, context} | pending]}
+  end
+
   def step({:comma, []}, _current, _pipeline, _pending, _context), do: :advance
 
   def step({:comma, [last]}, current, pipeline, pending, _context),

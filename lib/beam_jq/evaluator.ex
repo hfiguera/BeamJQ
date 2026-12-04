@@ -118,7 +118,7 @@ defmodule BeamJQ.Evaluator do
     %{state | pending: [frame | state.pending]}
   end
 
-  defp evaluate(filter, current, pipeline, state) when filter in [:identity, :empty],
+  defp evaluate(filter, current, pipeline, state) when filter in [:identity, :empty, :inputs],
     do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({tag, _} = filter, current, pipeline, state) when tag in [:literal, :comma],
@@ -494,16 +494,6 @@ defmodule BeamJQ.Evaluator do
     evaluate(right, current, [continuation | pipeline], state)
   end
 
-  defp evaluate(:inputs, current, pipeline, state) do
-    read_input(
-      state,
-      fn value, state ->
-        emit_changed(value, pipeline, defer(:inputs, current, pipeline, state))
-      end,
-      &advance/1
-    )
-  end
-
   defp evaluate(:input, _current, pipeline, state) do
     read_input(
       state,
@@ -576,6 +566,13 @@ defmodule BeamJQ.Evaluator do
 
       :advance ->
         advance(state)
+
+      {:read_inputs, pending} ->
+        read_input(
+          state,
+          fn value, state -> emit_changed(value, pipeline, %{state | pending: pending}) end,
+          &advance/1
+        )
 
       {:evaluate, next, input, continuation, pending} ->
         evaluate(next, input, continuation, %{state | pending: pending})

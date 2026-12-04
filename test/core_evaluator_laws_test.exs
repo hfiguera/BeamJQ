@@ -15,5 +15,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       exact schedules_pipe_law _ _ _ _ _ _
       """
     )
+
+    law(schedules_inputs(value, pipeline, pending, context),
+      expects:
+        Core.step(:inputs, value, pipeline, pending, context) ===
+          {:read_inputs, [{:inputs, value, pipeline, context} | pending]},
+      proof: ~LEAN"""
+      exact schedules_inputs_law _ _ _ _
+      """
+    )
   end
 end
