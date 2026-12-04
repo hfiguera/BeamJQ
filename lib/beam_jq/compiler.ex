@@ -79,7 +79,16 @@ defmodule BeamJQ.Compiler do
   defp read_query_part(source) do
     case take_identifier(source) do
       {:ok, "def", rest} -> read_definition(skip_whitespace(rest))
+      {:ok, "label", rest} -> read_label(skip_whitespace(rest))
       _ -> read_binding(source)
+    end
+  end
+
+  defp read_label(source) do
+    with {:ok, name, rest} <- read_variable(source),
+         {:ok, rest} <- close(skip_whitespace(rest), "|"),
+         {:ok, body, rest} <- parse_pipe(skip_whitespace(rest)) do
+      {:ok, {:label, name, body}, rest}
     end
   end
 
@@ -318,6 +327,10 @@ defmodule BeamJQ.Compiler do
 
       {:ok, "foreach", rest} ->
         read_fold(:foreach, rest)
+
+      {:ok, "break", rest} ->
+        with {:ok, name, rest} <- read_variable(skip_whitespace(rest)),
+             do: {:ok, {:break, name}, rest}
 
       {:ok, name, rest} when name not in @keywords ->
         read_named_filter(name, skip_whitespace(rest))

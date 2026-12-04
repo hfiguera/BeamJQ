@@ -1,6 +1,3 @@
-tests/jq.test:315
-tests/jq.test:319
-tests/jq.test:333
 tests/jq.test:341
 tests/jq.test:345
 tests/jq.test:524
@@ -91,7 +88,6 @@ tests/jq.test:2232
 tests/jq.test:2258
 tests/jq.test:2271
 tests/jq.test:2275
-tests/jq.test:2285
 tests/jq.test:2304
 tests/jq.test:2315
 tests/jq.test:2324

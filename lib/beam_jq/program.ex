@@ -45,6 +45,7 @@ defmodule BeamJQ.Program do
           | :keys
           | :keys_unsorted
           | :length
+          | :new_label
           | :not
           | :tojson
           | :toboolean

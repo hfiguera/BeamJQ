@@ -38,6 +38,23 @@ defmodule BeamJQ.Resolver do
 
   def resolve(filter), do: resolve(filter, %{variables: %{}, functions: %{}})
 
+  defp resolve({:label, name, body}, scope) do
+    key = {:label, name}
+    test = {:binary, :eq, :identity, {:variable, key}}
+    handler = {:conditional, test, :empty, {:invoke, "error", []}}
+    resolve({:bind, key, :new_label, {:try, body, handler}}, scope)
+  end
+
+  defp resolve({:break, name}, scope) do
+    key = {:label, name}
+
+    if Map.has_key?(scope.variables, key) do
+      resolve({:pipe, {:variable, key}, {:invoke, "error", []}}, scope)
+    else
+      {:error, "break used outside labeled control structure: $#{name}"}
+    end
+  end
+
   defp resolve({:variable, name}, scope) do
     case scope.variables do
       %{^name => slot} -> {:ok, {:variable, slot}}

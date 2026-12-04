@@ -40,6 +40,7 @@ defmodule BeamJQ.Evaluator do
           source: {:unopened, values},
           pending: pending,
           filter: filter,
+          labels: :atomics.new(1, signed: false),
           each_input?: not null_input,
           scope: @empty_scope,
           path: nil
@@ -109,6 +110,12 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:identity, current, pipeline, state), do: emit(current, pipeline, state)
   defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
+
+  defp evaluate(:new_label, _current, pipeline, state) do
+    # Isolated collectors share the counter with the stream that created them.
+    number = :atomics.add_get(state.labels, 1, 1) - 1
+    emit_changed(Object.put(%Object{}, "__jq", {:number, number}), pipeline, state)
+  end
 
   defp evaluate({:literal, value}, _current, pipeline, state),
     do: emit_changed(value, pipeline, state)

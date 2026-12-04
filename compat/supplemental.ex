@@ -13,6 +13,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
         comparison_cases() ++
         boolean_cases() ++
         conditional_cases() ++
+        label_cases() ++
         alternative_cases() ++
         error_cases() ++
         binding_cases() ++
@@ -62,6 +63,38 @@ defmodule BeamJQ.Compatibility.Supplemental do
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp label_cases do
+    [
+      test(
+        "break stops a labeled generator and leaves the outer generator running",
+        ~S'(label $end | .[] | if . > 1 then break $end else . end), "done"',
+        [0, 1, "done", 0, "done"],
+        inputs: [[0, 1, 2, 3], [0, 2, 1]]
+      ),
+      test(
+        "nested labels with the same name bind lexically",
+        ~S'[label $out | 1, (label $out | 2, break $out, 3), 4]',
+        [[1, 2, 4]]
+      ),
+      test(
+        "break can cross a local filter call and a result collector",
+        ~S'label $out | def stop: break $out; 1, [2, stop], 3',
+        [1]
+      ),
+      test(
+        "a catch inside a label receives the label's generated value",
+        ~S'label $out | try break $out catch .',
+        [%{"__jq" => 0}, %{"__jq" => 1}],
+        inputs: [nil, nil]
+      ),
+      test(
+        "a label propagates unrelated errors",
+        ~S'try (label $out | error({"failure": true})) catch .',
+        [%{"failure" => true}]
+      )
+    ]
   end
 
   defp library_cases do
