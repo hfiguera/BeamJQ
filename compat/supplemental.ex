@@ -2825,6 +2825,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[%{"id" => "first", "rank" => 2}, %{"id" => "last", "rank" => 2}]]
       ),
       test(
+        "keyed extrema preserve tie order across intervening ranks",
+        "[(min_by(.rank) | .id), (max_by(.rank) | .id)]",
+        [["first low", "last high"]],
+        inputs: [
+          [
+            %{"id" => "first high", "rank" => 9},
+            %{"id" => "first low", "rank" => -2},
+            %{"id" => "last high", "rank" => 9},
+            %{"id" => "middle", "rank" => 4},
+            %{"id" => "last low", "rank" => -2}
+          ]
+        ]
+      ),
+      test(
         "min_by and max_by use subsequent results to break key ties",
         "[(min_by(.rank,.score) | .id), (max_by(.rank,.score) | .id)]",
         [["low", "high"]],

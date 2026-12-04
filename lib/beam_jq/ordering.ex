@@ -2,7 +2,7 @@ defmodule BeamJQ.Ordering do
   @moduledoc false
 
   alias BeamJQ.{Comparison, RuntimeError}
-  alias BeamJQ.Evaluator.ArraySearch
+  alias BeamJQ.Evaluator.{ArraySearch, Extrema}
 
   @extrema [:min, :max]
 
@@ -46,27 +46,12 @@ defmodule BeamJQ.Ordering do
   def search(value, _target),
     do: {:error, RuntimeError.invalid_type(value, "cannot be searched from")}
 
-  defp extremum(_mode, [], []), do: {:ok, nil}
-
-  defp extremum(mode, [first | items], [key | keys]),
-    do: extremum(mode, items, keys, {key, first})
-
-  defp extremum(_mode, [], [], {_key, value}), do: {:ok, value}
-
-  defp extremum(mode, [value | items], [key | keys], {best_key, _} = best) do
-    case Comparison.compare_bounded(key, best_key) do
-      :too_deep ->
-        {:error, RuntimeError.comparison_too_deep()}
-
-      comparison ->
-        selected = if preferable?(mode, comparison), do: {key, value}, else: best
-        extremum(mode, items, keys, selected)
+  defp extremum(mode, items, keys) do
+    case Extrema.select(mode, items, keys, &Comparison.compare_bounded/2) do
+      :too_deep -> {:error, RuntimeError.comparison_too_deep()}
+      {:ok, _value} = result -> result
     end
   end
-
-  # jq keeps the first minimum and the last maximum on ties.
-  defp preferable?(:min, comparison), do: comparison == :lt
-  defp preferable?(:max, comparison), do: comparison != :lt
 
   defp sort_entries(mode, entries) do
     sorted = Enum.sort(entries, &in_order?/2)

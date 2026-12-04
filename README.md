@@ -369,6 +369,8 @@ The `nth(index; generator)` proof verifies that the search skips the requested n
 
 The `last` proof covers finite generator traces. At exhaustion the search returns the final value, or emits nothing for an empty generator, while keeping the generator's final state with the selected path restored. An earlier value is discarded if the generator raises an error, and the search returns the state at that first error.
 
+The `min`, `max`, `min_by`, and `max_by` selection proof covers finite inputs and a comparator consistent with an ordering of the keys. It returns the original value at the first minimum or last maximum, and returns null on empty input. Translating the production comparator reaches the same `Enum.reduce/3` dependency cycle as `nth` in Lynx 0.2.0. Pinned jq checks exercise the production comparator, including its NaN behavior.
+
 #### Lynx translation limit
 
 Lynx 0.2.0 stops at the unsupported `:erlang.nif_error/1` placeholder when translating the parser's OTP regex path and the public stream adapter's OTP Unicode dependency. Translation fails even for the identity filter `.`. Passing a pre-resolved identity program directly to `BeamJQ.Evaluator.events/4` reaches a separate translation failure at `:atomics.new/2`, where the evaluator allocates its label and input counters.
