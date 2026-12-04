@@ -50,7 +50,7 @@ defmodule BeamJQ do
   """
   @spec stream(Program.t(), Enumerable.t(value()), keyword()) ::
           Enumerable.t(value() | {:error, RuntimeError.t()})
-  def stream(%Program{} = program, values, options \\ []) do
+  def stream(program, values, options \\ []) do
     options = Keyword.validate!(options, null_input: false, on_error: :raise)
     null_input = options[:null_input]
     on_error = options[:on_error]

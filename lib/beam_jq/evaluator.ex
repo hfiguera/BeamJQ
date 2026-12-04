@@ -23,7 +23,15 @@ defmodule BeamJQ.Evaluator do
 
   @empty_scope %{variables: %{}, functions: %{}}
 
-  def stream(%Program{filter: filter}, values, null_input, on_error) do
+  @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise) :: Enumerable.t()
+  def stream(program, values, null_input, on_error) do
+    program
+    |> events(values, null_input)
+    |> Stream.map(&output(&1, on_error))
+  end
+
+  @spec events(Program.t(), Enumerable.t(), boolean()) :: Enumerable.t()
+  def events(%Program{filter: filter}, values, null_input) do
     Stream.resource(
       fn ->
         pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []
@@ -40,7 +48,6 @@ defmodule BeamJQ.Evaluator do
       &advance/1,
       &close/1
     )
-    |> Stream.map(&output(&1, on_error))
   end
 
   defp advance(%{pending: [], each_input?: false} = state), do: {:halt, state}

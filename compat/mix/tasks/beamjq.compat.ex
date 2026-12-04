@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.Beamjq.Compat do
   use Mix.Task
 
-  alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental}
+  alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental, Upstream}
 
   @shortdoc "Runs the pinned jq baseline and checks supported BeamJQ filters"
   @moduledoc """
@@ -10,11 +10,13 @@ defmodule Mix.Tasks.Beamjq.Compat do
       mix beamjq.compat --source .compat/source --jq .compat/jq
 
   The fixture source and executable default to the paths above.
+  Pass --strict-upstream to report every outstanding fixture failure.
   """
 
   @impl Mix.Task
   def run(args) do
-    {options, positional} = OptionParser.parse!(args, strict: [source: :string, jq: :string])
+    {options, positional} =
+      OptionParser.parse!(args, strict: [source: :string, jq: :string, strict_upstream: :boolean])
 
     if positional != [], do: Mix.raise("unexpected arguments: #{Enum.join(positional, " ")}")
 
@@ -25,14 +27,15 @@ defmodule Mix.Tasks.Beamjq.Compat do
 
     Mix.shell().info("Reference baseline for #{Reference.version()}")
 
+    fixtures = Fixtures.load!(reference.source)
+
     fixture_suites =
-      reference.source
-      |> Fixtures.load!()
-      |> Enum.map(fn suite -> {suite.name, Reference.fixtures(reference, suite)} end)
+      Enum.map(fixtures, fn suite -> {suite.name, Reference.fixtures(reference, suite)} end)
 
-    suites = fixture_suites ++ supplemental_suites(reference)
+    evaluator_suites = Upstream.results(fixtures, options[:strict_upstream] || false)
+    suites = fixture_suites ++ evaluator_suites ++ supplemental_suites(reference)
 
-    if Report.print(suites, Mix.shell()) == :error,
+    if Report.print(suites, Mix.shell(), show_skips: false) == :error,
       do: Mix.raise("jq compatibility checks failed")
   end
 

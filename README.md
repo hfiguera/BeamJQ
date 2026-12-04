@@ -309,6 +309,8 @@ The runner reads the seven upstream language fixture files unchanged and reports
 
 The runner also compares BeamJQ’s ordered outputs and runtime error messages directly with the pinned jq executable for the supported filter cases. It reports those comparisons in a separate suite.
 
+The BeamJQ upstream suites run the same fixture inputs through the Elixir evaluator. They compare ordered output values and verify that invalid filters fail to compile. The compatibility runner tracks remaining failures by fixture location in `compat/upstream_gaps.txt`. Run `mix beamjq.compat --strict-upstream` to show every outstanding failure.
+
 ### Run locally
 
 Install the versions in [.tool-versions](.tool-versions), then fetch the fixtures and an executable from the [jq 1.8.2 release](https://github.com/jqlang/jq/releases/tag/jq-1.8.2). This example uses Apple silicon. Use the matching release asset for your platform.
