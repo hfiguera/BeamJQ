@@ -365,6 +365,8 @@ The `select` proof connects the resolver's conditional lowering to the finite-so
 
 The `first(generator)` proof verifies that the selector calls the generator's advance function once and returns that observation with its state. A first value, an error, or exhaustion ends the search without requesting another observation.
 
+The `nth(index; generator)` proof verifies that the search skips the requested number of values when the counter implements a zero-based countdown. It returns the selected value with its generator state, or returns exhaustion or the first error if either arrives before selection. Translating the production subtraction reaches a cyclic call to `Enum.reduce/3` in Lynx 0.2.0. Pinned jq checks exercise the full filter with fractional indices and shared inputs.
+
 The `last` proof covers finite generator traces. At exhaustion the search returns the final value, or emits nothing for an empty generator, while keeping the generator's final state with the selected path restored. An earlier value is discarded if the generator raises an error, and the search returns the state at that first error.
 
 #### Lynx translation limit

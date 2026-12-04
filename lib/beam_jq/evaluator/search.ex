@@ -3,6 +3,20 @@ defmodule BeamJQ.Evaluator.Search do
 
   def first(advance, scan), do: advance.(scan)
 
+  def nth(advance, scan, index, step_index) do
+    nth_result(advance, advance.(scan), index, step_index)
+  end
+
+  defp nth_result(advance, {[{:value, _}], scan} = result, index, step_index) do
+    case step_index.(index) do
+      :select -> result
+      {:continue, remaining} -> nth_result(advance, advance.(scan), remaining, step_index)
+      {:error, error} -> {[{:error, error}], scan}
+    end
+  end
+
+  defp nth_result(_advance, result, _index, _step_index), do: result
+
   def last(advance, scan, caller_path) do
     last_result(advance, advance.(scan), {:halt, caller_path}, caller_path)
   end

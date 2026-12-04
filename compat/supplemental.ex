@@ -2182,6 +2182,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [["a", "a", "b", "b", "c"]]
       ),
       test(
+        "nth stops at the selected result just below an integer boundary",
+        ~S'nth(1.9999999999999998; input, input, input, error("skipped")), [inputs]',
+        [20, [30, 40]],
+        inputs: [0, 10, 20, 30, 40]
+      ),
+      test(
+        "nth stops at a generator error before reaching its index",
+        ~S'(try nth(2; inputs | if . == "stop" then error("stop") else . end) catch .), [inputs]',
+        ["stop", [2]],
+        inputs: [0, 1, "stop", 2]
+      ),
+      test(
         "negative generator indices fail before evaluating the generator",
         ~S'[try nth(-1; error("unused")) catch ., try nth(null; error("unused")) catch .]',
         [List.duplicate("nth doesn't support negative indices", 2)]
