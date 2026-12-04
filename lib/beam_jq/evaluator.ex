@@ -42,6 +42,13 @@ defmodule BeamJQ.Evaluator do
   defp evaluate(:identity, current, pipeline, state), do: emit(current, pipeline, state)
   defp evaluate(:empty, _current, _pipeline, state), do: advance(state)
   defp evaluate({:literal, value}, _current, pipeline, state), do: emit(value, pipeline, state)
+  defp evaluate(:not, current, pipeline, state), do: emit(not truthy?(current), pipeline, state)
+  defp evaluate(:truthy, current, pipeline, state), do: emit(truthy?(current), pipeline, state)
+
+  defp evaluate({:conditional, condition, on_true, on_false}, current, pipeline, state) do
+    branch = {:condition_result, on_true, on_false, current}
+    evaluate(condition, current, [branch | pipeline], state)
+  end
 
   defp evaluate({:array, filter}, current, pipeline, state) do
     collection = %{state | pending: [{filter, current, []}], each_input?: false}
@@ -151,6 +158,11 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:optional_boundary, _} | pipeline], state), do: emit(value, pipeline, state)
 
+  defp emit(value, [{:condition_result, on_true, on_false, current} | pipeline], state) do
+    filter = if truthy?(value), do: on_true, else: on_false
+    evaluate(filter, current, pipeline, state)
+  end
+
   defp emit(value, [:negate_result | pipeline], state) do
     emit_operation(Operators.negate(value), pipeline, state)
   end
@@ -183,6 +195,8 @@ defmodule BeamJQ.Evaluator do
 
   defp emit_operation({:ok, value}, pipeline, state), do: emit(value, pipeline, state)
   defp emit_operation({:error, error}, pipeline, state), do: handle_error(error, pipeline, state)
+
+  defp truthy?(value), do: value not in [false, nil]
 
   defp collect_array(state, items) do
     case advance(state) do

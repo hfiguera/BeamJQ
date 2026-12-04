@@ -73,6 +73,46 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [nil])) == [true]
   end
 
+  test "malformed boolean and conditional syntax fails at compile time" do
+    for source <- [
+          "true and",
+          "or false",
+          "true andnot",
+          "trueor false",
+          "not()",
+          "not true",
+          "iftrue then 1 end",
+          "if true then 1",
+          "if true then 1 else 2",
+          "if true then 1 endless",
+          "if false then 1 elif true else 0 end"
+        ] do
+      assert {:error, message} = BeamJQ.compile(source)
+      assert is_binary(message) and message != ""
+    end
+  end
+
+  test "short-circuiting never opens the source in null input mode" do
+    assert {:ok, program} =
+             BeamJQ.compile("false and inputs, true or inputs, if false then inputs else . end")
+
+    source =
+      Stream.resource(fn -> flunk("input was opened") end, fn _ -> :unused end, fn _ -> :ok end)
+
+    assert Enum.to_list(BeamJQ.stream(program, source, null_input: true)) == [false, true, nil]
+  end
+
+  test "conditional output is lazy across results from its condition" do
+    assert {:ok, program} = BeamJQ.compile("if true, .test then . else 2 end")
+    results = BeamJQ.stream(program, [1])
+
+    assert Enum.take(results, 1) == [1]
+
+    assert_raise BeamJQ.RuntimeError, ~s'Cannot index number with string ("test")', fn ->
+      Enum.take(results, 2)
+    end
+  end
+
   test "arithmetic emits earlier products lazily before a later operand error" do
     assert {:ok, program} = BeamJQ.compile("(.a, .b) / (1, 0), 9")
     results = BeamJQ.stream(program, [%{"a" => 2, "b" => 4}])

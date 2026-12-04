@@ -32,11 +32,14 @@ defmodule BeamJQ.Program do
           | :empty
           | :inputs
           | :iterate
+          | :not
+          | :truthy
           | {:literal, literal()}
           | {:array, filter()}
           | {:object, [{filter(), filter()}]}
           | {:negate, filter()}
           | {:binary, operator(), filter(), filter()}
+          | {:conditional, filter(), filter(), filter()}
           | {:access, String.t() | integer()}
           | {:slice, integer() | nil, integer() | nil}
           | {:optional, filter()}

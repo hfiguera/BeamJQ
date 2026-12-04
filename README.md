@@ -46,6 +46,16 @@ Enum.to_list(BeamJQ.stream(program, [%{"price" => 4, "quantity" => 12}]))
 
 Numeric arithmetic uses binary64. Comparisons between decimal literals retain their decimal digits inside a filter. Decimal values returned to Elixir use floating-point values.
 
+The boolean operators use jq truthiness. Only `false` and `null` are falsey. `and` and `or` short-circuit for each result from the left operand, and `not` inverts the truthiness of its current input.
+
+Use `if test then yes else no end` to select a branch for each result of `test`. The selected branch receives the original input. An `elif` adds another condition, and an omitted `else` returns the original input when no branch matches.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'{status: if .active and .count > 0 then "ready" else "waiting" end, inactive: .active | not}')
+Enum.to_list(BeamJQ.stream(program, [%{"active" => true, "count" => 2}]))
+# => [%{"inactive" => false, "status" => "ready"}]
+```
+
 Use `.[]` to emit each element of an array or value of an object. Objects supplied as Elixir maps follow map enumeration order, which is also their order when encoded for the jq reference. Use `?` to suppress runtime errors in an access such as `.name?` or `.[]?`, or in a grouped filter such as `(.team[].name)?`.
 
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.

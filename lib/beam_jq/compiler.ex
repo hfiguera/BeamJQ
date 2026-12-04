@@ -6,6 +6,8 @@ defmodule BeamJQ.Compiler do
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
+  @disjunction [{"or", :or}]
+  @conjunction [{"and", :and}]
   @comparisons [{"==", :eq}, {"!=", :neq}, {"<=", :lte}, {">=", :gte}, {"<", :lt}, {">", :gt}]
   @addition [{"+", :add}, {"-", :subtract}]
   @multiplication [{"*", :multiply}, {"/", :divide}, {"%", :remainder}]
@@ -32,10 +34,10 @@ defmodule BeamJQ.Compiler do
   end
 
   defp parse_expression(source, :query), do: parse_comma(source, [])
-  defp parse_expression(source, :member), do: parse_comparison(source)
+  defp parse_expression(source, :member), do: parse_disjunction(source)
 
   defp parse_comma(source, branches) do
-    with {:ok, filter, rest} <- parse_comparison(source) do
+    with {:ok, filter, rest} <- parse_disjunction(source) do
       case rest do
         <<",", rest::binary>> ->
           parse_comma(skip_whitespace(rest), [filter | branches])
@@ -48,6 +50,9 @@ defmodule BeamJQ.Compiler do
       end
     end
   end
+
+  defp parse_disjunction(source), do: parse_binary(source, &parse_conjunction/1, @disjunction)
+  defp parse_conjunction(source), do: parse_binary(source, &parse_comparison/1, @conjunction)
 
   defp flatten_commas(filters) do
     Enum.flat_map(filters, fn
@@ -94,7 +99,7 @@ defmodule BeamJQ.Compiler do
     case take_operator(source, operators) do
       {operator, right_source} ->
         with {:ok, right, rest} <- operand.(right_source) do
-          parse_binary_tail({:binary, operator, left, right}, rest, operand, operators)
+          parse_binary_tail(infix_filter(operator, left, right), rest, operand, operators)
         end
 
       nil ->
@@ -102,15 +107,34 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp take_operator(source, operators) do
-    Enum.find_value(operators, fn {token, operator} ->
-      size = byte_size(token)
+  defp infix_filter(:and, left, right) do
+    {:conditional, left, {:pipe, right, :truthy}, {:literal, false}}
+  end
 
-      case source do
-        <<^token::binary-size(^size), rest::binary>> -> {operator, skip_whitespace(rest)}
-        _ -> nil
-      end
-    end)
+  defp infix_filter(:or, left, right) do
+    {:conditional, left, {:literal, true}, {:pipe, right, :truthy}}
+  end
+
+  defp infix_filter(operator, left, right), do: {:binary, operator, left, right}
+
+  defp take_operator(source, operators) do
+    Enum.find_value(operators, &read_operator(source, &1))
+  end
+
+  defp read_operator(source, {token, operator}) when operator in [:and, :or] do
+    case take_identifier(source) do
+      {:ok, ^token, rest} -> {operator, skip_whitespace(rest)}
+      _ -> nil
+    end
+  end
+
+  defp read_operator(source, {token, operator}) do
+    size = byte_size(token)
+
+    case source do
+      <<^token::binary-size(^size), rest::binary>> -> {operator, skip_whitespace(rest)}
+      _ -> nil
+    end
   end
 
   defp parse_term(<<"-", rest::binary>>) do
@@ -138,12 +162,6 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp read_term(<<"empty", rest::binary>>), do: {:ok, :empty, rest}
-  defp read_term(<<"inputs", rest::binary>>), do: {:ok, :inputs, rest}
-  defp read_term(<<"null", rest::binary>>), do: {:ok, {:literal, nil}, rest}
-  defp read_term(<<"true", rest::binary>>), do: {:ok, {:literal, true}, rest}
-  defp read_term(<<"false", rest::binary>>), do: {:ok, {:literal, false}, rest}
-
   defp read_term(<<"\"", _::binary>> = source) do
     with {:ok, string, rest} <- read_string(source), do: {:ok, {:literal, string}, rest}
   end
@@ -154,7 +172,53 @@ defmodule BeamJQ.Compiler do
 
   defp read_term(<<digit, _::binary>> = source) when digit in ?0..?9, do: read_number(source)
 
-  defp read_term(source), do: syntax_error("expected a supported filter", source)
+  defp read_term(source) do
+    case take_identifier(source) do
+      {:ok, "empty", rest} -> {:ok, :empty, rest}
+      {:ok, "inputs", rest} -> {:ok, :inputs, rest}
+      {:ok, "null", rest} -> {:ok, {:literal, nil}, rest}
+      {:ok, "true", rest} -> {:ok, {:literal, true}, rest}
+      {:ok, "false", rest} -> {:ok, {:literal, false}, rest}
+      {:ok, "not", rest} -> {:ok, :not, rest}
+      {:ok, "if", rest} -> read_conditional(rest)
+      _ -> syntax_error("expected a supported filter", source)
+    end
+  end
+
+  defp read_conditional(source) do
+    with {:ok, condition, rest} <- parse_pipe(skip_whitespace(source)),
+         {:ok, rest} <- require_keyword(rest, "then"),
+         {:ok, on_true, rest} <- parse_pipe(rest),
+         {:ok, on_false, rest} <- read_conditional_tail(rest) do
+      {:ok, {:conditional, condition, on_true, on_false}, rest}
+    end
+  end
+
+  defp read_conditional_tail(source) do
+    case take_identifier(source) do
+      {:ok, "end", rest} ->
+        {:ok, :identity, rest}
+
+      {:ok, "elif", rest} ->
+        read_conditional(rest)
+
+      {:ok, "else", rest} ->
+        with {:ok, filter, rest} <- parse_pipe(skip_whitespace(rest)),
+             {:ok, rest} <- require_keyword(rest, "end") do
+          {:ok, filter, rest}
+        end
+
+      _ ->
+        syntax_error("expected 'elif', 'else', or 'end'", source)
+    end
+  end
+
+  defp require_keyword(source, keyword) do
+    case take_identifier(source) do
+      {:ok, ^keyword, rest} -> {:ok, skip_whitespace(rest)}
+      _ -> syntax_error("expected '#{keyword}'", source)
+    end
+  end
 
   defp read_number(source) do
     case Regex.run(@number, source, return: :index) do

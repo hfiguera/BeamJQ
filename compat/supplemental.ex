@@ -9,7 +9,7 @@ defmodule BeamJQ.Compatibility.Supplemental do
         navigation_cases() ++
         collection_cases() ++
         constructor_cases() ++
-        arithmetic_cases() ++ comparison_cases(),
+        arithmetic_cases() ++ comparison_cases() ++ boolean_cases() ++ conditional_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
@@ -20,6 +20,172 @@ defmodule BeamJQ.Compatibility.Supplemental do
           stderr: ~r/^jq: error \(at <stdin>:1\): boom\n$/
         )
       ] ++ shell_cases()
+  end
+
+  defp boolean_cases do
+    [
+      test("not inverts jq truthiness", "not", [true, true, false, false, false, false, false],
+        inputs: [nil, false, true, 0, "", [], %{}]
+      ),
+      test(
+        "and and or short-circuit and return booleans",
+        ~S'[false and (1/0), null and (1/0), true or (1/0), 0 or (1/0), "" and 2, {} and []]',
+        [[false, false, true, true, true, true]]
+      ),
+      test(
+        "boolean operands evaluate against the same current input",
+        ".left and .right",
+        [true, false],
+        inputs: [%{"left" => 1, "right" => []}, %{"left" => 1, "right" => nil}]
+      ),
+      test(
+        "boolean operators preserve the order and multiplicity of generated results",
+        "[(true, false) and (false, true), (false, true) or (false, null)]",
+        [[false, true, false, false, false, true]]
+      ),
+      test(
+        "empty emits nothing on evaluated boolean branches",
+        "[empty and (1/0), empty or (1/0), true and empty, false or empty, false and empty, true or empty]",
+        [[false, true]]
+      ),
+      test(
+        "and runs its right operand only after a truthy left result",
+        "inputs and inputs, .",
+        [false, false, true, "start"],
+        inputs: ["start", false, 0, nil, 2]
+      ),
+      test(
+        "or runs its right operand only after a falsey left result",
+        "inputs or inputs, .",
+        [true, false, true, "start"],
+        inputs: ["start", false, 0, nil, 2]
+      ),
+      test(
+        "and binds tighter than or and comparison binds tighter than and",
+        "[true or false and false, false or 1 + 2 == 3 and 4 > 2, false or (true and false)]",
+        [[true, true, false]]
+      ),
+      test(
+        "a pipe applies not to each boolean expression result",
+        "[true and true, false or false | not]",
+        [[false, true]]
+      ),
+      test(
+        "NaN is truthy before jq turns it into null at output",
+        "[((1e308 * 1e308) * 0) | not, if . then 1 else 2 end]",
+        [[false, 1]]
+      ),
+      test("a required boolean operand propagates its error", "1, true and (1 / 0)", [1],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (1) and number (0) cannot be divided because the divisor is zero\n"
+      )
+    ]
+  end
+
+  defp conditional_cases do
+    [
+      test(
+        "if branches use jq truthiness",
+        ~S'if . then "yes" else "no" end',
+        ["no", "no", "yes", "yes", "yes", "yes", "yes"],
+        inputs: [false, nil, true, 0, "", [], %{}]
+      ),
+      test(
+        "the selected branch receives the original input after a condition pipeline",
+        "if .gate | not then .name else .other end",
+        ["Ada", "Grace"],
+        inputs: [%{"gate" => false, "name" => "Ada"}, %{"gate" => [], "other" => "Grace"}]
+      ),
+      test(
+        "an if without else returns the original value on the false branch",
+        "if .test then .value end",
+        [4, %{"test" => false, "value" => 7}],
+        inputs: [%{"test" => true, "value" => 4}, %{"test" => false, "value" => 7}]
+      ),
+      test(
+        "each condition result runs its selected branch on the original input",
+        "if .a, .b, empty, false then .id, .a else .b, .id end",
+        ["x", 1, nil, "x", nil, "x"],
+        inputs: [%{"a" => 1, "b" => nil, "id" => "x"}]
+      ),
+      test(
+        "a condition or selected branch with no results emits nothing",
+        "[if empty then 1 else 2 end, if true then empty else 3 end, if false then 4 else empty end]",
+        [[]]
+      ),
+      test(
+        "only selected branches can raise errors",
+        "[if false then 1/0 else 2 end, if true then 3 else 1/0 end]",
+        [[2, 3]]
+      ),
+      test(
+        "a skipped branch leaves inputs untouched",
+        "if false then inputs else . end",
+        [0, 1, 2],
+        inputs: [0, 1, 2]
+      ),
+      test(
+        "the condition and its branches share one input cursor",
+        "if inputs then inputs else . end, .",
+        ["head", nil, 2, "head"],
+        inputs: ["head", false, 1, nil, 2]
+      ),
+      test(
+        "elif conditions run only after false results and can generate branches",
+        ~S'if .a then "first" elif (.b, .c) then "next" else .id end',
+        ["first", "fallthrough", "next"],
+        inputs: [%{"a" => 1}, %{"b" => false, "c" => true, "id" => "fallthrough"}]
+      ),
+      test(
+        "elif can omit its final else and skip later conditions",
+        "if .first then 1 elif .second then 2 elif .third then 3 end",
+        [1, 2, 3, %{}],
+        inputs: [%{"first" => true}, %{"second" => true}, %{"third" => true}, %{}]
+      ),
+      test(
+        "nested if expressions work in conditions and branches",
+        ~S'if (if .a then .b else false end) then (if .c then "both" else "one" end) else "none" end',
+        ["both", "one", "none"],
+        inputs: [%{"a" => true, "b" => true, "c" => true}, %{"a" => true, "b" => true}, %{}]
+      ),
+      test(
+        "conditionals work inside object values and allow postfix indexing",
+        ~S'{selected: if .ok then ["yes"] else ["no"] end[0], other: 3}',
+        [%{"selected" => "yes", "other" => 3}, %{"selected" => "no", "other" => 3}],
+        inputs: [%{"ok" => true}, %{}]
+      ),
+      test(
+        "keywords remain valid field names",
+        "{if: if .then and .end then true else false end, and: .or, not}",
+        [%{"if" => true, "and" => 1, "not" => "value"}],
+        inputs: [%{"then" => true, "end" => 0, "or" => 1, "not" => "value"}]
+      ),
+      test(
+        "keywords and adjacent punctuation need no whitespace",
+        "if(false)then(1)else(2)end+3",
+        [5]
+      ),
+      test("a condition error does not select either branch", "if .a then 1 else 2 end", [],
+        inputs: [0],
+        status: 5,
+        stderr: ~s'jq: error (at <stdin>:1): Cannot index number with string ("a")\n'
+      ),
+      test(
+        "a selected branch can fail after an earlier result",
+        "if (true, false) then 1 else 1/0 end, 9",
+        [1],
+        status: 5,
+        stderr:
+          "jq: error (at <stdin>:1): number (1) and number (0) cannot be divided because the divisor is zero\n"
+      ),
+      test(
+        "optional if catches selected branch errors",
+        "[(if . then 1/0 else 2 end)?]",
+        [[], [2]],
+        inputs: [true, false]
+      )
+    ]
   end
 
   defp arithmetic_cases do
