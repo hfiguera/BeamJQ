@@ -135,7 +135,7 @@ private theorem reference_survivors (items : List Term) (spans : Spans) (positio
     cases hit : covered spans position <;>
       simp [reference_covered, «+/2_integers», ih, hit, survivors, Term.true, Term.false, Term.isMember]
 
-private theorem discard_survivors (items : List Term) (spans : Spans) :
+theorem discard_survivors (items : List Term) (spans : Spans) :
     «discard/2» (Term.list items) (spanTerms spans) = .ok (Term.list (survivors spans 0 items)) := by
   obtain ⟨entries, computed, queries⟩ := collect_spec spans []
   unfold «discard/2»
@@ -213,7 +213,7 @@ private def relative (size bound : Int) : Int := if bound < 0 then size + bound 
 
 private def clamp (size bound : Int) : Int := min (max bound 0) size
 
-private theorem max_integer (left right : Int) :
+theorem max_integer (left right : Int) :
     «max/2» (.integer left) (.integer right) = .ok (.integer (max left right)) := by
   by_cases order : right ≤ left
   · simp [«max/2», Int.isGE_compare, order, Int.max_eq_left order]

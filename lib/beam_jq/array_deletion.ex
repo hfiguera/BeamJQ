@@ -11,6 +11,13 @@ defmodule BeamJQ.ArrayDeletion do
     {start, max(start, ceil(last))}
   end
 
+  def slice(items, start, stop), do: :lists.sublist(:lists.nthtail(start, items), stop - start)
+
+  def splice(items, start, stop, replacement) do
+    {prefix, rest} = :lists.split(start, items)
+    prefix ++ replacement ++ :lists.nthtail(stop - start, rest)
+  end
+
   def index_span(index, offset) do
     position = index + offset
     {position, position + 1}

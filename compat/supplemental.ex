@@ -4038,6 +4038,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[0, 1, 2], [3, 4, 5], [6, 7, 8]]]
       ),
       test(
+        "delpaths defers terminal slots until both nested alias groups finish",
+        "delpaths([[1,1],[0],[-1,0]])",
+        [[[7, 9]]],
+        inputs: [[10, [6, 7, 8, 9]]]
+      ),
+      test(
+        "delpaths writes nested fractional slices back into the enclosing array",
+        "delpaths([[{start:0.5,end:1.5},1]]), delpaths([[{start:-2.5,end:-1.5},1]])",
+        [[0, 2], [0, 2]],
+        inputs: [[0, 1, 2]]
+      ),
+      test(
         "an empty path array keeps the root and a root path deletes it",
         "delpaths([]), delpaths([[]])",
         [6, nil],

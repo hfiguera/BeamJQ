@@ -36,7 +36,7 @@ defmodule BeamJQ.Path do
 
   def access(items, key) when is_list(items) and is_map(key) do
     with {:ok, start, stop} <- slice_range(length(items), key) do
-      {:ok, {:array, Enum.slice(items, start, stop - start)}}
+      {:ok, {:array, ArrayDeletion.slice(items, start, stop)}}
     end
   end
 
@@ -90,11 +90,11 @@ defmodule BeamJQ.Path do
   def same_deletion_group?(left, right), do: Comparison.compare(left, right) == :eq
 
   defp delete_mixed(root, paths) do
-    paths = Enum.sort(paths, &(Comparison.compare(&1, &2) != :gt))
+    delete_sorted(root, Enum.sort(paths, &(Comparison.compare(&1, &2) != :gt)))
+  end
 
-    with {:ok, paths} <- validate_paths(paths, []) do
-      delete_sorted(root, paths)
-    end
+  def delete_sorted(root, paths) do
+    with {:ok, paths} <- validate_paths(paths, []), do: traverse_deletion(root, paths)
   end
 
   defp validate_path(path) when is_array(path), do: validate_depth(items(path))
@@ -103,7 +103,7 @@ defmodule BeamJQ.Path do
   defp validate_depth(path) when length(path) <= @max_depth, do: {:ok, path}
   defp validate_depth(_path), do: error("Path too deep")
 
-  defp validate_paths([], validated), do: {:ok, Enum.reverse(validated)}
+  defp validate_paths([], validated), do: {:ok, :lists.reverse(validated, [])}
 
   defp validate_paths([path | rest], validated) when is_array(path) do
     with {:ok, path} <- validate_depth(items(path)), do: validate_paths(rest, [path | validated])
@@ -128,41 +128,54 @@ defmodule BeamJQ.Path do
     end
   end
 
-  defp delete_sorted(root, []), do: {:ok, root, false}
-  defp delete_sorted(_root, [[] | _]), do: {:ok, nil, true}
-  defp delete_sorted(root, paths), do: delete_groups(root, paths, [], false)
+  # Paths are validated and sorted once before descending into their groups.
+  defp traverse_deletion(root, []), do: {:ok, root, false}
+  defp traverse_deletion(_root, [[] | _]), do: {:ok, nil, true}
+  defp traverse_deletion(root, paths), do: delete_groups(root, paths, [], false)
 
   defp delete_groups(root, [], keys, changed?) do
-    with {:ok, value} <- delete_keys(root, Enum.reverse(keys)) do
+    with {:ok, value} <- delete_keys(root, :lists.reverse(keys, [])) do
       {:ok, value, changed? or (keys != [] and not is_nil(root))}
     end
   end
 
   defp delete_groups(root, [[key | path] | pending], keys, changed?) do
-    {matching, rest} =
-      Enum.split_while(pending, fn [other | _] ->
-        same_deletion_group?(key, other)
-      end)
+    {children, rest} = take_deletion_group(key, pending, [path])
 
     case path do
       [] ->
         delete_groups(root, rest, [key | keys], changed?)
 
-      path ->
-        with {:ok, root, written?} <- delete_child(root, key, [path | Enum.map(matching, &tl/1)]) do
+      _path ->
+        with {:ok, root, written?} <- delete_child(root, key, children) do
           delete_groups(root, rest, keys, changed? or written?)
         end
     end
   end
 
-  defp delete_child(root, key, children) do
-    with {:ok, child} when not is_nil(child) <- access(root, key),
-         {:ok, child, _changed?} <- delete_sorted(child, children),
-         {:ok, root} <- put(root, key, child) do
-      {:ok, root, true}
+  defp take_deletion_group(key, [[other | path] | rest] = pending, children) do
+    if same_deletion_group?(key, other) do
+      take_deletion_group(key, rest, [path | children])
     else
-      {:ok, nil} -> {:ok, root, false}
-      error -> error
+      {:lists.reverse(children, []), pending}
+    end
+  end
+
+  defp take_deletion_group(_key, [], children), do: {:lists.reverse(children, []), []}
+
+  defp delete_child(root, key, children) do
+    case access(root, key) do
+      {:ok, nil} ->
+        {:ok, root, false}
+
+      {:ok, child} ->
+        with {:ok, child, _changed?} <- traverse_deletion(child, children),
+             {:ok, root} <- put(root, key, child) do
+          {:ok, root, true}
+        end
+
+      error ->
+        error
     end
   end
 
@@ -179,8 +192,7 @@ defmodule BeamJQ.Path do
   defp put(items, key, value) when is_list(items) and is_map(key) do
     with {:ok, start, stop} <- slice_range(length(items), key) do
       if is_array(value) do
-        {before, rest} = Enum.split(items, start)
-        {:ok, {:array, before ++ items(value) ++ Enum.drop(rest, stop - start)}}
+        {:ok, {:array, ArrayDeletion.splice(items, start, stop, items(value))}}
       else
         error("A slice of an array can only be assigned another array")
       end
@@ -246,16 +258,16 @@ defmodule BeamJQ.Path do
 
   defp delete_keys(value, [key | _]), do: {:error, RuntimeError.invalid_path_delete(value, key)}
 
-  defp deletion_spans(keys, items) do
-    size = length(items)
+  defp deletion_spans(keys, items), do: deletion_spans(keys, items, length(items), [])
 
-    Enum.reduce_while(keys, {:ok, []}, fn key, {:ok, spans} ->
-      case deletion_span(key, items, size) do
-        {:ok, span} -> {:cont, {:ok, [span | spans]}}
-        :skip -> {:cont, {:ok, spans}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
+  defp deletion_spans([], _items, _size, spans), do: {:ok, spans}
+
+  defp deletion_spans([key | rest], items, size, spans) do
+    case deletion_span(key, items, size) do
+      {:ok, span} -> deletion_spans(rest, items, size, [span | spans])
+      :skip -> deletion_spans(rest, items, size, spans)
+      {:error, _} = error -> error
+    end
   end
 
   defp deletion_span(key, _items, size) when is_map(key) do
@@ -289,13 +301,21 @@ defmodule BeamJQ.Path do
   defp normalize_index(index, size), do: ArrayDeletion.position(index, size)
 
   defp slice_range(size, key) do
-    with %{"start" => first, "end" => last} <- Object.fields(key),
-         {:ok, first} <- slice_bound(first, size, 0),
-         {:ok, last} <- slice_bound(last, size, size) do
-      {start, stop} = ArrayDeletion.slice_span(first, last)
-      {:ok, start, stop}
-    else
-      _ -> error("Array/string slice indices must be integers")
+    case Object.fields(key) do
+      %{"start" => first, "end" => last} ->
+        resolved =
+          with {:ok, first} <- slice_bound(first, size, 0),
+               {:ok, last} <- slice_bound(last, size, size) do
+            {:ok, ArrayDeletion.slice_span(first, last)}
+          end
+
+        case resolved do
+          {:ok, {start, stop}} -> {:ok, start, stop}
+          :invalid -> error("Array/string slice indices must be integers")
+        end
+
+      _ ->
+        error("Array/string slice indices must be integers")
     end
   end
 

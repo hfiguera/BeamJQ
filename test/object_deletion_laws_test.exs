@@ -2,7 +2,16 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{ArrayDeletion, Comparison, Object, ObjectDeletion, Path}
+  alias BeamJQ.{
+    ArrayDeletion,
+    Comparison,
+    Decimal,
+    Number,
+    Object,
+    ObjectDeletion,
+    Path,
+    RuntimeError
+  }
 
   laws "object and array deletions" do
     postlude("object_deletion_laws")
@@ -11,7 +20,30 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     cutoff(&Path.delete_mixed/2)
     cutoff(&Path.error/1)
     cutoff(&Comparison.compare/2)
+    cutoff(&Path.array_indexes/4)
+    cutoff(&Enum.slice/3)
+    cutoff(&Enum.find/3)
+    cutoff(&Enum.reduce/3)
+    cutoff(&Object.drop/2)
+    cutoff(&List.to_string/1)
+    cutoff(&String.to_charlist/1)
+    cutoff(&Decimal.rounded_arithmetic_value/3)
+    cutoff(&RuntimeError.invalid_index/2)
+    cutoff(&RuntimeError.invalid_path_update/2)
+    cutoff(&RuntimeError.invalid_path_delete/2)
+    cutoff(&RuntimeError.invalid_deletion_path/1)
 
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.take_deletion_group/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.traverse_deletion/2, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&Path.validate_paths/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.deletion_spans/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.delete_keys/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.access/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.put/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.array_at_position/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.duplicate/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&List.do_replace_at/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ObjectDeletion.prepare/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ObjectDeletion.normalize_path/2, ~LEAN"partial_fixpoint")
     termination_suffix(&ObjectDeletion.normalize_keys/1, ~LEAN"partial_fixpoint")
@@ -34,6 +66,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     termination_suffix(&__MODULE__.span_list?/1, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.covered?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.slice_survivors/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.fractional_survivors/4, ~LEAN"partial_fixpoint")
 
     law(removes_requested(root, paths, key, rest),
       requires:
@@ -110,6 +143,48 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       exact clips_integral_slice_law items first last size requires
       """
     )
+
+    law(sequential_nested_aliases(unrelated, first, second, third, suffix, size),
+      requires: length(suffix) === size,
+      expects:
+        Path.delete_sorted({:array, [unrelated, {:array, [first, second, third | suffix]}]}, [
+          [-1, 0],
+          [0],
+          [1, 1]
+        ]) ===
+          {:ok, {:array, [{:array, [second | suffix]}]}, true},
+      proof: ~LEAN"""
+      exact sequential_alias_law unrelated first second third suffix size requires
+      """
+    )
+
+    law(fractional_slice_traversal(first, second, third),
+      expects:
+        Path.delete_sorted(
+          {:array, [first, second, third]},
+          [[Path.slice_key(0.5, 1.5), 1]]
+        ) === {:ok, {:array, [first, third]}, true},
+      proof: ~LEAN"""
+      exact fractional_slice_law first second third
+      """
+    )
+
+    law(keeps_fractional_survivors(items, first, last, size),
+      requires: length(items) === size and is_float(first) and is_float(last),
+      expects:
+        ArrayDeletion.discard(items, [ArrayDeletion.slice_span(first, last)]) ===
+          fractional_survivors(items, first, last, 0),
+      proof: ~LEAN"""
+      exact fractional_survivors_law items first last size requires
+      """
+    )
+  end
+
+  defp fractional_survivors([], _first, _last, _position), do: []
+
+  defp fractional_survivors([value | rest], first, last, position) do
+    tail = fractional_survivors(rest, first, last, position + 1)
+    if first < position + 1 and position < last, do: tail, else: [value | tail]
   end
 
   defp valid_alias?(index, size),
@@ -213,6 +288,19 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     paths = [[Path.slice_key(1, 4)], [Path.slice_key(3, -1)], [-1], [6]]
     assert {:ok, {:array, [:a]}, true} = Path.delete({:array, items}, paths)
+  end
+
+  test "sorted traversal defers terminal slots and splices edited fractional slices" do
+    assert sequential_nested_aliases(10, 6, 7, 8, [9], 1)
+    assert fractional_slice_traversal(0, 1, 2)
+    assert keeps_fractional_survivors([0, 1, 2], 0.5, 1.5, 3)
+    assert keeps_fractional_survivors([0, 1, 2], 1.25, 1.75, 3)
+
+    assert {:ok, {:array, [{:array, [7, 9]}]}, true} =
+             Path.delete({:array, [10, {:array, [6, 7, 8, 9]}]}, [[1, 1], [0], [-1, 0]])
+
+    assert {:ok, {:array, [0, 2]}, true} =
+             Path.delete({:array, [0, 1, 2]}, [[Path.slice_key(0.5, 1.5), 1]])
   end
 
   defp surviving_path?(root, paths, observed_path) do
