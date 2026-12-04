@@ -4068,6 +4068,24 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2]]
       ),
       test(
+        "IEEE path keys order NaN before infinities and finite numbers",
+        ~S'[[infinite,"positive"],[nan,"first"],[3/2,"finite"],[nan,"second"],[-infinite,"negative"],[-1/2,"negative finite"]]' <>
+          " | sort | map(.[1])",
+        [["first", "second", "negative", "negative finite", "finite", "positive"]]
+      ),
+      test(
+        "delpaths applies nested alias edits with IEEE selectors in the batch",
+        "delpaths([[1,1],[nan],[0],[infinite],[-1,0],[-infinite]])",
+        [[[7, 9]]],
+        inputs: [[10, [6, 7, 8, 9]]]
+      ),
+      test(
+        "delpaths defaults NaN slice bounds and clips infinite bounds",
+        "delpaths([[{start:-infinite,end:nan}]]), delpaths([[{start:1,end:infinite}]])",
+        [[], [0]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
         "an empty path array keeps the root and a root path deletes it",
         "delpaths([]), delpaths([[]])",
         [6, nil],

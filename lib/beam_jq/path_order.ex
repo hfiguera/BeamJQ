@@ -11,7 +11,7 @@ defmodule BeamJQ.PathOrder do
 
   # IEEE-number wrappers can compare via binary64 against exact decimals.
   # Retain the existing sort for batches that can include unordered keys.
-  defp sort_unordered(paths), do: Enum.sort(paths, &before?/2)
+  defp sort_unordered(paths), do: :lists.sort(&before?/2, paths)
 
   defp before?(left, right), do: Comparison.compare(left, right) != :gt
 
