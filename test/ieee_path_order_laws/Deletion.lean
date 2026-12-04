@@ -1,7 +1,7 @@
 module
 
 public import Order
-public import ArraySlots
+public import SignedBatches
 import all Lynx.Term.FiniteFloat
 
 @[expose] public section
@@ -1097,39 +1097,27 @@ theorem deletes_signed_aliases (depth : Nat) (preceding inner suffix position tr
       «=</2_integers», «>=/2_integers», «is_integer/1», low, high, Term.true, Term.false, nan, special]
   have ordered : Elixir.BeamJQ.PathOrder.«sort/1» dispatch input = .ok (paths sorted) :=
     signed_batch_sort depth positive negative negativeFirst
-  have separate : «same_deletion_group?/2» backward forward = .ok Term.false := by
-    have different : negative ≠ positive := by omega
-    simp [backward, forward, «same_deletion_group?/2», «is_integer/1», «=:=/2_integers», different,
-      Term.true, Term.false]
-  have together : «same_deletion_group?/2» forward forward = .ok Term.true := by
-    simp [forward, «same_deletion_group?/2», «is_integer/1», Term.true]
-  have negativeLow : -2147483648 ≤ negative := by dsimp [negative]; omega
-  have negativeHigh : negative ≤ 2147483647 := by dsimp [negative]; omega
-  have positiveLow : -2147483648 ≤ positive := by dsimp [positive]; omega
-  have positiveHigh : positive ≤ 2147483647 := by dsimp [positive]; omega
-  have firstRead : «access/2» root backward = .ok (ok before) :=
-    reads_signed_alias left right before negative (.inr rfl) negativeLow negativeHigh
-  have firstWrite : «put/3» root backward intermediate = .ok (ok (arr (left ++ intermediate :: right))) :=
-    writes_signed_alias left right before intermediate negative (.inr rfl) negativeLow negativeHigh limit
-  have secondRead : «access/2» (arr (left ++ intermediate :: right)) forward = .ok (ok intermediate) :=
-    reads_signed_alias left right intermediate positive (.inl rfl) positiveLow positiveHigh
-  have secondWrite : «put/3» (arr (left ++ intermediate :: right)) forward final =
-      .ok (ok (arr (left ++ final :: right))) :=
-    writes_signed_alias left right intermediate final positive (.inl rfl) positiveLow positiveHigh limit
-  have firstEdit := edits_array_child root backward zero (Term.list items) intermediate
-    (arr (left ++ intermediate :: right)) firstRead (deletes_slot items 0 (span_zero _ _)) firstWrite
-  have secondEdit := writes_edited_child (arr (left ++ intermediate :: right)) forward
-    (paths [[nan, zero], [one]]) (Term.list afterFirst) final (arr (left ++ final :: right))
-    secondRead (walk_after_nan afterFirst) secondWrite
-  simp only [paths, List.map_cons, List.map_nil, Term.list] at firstEdit secondEdit
+  let negativePaths : SignedBatches.Descendants := ⟨⟨zero, []⟩, []⟩
+  let nonnegativePaths : SignedBatches.Descendants := ⟨⟨nan, [zero]⟩, [⟨one, []⟩]⟩
+  have negativeRun : SignedBatches.LocalEdit before negativePaths intermediate true := by
+    refine .write (changed := true) (by simp [before, arr, array]) ?_
+    change «traverse_deletion/2» before (paths [[zero]]) = .ok (deleted intermediate)
+    exact removes_terminal (Term.list items) zero intermediate (deletes_slot items 0 (span_zero _ _))
+  have nonnegativeRun : SignedBatches.LocalEdit intermediate nonnegativePaths final true := by
+    refine .write (changed := true) (by simp [intermediate, arr, array]) ?_
+    change «traverse_deletion/2» intermediate (paths [[nan, zero], [one]]) = .ok (deleted final)
+    exact walk_after_nan afterFirst
+  have within : ∀ path ∈ SignedBatches.batchPaths
+      [⟨negative, negativePaths⟩, ⟨positive, nonnegativePaths⟩], path.length ≤ 10000 := by
+    intro path member
+    simp only [SignedBatches.batchPaths, SignedBatches.Group.paths, SignedBatches.Descendant.keys,
+      negativePaths, nonnegativePaths, List.map_nil, List.map_cons, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl <;> simp
   have removed : «delete_sorted/2» root (paths sorted) = .ok output := by
-    apply run_validated
-    · simp [sorted, paths, Term.list, «validate_paths/2», «validate_depth/1», «items/1», «length/1»,
-        «is_list/1», «=</2_integers», Erlang.lists.«reverse/2», Term.true, ok]
-    · simp [sorted, paths, Term.list, «traverse_deletion/2», «delete_groups/4», «take_deletion_group/3»,
-        «delete_keys/2», Erlang.lists.«reverse/2», Term.false, Term.isMember, separate, together,
-        firstEdit, secondEdit, deleted, Term.true]
-      rfl
+    have result := SignedBatches.deletes_single_signed_slot left right before intermediate final
+      negativePaths nonnegativePaths true true limit (by omega) negativeRun nonnegativeRun within
+    exact result
   have actual := delete_via_fallback dispatch root input _ output prepared ordered removed
   unfold Lynx.apply «deletes_signed_aliases:ensures/6»
   have inputAppend : «++/2» (Term.list left) (.cons before (Term.list right)) =

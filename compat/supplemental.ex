@@ -4108,6 +4108,70 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "delpaths applies interleaved signed aliases to multiple slots with mixed nested paths",
+        ~S"""
+        delpaths([
+          [3,"rows",1,"drop"], [1,"meta","gone"], [-2,"rows",0],
+          [1,"rows",1,"drop"], [-4,"rows",0], [3,"meta","gone"],
+          [-2,"meta","absent"], [-4,"rows",1,"drop"], [{start:nan,end:-infinite}]
+        ])
+        """,
+        [
+          [
+            %{"keep" => "left"},
+            %{"rows" => [%{"id" => "b"}, %{"id" => "c"}], "meta" => %{"stay" => 1}},
+            [10, 11],
+            %{"rows" => [%{"id" => "e", "drop" => 5}, %{"id" => "f"}], "meta" => %{"stay" => 2}},
+            nil
+          ]
+        ],
+        inputs: [
+          [
+            %{"keep" => "left"},
+            %{
+              "rows" => [
+                %{"id" => "a", "drop" => 1},
+                %{"id" => "b", "drop" => 2},
+                %{"id" => "c", "drop" => 3}
+              ],
+              "meta" => %{"gone" => true, "stay" => 1}
+            },
+            [10, 11],
+            %{
+              "rows" => [
+                %{"id" => "d", "drop" => 4},
+                %{"id" => "e", "drop" => 5},
+                %{"id" => "f", "drop" => 6}
+              ],
+              "meta" => %{"gone" => true, "stay" => 2}
+            },
+            nil
+          ]
+        ]
+      ),
+      test(
+        "delpaths applies signed aliases at the beginning, middle, and end of one array",
+        ~S'delpaths([[4,0,"deep","remove"],[0,0,"deep","remove"],[-3,0],[-5,0],[2,0,"deep","remove"],[-1,0]])',
+        [
+          [
+            [%{"deep" => %{"keep" => 1}}],
+            "left",
+            [%{"deep" => %{"keep" => 2}}],
+            %{"keep" => "right"},
+            [%{"deep" => %{"keep" => 3}}]
+          ]
+        ],
+        inputs: [
+          [
+            [0, %{"deep" => %{"keep" => 1, "remove" => 0}}],
+            "left",
+            [0, %{"deep" => %{"keep" => 2, "remove" => 0}}],
+            %{"keep" => "right"},
+            [0, %{"deep" => %{"keep" => 3, "remove" => 0}}]
+          ]
+        ]
+      ),
+      test(
         "delpaths applies fractional alias edits while preserving the remaining parent slots",
         "delpaths([[0,1],[-1/2,0],[nan,0]])",
         [[[7, 9], [10], 11], [[], 5], [[7, 9, 10]]],
