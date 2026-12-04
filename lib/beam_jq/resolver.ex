@@ -199,6 +199,14 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"nth", 1}, [index]), do: {:ok, {:index, :identity, index, false}}
   defp resolve_builtin({"nth", 2}, [index, generator]), do: {:ok, {:nth, index, generator}}
 
+  defp resolve_builtin({"indices", 1}, [pattern]), do: {:ok, {:indices, pattern}}
+
+  defp resolve_builtin({"index", 1}, [pattern]),
+    do: {:ok, {:pipe, {:indices, pattern}, {:access, 0}}}
+
+  defp resolve_builtin({"rindex", 1}, [pattern]),
+    do: {:ok, {:pipe, {:indices, pattern}, {:pipe, {:slice, -1, nil}, {:access, 0}}}}
+
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do

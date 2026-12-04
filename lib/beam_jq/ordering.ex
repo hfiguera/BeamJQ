@@ -60,7 +60,7 @@ defmodule BeamJQ.Ordering do
     {:ok, {:array, collect(mode, sorted)}}
   catch
     :comparison_too_deep -> {:error, RuntimeError.comparison_too_deep()}
-    :equality_too_deep -> {:error, %RuntimeError{message: "Equality check too deep"}}
+    :equality_too_deep -> {:error, RuntimeError.equality_too_deep()}
   end
 
   # Enum.sort/2 preserves the original order for equal keys with this comparator.

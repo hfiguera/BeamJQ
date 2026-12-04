@@ -191,6 +191,14 @@ Enum.to_list(BeamJQ.stream(program, [10]))
 # => [[0, 9.0, 5.0]]
 ```
 
+Use `index(pattern)` and `rindex(pattern)` to find the first and last matching position. Use `indices(pattern)` to collect all matching positions, including overlaps. A string search counts Unicode codepoints from zero. An array search matches a single element or a contiguous sequence given as an array. A search with no matches returns `null` from `index` or `rindex` and `[]` from `indices`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'[index("aba"), rindex("aba"), indices("aba")]')
+Enum.to_list(BeamJQ.stream(program, ["éababa"]))
+# => [[1, 3, [1, 3]]]
+```
+
 Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir

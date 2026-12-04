@@ -30,7 +30,7 @@ defmodule BeamJQ.Path do
   end
 
   def access(items, key) when is_list(items) and is_array(key) do
-    {:ok, {:array, array_indexes(items, items(key), 0, [])}}
+    array_indexes(items, items(key), 0, [])
   end
 
   def access(items, key) when is_list(items) and is_map(key) do
@@ -285,19 +285,26 @@ defmodule BeamJQ.Path do
 
   defp slice_bound(_value, _size, _default), do: :invalid
 
-  defp array_indexes([], _pattern, _index, matches), do: Enum.reverse(matches)
-  defp array_indexes(_items, [], _index, _matches), do: []
+  defp array_indexes([], _pattern, _index, matches), do: {:ok, {:array, Enum.reverse(matches)}}
+  defp array_indexes(_items, [], _index, _matches), do: {:ok, {:array, []}}
 
   defp array_indexes([_ | rest] = items, pattern, index, matches) do
-    matches = if starts_with?(items, pattern), do: [index | matches], else: matches
-    array_indexes(rest, pattern, index + 1, matches)
+    case matches_pattern?(items, pattern, true) do
+      true -> array_indexes(rest, pattern, index + 1, [index | matches])
+      false -> array_indexes(rest, pattern, index + 1, matches)
+      :too_deep -> {:error, RuntimeError.equality_too_deep()}
+    end
   end
 
-  defp starts_with?(_items, []), do: true
-  defp starts_with?([], [_ | _]), do: false
+  defp matches_pattern?(_items, [], matched?), do: matched?
+  defp matches_pattern?([], [_ | _], _matched?), do: false
 
-  defp starts_with?([item | rest], [expected | pattern]) do
-    Comparison.compare(item, expected) == :eq and starts_with?(rest, pattern)
+  defp matches_pattern?([item | rest], [expected | pattern], matched?) do
+    # jq can encounter an equality error after a mismatch in the same window.
+    case Comparison.equal_bounded(item, expected) do
+      :too_deep -> :too_deep
+      equal? -> matches_pattern?(rest, pattern, matched? and equal?)
+    end
   end
 
   defp items({:array, items}), do: items

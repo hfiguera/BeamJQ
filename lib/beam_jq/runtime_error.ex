@@ -112,6 +112,9 @@ defmodule BeamJQ.RuntimeError do
   def comparison_too_deep, do: %__MODULE__{message: "Comparison too deep"}
 
   @doc false
+  def equality_too_deep, do: %__MODULE__{message: "Equality check too deep"}
+
+  @doc false
   def invalid_arithmetic(left, right, description) do
     %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
   end

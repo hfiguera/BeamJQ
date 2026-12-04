@@ -42,13 +42,158 @@ defmodule BeamJQ.Compatibility.Supplemental do
         extrema_by_cases() ++
         add_cases() ++
         quantifier_cases() ++
-        flatten_cases() ++ range_cases() ++ limit_cases() ++ position_cases(),
+        flatten_cases() ++ range_cases() ++ limit_cases() ++ position_cases() ++ search_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
         test("input across filter invocations", "., input", [3, 1, 2, 4], inputs: [3, 1, 2, 4]),
         test("input exhaustion", "try input catch .", ["break"], inputs: [1])
       ] ++ shell_cases()
+  end
+
+  defp search_cases do
+    [
+      test(
+        "index, rindex, and indices report the first, last, and all string matches",
+        ~S'[index(","), rindex(","), indices(",")]',
+        [[1, 13, [1, 4, 8, 13]], [nil, nil, []]],
+        inputs: ["a,bc,def,ghij,klmno", "none"]
+      ),
+      test(
+        "string search includes overlapping substrings",
+        ~S'[index("aba"), rindex("aba"), indices("aba")]',
+        [[1, 7, [1, 3, 5, 7]], [0, 0, [0]], [nil, nil, []]],
+        inputs: ["xababababax", "aba", "ab"]
+      ),
+      test(
+        "string search counts codepoints including flag characters and combining marks",
+        ~S'[index("é"), rindex("é"), indices("é"), indices("💡"), indices("o")]',
+        [[3, 5, [3, 5], [2, 4], [6, 7]], [2, 2, [2], [], []]],
+        inputs: ["🇬🇧💡é💡éoo", "e\u0301é"]
+      ),
+      test(
+        "string search supports embedded null characters",
+        ~S'[index("\u0000"), rindex("\u0000"), indices("\u0000"), indices("b")]',
+        [[1, 3, [1, 3], [2, 4, 5]], [0, 0, [0], [1]]],
+        inputs: ["a\0b\0bb", "\0b"]
+      ),
+      test(
+        "an empty string pattern has no matches even in an empty input",
+        ~S'[index(""), rindex(""), indices("")]',
+        List.duplicate([nil, nil, []], 3),
+        inputs: ["", "a", "é"]
+      ),
+      test(
+        "array search can match a single array element by jq equality",
+        "[index(1), rindex(1), indices(1), indices(null), indices({b:2,a:1})]",
+        [[1, 3, [1, 3], [2], [4]]],
+        inputs: [[0, 1, nil, 1, %{"a" => 1, "b" => 2}]]
+      ),
+      test(
+        "array search matches overlapping contiguous patterns and agrees with bracket indexing",
+        "[index([1,1]), rindex([1,1]), indices([1,1]), .[[1,1]]]",
+        [[0, 3, [0, 1, 2, 3], [0, 1, 2, 3]], [nil, nil, [], []]],
+        inputs: [[1, 1, 1, 1, 1], [1]]
+      ),
+      test(
+        "nested arrays can be searched as elements and empty array patterns never match",
+        "[index([[1]]), rindex([[1]]), indices([[1]]), index([]), rindex([]), indices([])]",
+        [[1, 3, [1, 3], nil, nil, []], [nil, nil, [], nil, nil, []]],
+        inputs: [[[2], [1], 1, [1], []], []]
+      ),
+      test(
+        "a null pattern element only matches an existing array element",
+        "[indices([2,null]), indices(null), indices([null,null]), indices([2,null,null,null])]",
+        [[[0], [1, 2], [1], []]],
+        inputs: [[2, nil, nil, 2]]
+      ),
+      test(
+        "array search distinguishes exact decimals and compares computed doubles",
+        "[indices([9007199254740993]), indices([9007199254740992]), indices([9007199254740992+0])]",
+        [[[0], [1], [0, 1]]],
+        inputs: [[9_007_199_254_740_993, 9_007_199_254_740_992]]
+      ),
+      test(
+        "array search recognizes a shared array containing NaN",
+        "(0*(1e308*1e308)) as $nan | [$nan, [$nan], [$nan]] as $v | [$v | indices($nan), indices([[$nan]]), indices([$v[1]])]",
+        [[[], [], [1]]]
+      ),
+      test(
+        "array search can encounter an equality depth error after a mismatch",
+        "reduce range(10001) as $i ([0,0]; [[.[0]], [.[1]]]) | . as $pair | try ([1,$pair[0]] | indices([2,$pair[1]])) catch .",
+        ["Equality check too deep"]
+      ),
+      test(
+        "each pattern filter result searches the original input independently",
+        "[indices((1,2,empty)), index((2,1)), rindex((2,1))]",
+        [[[0, 2], [1], 1, 0, 1, 2]],
+        inputs: [[1, 2, 1]]
+      ),
+      test(
+        "search patterns can use the original input, variables, and filter parameters",
+        ~S'def locate(p): indices(p); . + "!" as $s | [$s | locate(.[0:1])]',
+        [[[0, 2]]],
+        inputs: ["aba"]
+      ),
+      test(
+        "search builtins share the input cursor with their arguments and siblings",
+        "indices(first(inputs)), index(first(inputs)), rindex(first(inputs)), [inputs]",
+        [[0, 2], 1, 2, ["z"]],
+        inputs: [["x", "y", "x", "y"], "x", "y", "x", "z"]
+      ),
+      test(
+        "an empty pattern filter emits no results while an error propagates",
+        ~S'[indices(empty), index(empty), rindex(empty), try indices(error("pattern")) catch .]',
+        [["pattern"]],
+        inputs: ["x"]
+      ),
+      test(
+        "a user-defined indices leaves the built-in index and rindex definitions intact",
+        "def indices(x): 99; [indices(1), index(1), rindex(1)]",
+        [[99, 0, 2]],
+        inputs: [[1, 0, 1]]
+      ),
+      test(
+        "search falls back to regular indexing for objects and null",
+        ~S'[indices("k"), index("k"), rindex("k"), indices("missing")]',
+        [[[5, 6, 7], 5, 7, nil], [nil, nil, nil, nil]],
+        inputs: [%{"k" => [5, 6, 7]}, nil]
+      ),
+      test(
+        "search falls back to regular indexing for a non-string pattern on a string",
+        "[indices({start:0,end:1}), try index(1) catch ., try rindex([]) catch .]",
+        [["a", "Cannot index string with number (1)", "Cannot index string with array ([])"]],
+        inputs: ["abc"]
+      ),
+      test(
+        "search reports regular indexing errors for unsupported input and key pairs",
+        "[try indices(1) catch ., try index(1) catch ., try rindex(1) catch .]",
+        [
+          List.duplicate("Cannot index object with number (1)", 3),
+          List.duplicate("Cannot index boolean with number (1)", 3),
+          List.duplicate("Cannot index number with number (1)", 3)
+        ],
+        inputs: [%{}, false, 2]
+      ),
+      test(
+        "array search records the matched pattern and the selector in path expressions",
+        "[path(indices(1)), path(index(1)), path(rindex([1]))]",
+        [[[[1]], [[1], 0], [[1], %{"start" => -1, "end" => nil}, 0]]],
+        inputs: [[1, 2, 1]]
+      ),
+      test(
+        "string searches inside a path report which expression lost the input path",
+        ~S'[try path(indices("a")) catch ., try path(index("a")) catch ., try path(rindex("a")) catch .]',
+        [
+          [
+            "Invalid path expression with result [0,2]",
+            "Invalid path expression near attempt to access element 0 of [0,2]",
+            ~S'Invalid path expression near attempt to access element {"start":-1,"end":null} of [0,2]'
+          ]
+        ],
+        inputs: ["aba"]
+      )
+    ]
   end
 
   defp position_cases do

@@ -187,6 +187,10 @@ defmodule BeamJQ.Evaluator do
     subexpression(index, current, [{:nth_index, generator, current} | pipeline], state)
   end
 
+  defp evaluate({:indices, pattern}, current, pipeline, state) do
+    subexpression(pattern, current, [{:indices_result, current} | pipeline], state)
+  end
+
   defp evaluate({:variable, slot}, _current, pipeline, state) do
     {value, origin} = Map.fetch!(state.scope.variables, slot)
     emit_binding_value(value, origin, pipeline, state)
@@ -498,6 +502,15 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(container, [{:index_result, key, optional?} | pipeline], state) do
     access_path(container, key, optional?, pipeline, state)
+  end
+
+  defp emit(pattern, [{:indices_result, current} | pipeline], state)
+       when is_binary(current) and is_binary(pattern) do
+    emit_changed(Value.string_indices(current, pattern), pipeline, state)
+  end
+
+  defp emit(pattern, [{:indices_result, current} | pipeline], state) do
+    access_path(current, indices_key(current, pattern), false, pipeline, state)
   end
 
   defp emit(key, [{:has_result, current} | pipeline], state) do
@@ -824,6 +837,12 @@ defmodule BeamJQ.Evaluator do
        do: %{state | path: nil}
 
   defp prepare_navigation(state, _value), do: state
+
+  defp indices_key(current, pattern) do
+    if Value.type(current) == "array" and Value.type(pattern) != "array",
+      do: {:array, [pattern]},
+      else: pattern
+  end
 
   defp access_path(current, key, optional?, pipeline, state) do
     state = prepare_navigation(state, current)

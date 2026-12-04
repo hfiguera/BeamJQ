@@ -56,6 +56,25 @@ defmodule BeamJQ.Value do
 
   def has(value, key), do: {:error, RuntimeError.invalid_has(value, key)}
 
+  def string_indices(_string, ""), do: {:array, []}
+
+  def string_indices(string, pattern) do
+    {:array, string_indices(string, :binary.compile_pattern(pattern), 0, [])}
+  end
+
+  defp string_indices(string, pattern, index, matches) do
+    case :binary.match(string, pattern) do
+      {offset, _length} ->
+        # Step past the first codepoint of the match so overlaps remain visible.
+        <<prefix::binary-size(^offset), _::utf8, rest::binary>> = string
+        position = codepoints(prefix, index)
+        string_indices(rest, pattern, position + 1, [position | matches])
+
+      :nomatch ->
+        Enum.reverse(matches)
+    end
+  end
+
   defp codepoints(<<>>, count), do: count
   defp codepoints(<<_::utf8, rest::binary>>, count), do: codepoints(rest, count + 1)
 end
