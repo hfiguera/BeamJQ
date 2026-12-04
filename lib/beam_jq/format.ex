@@ -1,0 +1,91 @@
+defmodule BeamJQ.Format do
+  @moduledoc false
+
+  import BeamJQ.Number, only: [is_numeric: 1]
+  alias BeamJQ.{JSON, RuntimeError}
+
+  @html %{"&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "'" => "&apos;", "\"" => "&quot;"}
+  @tsv %{"\t" => "\\t", "\r" => "\\r", "\n" => "\\n", "\\" => "\\\\"}
+  @invalid_uri ~r/%(?![0-9A-Fa-f]{2})/
+  @base64_digits ~r/\A[A-Za-z0-9+\/]*\z/
+
+  def run("json", value), do: {:ok, JSON.encode(value)}
+  def run("html", value), do: {:ok, escape(as_text(value), @html)}
+  def run("uri", value), do: {:ok, URI.encode(as_text(value), &URI.char_unreserved?/1)}
+  def run("urid", value), do: decode_uri(as_text(value))
+  def run("base64", value), do: {:ok, value |> as_text() |> Base.encode64()}
+  def run("base64d", value), do: decode_base64(as_text(value))
+
+  def run(name, {:array, items}) when name in ["csv", "tsv", "sh"], do: row(items, name)
+  def run("sh", value), do: row([value], "sh")
+
+  def run(name, value) when name in ["csv", "tsv"],
+    do: type_error(value, "cannot be #{name}-formatted, only array")
+
+  def run(name, _value) when is_binary(name),
+    do: {:error, RuntimeError.from_value(name <> " is not a valid format")}
+
+  def run(name, _value), do: type_error(name, "is not a valid format")
+
+  defp as_text(value) when is_binary(value), do: value
+  defp as_text(value), do: JSON.encode(value)
+
+  defp escape(string, replacements),
+    do: String.replace(string, Map.keys(replacements), &Map.fetch!(replacements, &1))
+
+  defp decode_uri(text) do
+    with false <- Regex.match?(@invalid_uri, text),
+         decoded = URI.decode(text),
+         true <- String.valid?(decoded) do
+      {:ok, decoded}
+    else
+      _invalid -> type_error(text, "is not a valid uri encoding")
+    end
+  end
+
+  defp decode_base64(text) do
+    [digits | _padding] = :binary.split(text, "=")
+
+    cond do
+      not Regex.match?(@base64_digits, digits) ->
+        type_error(text, "is not valid base64 data")
+
+      rem(byte_size(digits), 4) == 1 ->
+        type_error(text, "trailing base64 byte found")
+
+      true ->
+        {:ok, digits |> Base.decode64!(padding: false) |> String.replace_invalid()}
+    end
+  end
+
+  defp row(items, format), do: row(items, format, [])
+
+  defp row([], format, fields),
+    do: {:ok, fields |> Enum.reverse() |> Enum.join(separator(format))}
+
+  defp row([value | rest], format, fields) do
+    case field(value, format) do
+      {:ok, field} -> row(rest, format, [field | fields])
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp field(value, format) when is_binary(value), do: {:ok, quote_field(value, format)}
+  defp field(value, format) when value in [nil, {:number, :nan}] and format != "sh", do: {:ok, ""}
+
+  defp field(value, _format) when is_nil(value) or is_boolean(value) or is_numeric(value),
+    do: {:ok, JSON.encode(value)}
+
+  defp field(value, "sh"), do: type_error(value, "can not be escaped for shell")
+  defp field(value, _format), do: type_error(value, "is not valid in a csv row")
+
+  defp quote_field(value, "csv"), do: "\"" <> String.replace(value, "\"", "\"\"") <> "\""
+  defp quote_field(value, "tsv"), do: escape(value, @tsv)
+  defp quote_field(value, "sh"), do: "'" <> String.replace(value, "'", "'\\''") <> "'"
+
+  defp separator("csv"), do: ","
+  defp separator("tsv"), do: "\t"
+  defp separator("sh"), do: " "
+
+  defp type_error(value, message), do: {:error, RuntimeError.invalid_type(value, message)}
+end

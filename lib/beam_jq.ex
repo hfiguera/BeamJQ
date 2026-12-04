@@ -11,7 +11,7 @@ defmodule BeamJQ do
   any, all, flatten, range, limit, first, last, nth, index, rindex, indices,
   contains, inside, startswith, endswith, ltrimstr, rtrimstr, trimstr, trim,
   ltrim, rtrim, explode, implode, split, join, ascii_downcase, ascii_upcase,
-  tonumber, tostring, tojson, fromjson, @text, @json, string interpolation,
+  tonumber, tostring, tojson, fromjson, formatters, string interpolation,
   comma and pipe expressions, and inputs.
   """
 

@@ -145,6 +145,7 @@ defmodule BeamJQ.Resolver do
 
   defp builtin_formatter("text"), do: :tostring
   defp builtin_formatter("json"), do: :tojson
+  defp builtin_formatter(name), do: {:format_value, name}
 
   defp resolve_definition(id, params, body, continuation, scope) do
     {params, body_scope} = Enum.map_reduce(params, scope, &resolve_parameter/2)
@@ -181,6 +182,7 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve_builtin({"error", 1}, [argument]), do: {:ok, {:raise, argument}}
+  defp resolve_builtin({"format", 1}, [name]), do: {:ok, {:format_filter, name}}
   defp resolve_builtin({"path", 1}, [target]), do: {:ok, {:path, target}}
   defp resolve_builtin({"getpath", 1}, [path]), do: {:ok, {:getpath, path}}
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}

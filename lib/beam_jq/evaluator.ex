@@ -8,6 +8,7 @@ defmodule BeamJQ.Evaluator do
     Containment,
     Decimal,
     Flatten,
+    Format,
     JSON,
     Number,
     Object,
@@ -140,6 +141,12 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:fromjson, current, pipeline, state),
     do: emit_operation(JSON.decode(current), pipeline, state)
+
+  defp evaluate({:format_value, name}, current, pipeline, state),
+    do: emit_operation(Format.run(name, current), pipeline, state)
+
+  defp evaluate({:format_filter, filter}, current, pipeline, state),
+    do: subexpression(filter, current, [{:format_result, current} | pipeline], state)
 
   # A computed number keeps its jq identity if its magnitude is already unchanged.
   defp evaluate(:length, {:number, _} = current, pipeline, state),
@@ -573,6 +580,12 @@ defmodule BeamJQ.Evaluator do
   defp emit(separator, [{:split_result, current} | pipeline], state) do
     emit_operation(Value.split(current, separator), pipeline, state)
   end
+
+  defp emit("text", [{:format_result, current} | pipeline], state),
+    do: evaluate(:tostring, current, pipeline, state)
+
+  defp emit(name, [{:format_result, current} | pipeline], state),
+    do: emit_operation(Format.run(name, current), pipeline, state)
 
   defp emit(pattern, [{:regex_split_pattern, flags, current} | pipeline], state) do
     subexpression(flags, current, [{:regex_split_flags, pattern, current} | pipeline], state)

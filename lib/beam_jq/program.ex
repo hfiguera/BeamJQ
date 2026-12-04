@@ -59,6 +59,8 @@ defmodule BeamJQ.Program do
           | {:assignment, assignment_operator(), filter(), filter()}
           | {:try, filter(), filter()}
           | {:raise, filter()}
+          | {:format_value, String.t()}
+          | {:format_filter, filter()}
           | {:path, filter()}
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}

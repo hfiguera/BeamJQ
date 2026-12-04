@@ -6,7 +6,7 @@ defmodule BeamJQ.Compiler do
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
-  @formatter ~r/\A(?:text|json)(?![A-Za-z_0-9])/
+  @formatter ~r/\A[A-Za-z_0-9]+/
   @string_text ~r/\A[^"\\]+/
   @string_escapes ~r/\A(?:\\[^u(]|\\u[A-Za-z0-9]{0,4})+/
   @assignments [
@@ -458,7 +458,7 @@ defmodule BeamJQ.Compiler do
   defp read_format(source, context) do
     case take_string_chunk(@formatter, source) do
       {:ok, name, rest} -> read_format_tail(skip_whitespace(rest), name, context)
-      {:error, _} -> syntax_error("expected @text or @json", "@" <> source)
+      {:error, _} -> syntax_error("expected a formatter name", "@" <> source)
     end
   end
 

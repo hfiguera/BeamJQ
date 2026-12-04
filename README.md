@@ -276,6 +276,8 @@ Enum.to_list(BeamJQ.stream(program, [~S'{"amount":1.250,"currency":"USD"}']))
 
 Use `@text` to format the current value like `tostring` and `@json` to encode it like `tojson`. When a formatter precedes a quoted string, it formats each `\(filter)` interpolation and preserves the surrounding literal text. Quoted templates without a formatter use text formatting.
 
+Use `@csv` and `@tsv` for array rows, `@html` and `@sh` for escaping, and `@uri`, `@urid`, `@base64`, and `@base64d` for encoding and decoding. Use `format(name)` to select a formatter at runtime.
+
 ```elixir
 {:ok, program} = BeamJQ.compile(~S'@json "user=\(.name), active=\(.active)"')
 Enum.to_list(BeamJQ.stream(program, [%{"name" => "Ana", "active" => true}]))

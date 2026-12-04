@@ -54,7 +54,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         codepoint_cases() ++
         split_cases() ++
         join_cases() ++
-        ascii_case_cases() ++ conversion_cases() ++ json_cases() ++ formats_cases(),
+        ascii_case_cases() ++
+        conversion_cases() ++
+        json_cases() ++
+        formats_cases() ++
+        escaping_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       [
@@ -170,6 +174,70 @@ defmodule BeamJQ.Compatibility.Supplemental do
           ]
         ],
         inputs: ["abc"]
+      )
+    ]
+  end
+
+  defp escaping_cases do
+    [
+      test(
+        "table formatters quote strings and preserve numbers and booleans",
+        ~S'[null,true,1.00,"a\"b","c\td\r\n\\"] | [@csv,@tsv,@sh]',
+        [
+          [
+            ",true,1.00,\"a\"\"b\",\"c\td\r\n\\\"",
+            "\ttrue\t1.00\ta\"b\tc\\td\\r\\n\\\\",
+            "null true 1.00 'a\"b' 'c\td\r\n\\'"
+          ]
+        ]
+      ),
+      test(
+        "table and shell formatters report the invalid value and row type",
+        "[try ({}|@csv) catch ., try ([{}]|@tsv) catch ., try ({}|@sh) catch .]",
+        [
+          [
+            "object ({}) cannot be csv-formatted, only array",
+            "object ({}) is not valid in a csv row",
+            "object ({}) can not be escaped for shell"
+          ]
+        ]
+      ),
+      test(
+        "HTML and shell escaping apply to interpolated text",
+        ~S'[@html "<b>\(.html)</b>", @sh "touch \(.shell)"]',
+        [["<b>&lt;&gt;&amp;&apos;&quot;</b>", "touch 'a'\\''b'"]],
+        inputs: [%{"html" => "<>&'\"", "shell" => "a'b"}]
+      ),
+      test(
+        "URI and base64 encoding round trip UTF-8 text",
+        "[@uri,(@uri|@urid),@base64,(@base64|@base64d)]",
+        [["a%20b%2F%26%C3%A9%F0%9F%92%A1", "a b/&é💡", "YSBiLybDqfCfkqE=", "a b/&é💡"]],
+        inputs: ["a b/&é💡"]
+      ),
+      test(
+        "decoders handle invalid UTF-8, bad digits and unpadded base64",
+        ~S'[("%FF"|try @urid catch .), ("/w=="|@base64d), ("Zh"|@base64d), ("Z"|try @base64d catch .)]',
+        [
+          [
+            ~s|string ("%FF") is not a valid uri encoding|,
+            "�",
+            "f",
+            ~s|string ("Z") trailing base64 byte found|
+          ]
+        ]
+      ),
+      test(
+        "formatter names can come from a filter and unknown names raise at runtime",
+        ~S'[try @abc catch ., @abc "text", format(("text","json")), try format(10) catch .]',
+        [
+          [
+            "abc is not a valid format",
+            "text",
+            "null",
+            "null",
+            "number (10) is not a valid format"
+          ]
+        ]
       )
     ]
   end
