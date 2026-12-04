@@ -710,63 +710,36 @@ defmodule BeamJQ.Compiler do
   defp read_bracket_operation(<<"]", _::binary>> = rest), do: {:ok, :iterate, rest}
 
   defp read_bracket_operation(<<":", rest::binary>>) do
-    with {:ok, last, rest} <- read_bound(skip_whitespace(rest)) do
-      {:ok, {:slice, nil, last}, rest}
+    with {:ok, last, rest} <- parse_pipe(skip_whitespace(rest)) do
+      {:ok, slice({:literal, nil}, last), rest}
     end
   end
 
   defp read_bracket_operation(source) do
-    case read_index(source) do
-      {:ok, first, rest} -> read_index_tail(first, skip_whitespace(rest), source)
-      {:error, _} -> read_index_filter(source)
+    with {:ok, key, rest} <- parse_pipe(source) do
+      read_index_tail(key, skip_whitespace(rest))
     end
   end
 
-  defp read_index_tail(first, <<":", rest::binary>>, _source)
-       when is_integer(first) or is_nil(first) do
+  defp read_index_tail(first, <<":", rest::binary>>) do
     read_slice_end(first, skip_whitespace(rest))
   end
 
-  defp read_index_tail(index, <<"]", _::binary>> = rest, _source)
+  defp read_index_tail({:literal, index}, rest)
        when is_integer(index) or is_binary(index),
        do: {:ok, {:access, index}, rest}
 
-  defp read_index_tail(_index, _rest, source), do: read_index_filter(source)
+  defp read_index_tail(key, rest), do: {:ok, {:index, key}, rest}
 
-  defp read_index_filter(source) do
-    with {:ok, filter, rest} <- parse_pipe(source), do: {:ok, {:index, filter}, rest}
-  end
-
-  defp read_slice_end(first, <<"]", _::binary>> = rest), do: {:ok, {:slice, first, nil}, rest}
+  defp read_slice_end(first, <<"]", _::binary>> = rest),
+    do: {:ok, slice(first, {:literal, nil}), rest}
 
   defp read_slice_end(first, source) do
-    with {:ok, last, rest} <- read_bound(source), do: {:ok, {:slice, first, last}, rest}
+    with {:ok, last, rest} <- parse_pipe(source), do: {:ok, slice(first, last), rest}
   end
 
-  defp read_bound(<<"null", rest::binary>>), do: {:ok, nil, rest}
-  defp read_bound(source), do: read_integer(source)
-  defp read_index(<<"\"", _::binary>> = source), do: read_string(source)
-  defp read_index(source), do: read_bound(source)
-
-  defp read_string(source) do
-    case JSON.decode(source, nil, []) do
-      {key, nil, rest} when is_binary(key) -> {:ok, key, rest}
-      {:error, _reason} -> syntax_error("expected a JSON string", source)
-    end
-  end
-
-  defp read_integer(<<"-", rest::binary>>) do
-    with {:ok, value, rest} <- read_digits(skip_whitespace(rest)), do: {:ok, -value, rest}
-  end
-
-  defp read_integer(source), do: read_digits(source)
-
-  defp read_digits(<<first, _::binary>> = source) when first in ?0..?9 do
-    {number, rest} = Integer.parse(source)
-    {:ok, number, rest}
-  end
-
-  defp read_digits(source), do: syntax_error("expected an integer", source)
+  defp slice(first, last),
+    do: {:index, {:object, [{{:literal, "start"}, first}, {{:literal, "end"}, last}]}}
 
   defp close(<<token::binary-size(1), rest::binary>>, token), do: {:ok, rest}
   defp close(source, token), do: syntax_error("expected '#{token}'", source)

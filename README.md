@@ -284,7 +284,7 @@ Enum.to_list(BeamJQ.stream(program, [%{"name" => "Ana", "active" => true}]))
 # => ["user=\"Ana\", active=true"]
 ```
 
-Use `.[start:end]` to slice arrays or strings with literal integer bounds. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
+Use `.[start:end]` to slice arrays or strings with bounds supplied by filters. The start is inclusive and the end is exclusive. Omit one bound to use that end of the value, as in `.[1:]` or `.[:3]`. Negative bounds count from the end. String bounds count Unicode codepoints.
 
 ```elixir
 {:ok, program} = BeamJQ.compile(".team[1:][] | .name?")

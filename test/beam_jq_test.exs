@@ -623,7 +623,7 @@ defmodule BeamJQTest do
   end
 
   test "the slice syntax requires at least one bound" do
-    for source <- [".[:]", ".[1:2:3]", ".[\"start\":2]", ".[1:"] do
+    for source <- [".[:]", ".[1:2:3]", ".[1:"] do
       assert {:error, message} = BeamJQ.compile(source)
       assert is_binary(message)
     end

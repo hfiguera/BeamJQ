@@ -5331,6 +5331,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
     }
 
     [
+      test(
+        "slice bounds can emit several results and run against the container's original input",
+        "(.xs[(1,2):(3,4)]), .xs[.low:.high]",
+        [[1, 2], [1, 2, 3], [2], [2, 3], [1, 2]],
+        inputs: [%{"xs" => [0, 1, 2, 3, 4], "low" => 1, "high" => 3}]
+      ),
+      test(
+        "computed slices retain their paths for updates",
+        ~S'1 as $low | path(.[$low:2]), (.[$low:2] = [8,9])',
+        [[%{"start" => 1, "end" => 2}], [0, 8, 9, 2]],
+        inputs: [[0, 1, 2]]
+      ),
       test("field access and chained fields", ".left.x", [1], inputs: [object]),
       test("identifier fields accept underscores and digits", "._a1", [false],
         inputs: [%{"_a1" => false}]
