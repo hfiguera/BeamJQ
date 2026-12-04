@@ -62,10 +62,41 @@ defmodule BeamJQ.Compatibility.Supplemental do
         conversion_cases() ++
         json_cases() ++
         formats_cases() ++
-        escaping_cases() ++ library_cases(),
+        escaping_cases() ++ library_cases() ++ module_cases(),
       &%{&1 | evaluator?: true}
     ) ++
       shell_cases()
+  end
+
+  defp module_cases do
+    [
+      test(
+        "a module resolves its dependencies in its own namespace and exposes metadata",
+        ~S'import "c" as m; [m::a,m::c,("c"|modulemeta|.defs)]',
+        [[0, "acmehbah", ["a/0", "c/0"]]]
+      ),
+      test(
+        "included functions honor import order and data imports bind both variable forms",
+        ~S'include "shadow1"; include "shadow2"; import "data" as $d; [e,$d[0].this,$d::d[0].that]',
+        [[3, "is a test", "is too"]]
+      ),
+      test(
+        "named arguments are available through both the binding and the args object",
+        ~S'[$limit,$ARGS.named.limit,($ENV|type),(env|type)]',
+        [[3, 3, "object", "object"]],
+        bindings: %{"limit" => 3}
+      ),
+      test(
+        "location literals preserve their line and source name",
+        "[\n  \$__loc__,\n  {\$__loc__}\n]",
+        [
+          [
+            %{"file" => "<top-level>", "line" => 2},
+            %{"__loc__" => %{"file" => "<top-level>", "line" => 3}}
+          ]
+        ]
+      )
+    ]
   end
 
   defp numeric_cases do
@@ -5444,8 +5475,8 @@ defmodule BeamJQ.Compatibility.Supplemental do
     ]
   end
 
-  def evaluator_result(test, expected) do
-    case BeamJQ.compile(test.filter) do
+  def evaluator_result(test, expected, options \\ []) do
+    case BeamJQ.compile(test.filter, Keyword.put(options, :bindings, test.bindings)) do
       {:ok, program} ->
         {errors, outputs} =
           program

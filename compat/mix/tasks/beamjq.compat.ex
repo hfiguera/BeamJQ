@@ -32,7 +32,9 @@ defmodule Mix.Tasks.Beamjq.Compat do
     fixture_suites =
       Enum.map(fixtures, fn suite -> {suite.name, Reference.fixtures(reference, suite)} end)
 
-    evaluator_suites = Upstream.results(fixtures, options[:strict_upstream] || false)
+    evaluator_suites =
+      Upstream.results(fixtures, options[:strict_upstream] || false, evaluator_options(reference))
+
     suites = fixture_suites ++ evaluator_suites ++ supplemental_suites(reference)
 
     if Report.print(suites, Mix.shell(), show_skips: false) == :error,
@@ -47,7 +49,7 @@ defmodule Mix.Tasks.Beamjq.Compat do
 
     evaluator_results =
       for {%{evaluator?: true} = test, actual} <- tests do
-        {test.name, Supplemental.evaluator_result(test, actual)}
+        {test.name, Supplemental.evaluator_result(test, actual, evaluator_options(reference))}
       end
 
     [
@@ -55,6 +57,9 @@ defmodule Mix.Tasks.Beamjq.Compat do
       {"BeamJQ compared with #{Reference.version()}", evaluator_results}
     ]
   end
+
+  defp evaluator_options(reference),
+    do: [module_paths: [Path.join(reference.source, "tests/modules")]]
 
   defp run_supplemental(reference) do
     name = "beamjq-#{System.pid()}-#{System.unique_integer([:positive])}"

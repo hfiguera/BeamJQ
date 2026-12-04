@@ -5,14 +5,14 @@ defmodule BeamJQ.Compatibility.Upstream do
 
   @baseline Path.expand("upstream_gaps.txt", __DIR__)
 
-  def results(suites, strict?) do
+  def results(suites, strict?, options \\ []) do
     known_gaps = if strict?, do: MapSet.new(), else: load_baseline()
 
     Enum.map(suites, fn suite ->
       results =
         Enum.map(suite.cases, fn fixture ->
           name = "#{suite.name}:#{fixture.line}"
-          {name, classify(run(fixture), name, known_gaps)}
+          {name, classify(run(fixture, options), name, known_gaps)}
         end)
 
       {"BeamJQ upstream #{suite.name}", results}
@@ -27,15 +27,15 @@ defmodule BeamJQ.Compatibility.Upstream do
 
   defp classify(:pass, _name, _known_gaps), do: :pass
 
-  defp run(%{filter: filter, expected: {:compile_error, _diagnostic}}) do
-    case BeamJQ.compile(filter) do
+  defp run(%{filter: filter, expected: {:compile_error, _diagnostic}}, options) do
+    case BeamJQ.compile(filter, options) do
       {:error, _message} -> :pass
       {:ok, _program} -> {:fail, "expected a compile error from #{inspect(filter)}"}
     end
   end
 
-  defp run(%{filter: filter, inputs: inputs, expected: {:outputs, output_lines}}) do
-    with {:ok, program} <- BeamJQ.compile(filter),
+  defp run(%{filter: filter, inputs: inputs, expected: {:outputs, output_lines}}, options) do
+    with {:ok, program} <- BeamJQ.compile(filter, options),
          {:ok, inputs} <- decode(inputs),
          {:ok, expected} <- decode(output_lines) do
       compare(program, inputs, expected)

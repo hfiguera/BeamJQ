@@ -31,9 +31,17 @@ defmodule BeamJQ do
   Compiles a filter for reuse with any number of input streams.
 
   Returns an error message if the source is outside the supported grammar.
+
+  Pass :module_paths to look up imports in additional directories, :source_name
+  to identify the program source, or :bindings to supply named jq variables.
   """
-  @spec compile(String.t()) :: {:ok, Program.t()} | {:error, String.t()}
-  def compile(source) when is_binary(source), do: Compiler.compile(source)
+  @spec compile(String.t(), keyword()) :: {:ok, Program.t()} | {:error, String.t()}
+  def compile(source, options \\ []) when is_binary(source) do
+    options =
+      Keyword.validate!(options, module_paths: [], source_name: "<top-level>", bindings: %{})
+
+    Compiler.compile(source, options)
+  end
 
   @doc """
   Returns a lazy stream of results for a compiled filter and an enumerable of

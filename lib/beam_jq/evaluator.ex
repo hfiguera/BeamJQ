@@ -10,6 +10,7 @@ defmodule BeamJQ.Evaluator do
     Flatten,
     Format,
     JSON,
+    Modules,
     Number,
     Numeric,
     Object,
@@ -150,6 +151,12 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:numeric, operation, arguments}, current, pipeline, state),
     do: numeric_arguments(Enum.reverse(arguments), [], operation, current, pipeline, state)
+
+  defp evaluate({:module_metadata, context}, current, pipeline, state),
+    do: emit_operation(Modules.metadata(current, context), pipeline, state)
+
+  defp evaluate(:env, _current, pipeline, state),
+    do: emit_changed(Object.from_map(System.get_env()), pipeline, state)
 
   defp evaluate(:explode, current, pipeline, state),
     do: emit_operation(Value.explode(current), pipeline, state)

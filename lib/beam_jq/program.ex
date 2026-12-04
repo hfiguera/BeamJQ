@@ -36,6 +36,7 @@ defmodule BeamJQ.Program do
   @type filter ::
           :identity
           | :empty
+          | :env
           | :explode
           | :flatten
           | :fromjson
@@ -70,6 +71,7 @@ defmodule BeamJQ.Program do
           | {:format_filter, filter()}
           | {:number_predicate, :infinite | :nan | :normal}
           | {:numeric, atom(), [filter()]}
+          | {:module_metadata, map()}
           | {:path, filter()}
           | {:getpath, filter()}
           | {:setpath, filter(), filter()}

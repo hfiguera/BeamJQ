@@ -2,9 +2,10 @@ defmodule BeamJQ.Compiler do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Decimal, JSON.Parser, Number, Object, Program, Resolver, RuntimeError}
+  alias BeamJQ.{Decimal, JSON.Parser, Modules, Number, Object, Program, Resolver, RuntimeError}
 
   @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
+  @qualified ~r/\A[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
   @formatter ~r/\A[A-Za-z_0-9]+/
   @string_text ~r/\A[^"\\]+/
@@ -31,12 +32,92 @@ defmodule BeamJQ.Compiler do
   }
   @keywords ~w(as import include module def if then else elif and or end reduce foreach try catch label break)
 
-  def compile(source) do
-    with {:ok, filter} <- parse(source),
-         {:ok, filter} <- Resolver.resolve(filter) do
+  def compile(source, options) do
+    with {:ok, unit} <- parse_unit(source, :program),
+         {:ok, filter} <- Resolver.resolve_program(Modules.link(unit), unit.source, options) do
       {:ok, %Program{filter: filter}}
     end
   end
+
+  def parse_unit(source, mode) do
+    with {:ok, metadata, rest} <- read_module(skip_whitespace(source)),
+         {:ok, imports, rest} <- read_imports(rest, []),
+         {:ok, filter} <- parse(unit_source(rest, mode)) do
+      {:ok,
+       %{metadata: metadata, imports: imports, filter: filter, source: unit_source(source, mode)}}
+    end
+  end
+
+  defp unit_source(source, :module), do: source <> "\n."
+  defp unit_source(source, :program), do: source
+
+  defp read_module(source) do
+    case take_identifier(source) do
+      {:ok, "module", rest} -> read_metadata(skip_whitespace(rest))
+      _ -> {:ok, %Object{}, source}
+    end
+  end
+
+  defp read_metadata(source) do
+    with {:ok, filter, rest} <- parse_pipe(source),
+         {:ok, metadata} <- module_metadata(filter),
+         {:ok, rest} <- close(rest, ";") do
+      {:ok, metadata, skip_whitespace(rest)}
+    end
+  end
+
+  defp module_metadata({:literal, %Object{} = metadata}), do: {:ok, metadata}
+  defp module_metadata({:literal, _value}), do: {:error, "Module metadata must be an object"}
+  defp module_metadata(_filter), do: {:error, "Module metadata must be constant"}
+
+  defp read_imports(source, imports) do
+    case take_identifier(source) do
+      {:ok, kind, rest} when kind in ["import", "include"] ->
+        read_import_tail(skip_whitespace(rest), kind, imports)
+
+      _ ->
+        {:ok, Enum.reverse(imports), source}
+    end
+  end
+
+  defp read_import_tail(source, kind, imports) do
+    with {:ok, import, rest} <- read_import(source, kind) do
+      read_imports(rest, [import | imports])
+    end
+  end
+
+  defp read_import(<<?", _::binary>> = source, kind) do
+    with {:ok, filter, rest} <- read_quoted(source),
+         {:ok, path} <- import_path(filter),
+         {:ok, alias_name, rest} <- read_import_alias(skip_whitespace(rest), kind),
+         {:ok, metadata, rest} <- read_import_metadata(skip_whitespace(rest)) do
+      {:ok, %{path: path, alias: alias_name, metadata: metadata}, rest}
+    end
+  end
+
+  defp read_import(source, _kind), do: syntax_error("expected an import path", source)
+
+  defp import_path({:literal, path}), do: {:ok, path}
+  defp import_path(_filter), do: {:error, "Import path must be constant"}
+
+  defp read_import_alias(source, "include"), do: {:ok, :include, source}
+
+  defp read_import_alias(source, "import") do
+    with {:ok, rest} <- require_keyword(source, "as") do
+      read_import_target(rest)
+    end
+  end
+
+  defp read_import_target(<<"$", _::binary>> = source) do
+    with {:ok, name, rest} <- read_variable(source), do: {:ok, {:data, name}, rest}
+  end
+
+  defp read_import_target(source) do
+    with {:ok, name, rest} <- read_function_name(source), do: {:ok, {:namespace, name}, rest}
+  end
+
+  defp read_import_metadata(<<";", rest::binary>>), do: {:ok, %Object{}, skip_whitespace(rest)}
+  defp read_import_metadata(source), do: read_metadata(source)
 
   def parse(source) do
     case parse_pipe(skip_whitespace(source)) do
@@ -396,8 +477,11 @@ defmodule BeamJQ.Compiler do
 
   defp read_term(<<digit, _::binary>> = source) when digit in ?0..?9, do: read_number(source)
 
-  defp read_term(<<"$", _::binary>> = source) do
-    with {:ok, name, rest} <- read_variable(source), do: {:ok, {:variable, name}, rest}
+  defp read_term(<<"$", rest::binary>> = source) do
+    case take_string_chunk(@qualified, rest) do
+      {:ok, name, rest} -> {:ok, variable(name, source), rest}
+      {:error, _} -> syntax_error("expected a name after '$'", source)
+    end
   end
 
   defp read_term(source) do
@@ -419,7 +503,7 @@ defmodule BeamJQ.Compiler do
              do: {:ok, {:break, name}, rest}
 
       {:ok, name, rest} when name not in @keywords ->
-        read_named_filter(name, skip_whitespace(rest))
+        read_qualified_filter(name, rest, source)
 
       {:ok, _, _} ->
         syntax_error("expected a supported filter", source)
@@ -428,6 +512,14 @@ defmodule BeamJQ.Compiler do
         syntax_error("expected a supported filter", source)
     end
   end
+
+  defp read_qualified_filter(_name, <<"::", _::binary>>, source) do
+    with {:ok, qualified, rest} <- take_string_chunk(@qualified, source),
+         do: read_named_filter(qualified, skip_whitespace(rest))
+  end
+
+  defp read_qualified_filter(name, rest, _source),
+    do: read_named_filter(name, skip_whitespace(rest))
 
   defp read_fold(kind, source) do
     with {:ok, generator, rest} <- parse_alternative(skip_whitespace(source)),
@@ -477,6 +569,9 @@ defmodule BeamJQ.Compiler do
   end
 
   defp read_variable(source), do: syntax_error("expected a variable binding", source)
+
+  defp variable("__loc__", source), do: {:location, byte_size(source)}
+  defp variable(name, _source), do: {:variable, name}
 
   defp read_try(source) do
     with {:ok, body, rest} <- parse_term(skip_whitespace(source)) do
@@ -661,9 +756,11 @@ defmodule BeamJQ.Compiler do
 
   defp read_member(<<"$", _::binary>> = source) do
     with {:ok, name, rest} <- read_variable(source) do
+      variable = variable(name, source)
+
       case skip_whitespace(rest) do
-        <<":", rest::binary>> -> read_member_value({:variable, name}, rest)
-        rest -> {:ok, {{:literal, name}, {:variable, name}}, rest}
+        <<":", rest::binary>> -> read_member_value(variable, rest)
+        rest -> {:ok, {{:literal, name}, variable}, rest}
       end
     end
   end

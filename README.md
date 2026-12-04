@@ -307,6 +307,8 @@ Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
 
 An uncaught runtime error raises `BeamJQ.RuntimeError` when the stream reaches it. Pass `on_error: :emit` to receive `{:error, exception}` in the stream and continue with the next input value. Exceptions raised by the Elixir input enumerable propagate to the caller.
 
+Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `import` and `include` directives at compile time. Namespaced imports expose filters through names such as `tools::filter`. Data imports read JSON values into an array. The `bindings` option supplies named variables and populates `$ARGS.named`. Pass `source_name` to set the file name reported by `$__loc__`.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.

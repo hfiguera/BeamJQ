@@ -7,10 +7,13 @@ defmodule BeamJQ.JSON.Parser do
   @literal ~r/\A[^\x20\t\r\n"\[\]{},:]+/
   @escapes %{?" => ?", ?\\ => ?\\, ?/ => ?/, ?b => 8, ?f => 12, ?n => 10, ?r => 13, ?t => 9}
 
-  defstruct line: 1, column: 0, stack: [], depth: 0, pending: :unset, result: :unset
+  defstruct line: 1, column: 0, stack: [], depth: 0, pending: :unset, result: :unset, many: nil
 
-  def decode(source) do
-    source |> strip_bom() |> scan(%__MODULE__{})
+  def decode(source), do: decode(source, %__MODULE__{})
+  def decode_many(source), do: decode(source, %__MODULE__{many: []})
+
+  defp decode(source, state) do
+    source |> strip_bom() |> scan(state)
   catch
     {:json_error, message} ->
       {:error, "#{message} (while parsing '#{before_null(source)}')"}
@@ -24,6 +27,7 @@ defmodule BeamJQ.JSON.Parser do
   defp scan("", %{depth: depth} = state) when depth > 0,
     do: fail_at("Unfinished JSON term", state, true)
 
+  defp scan("", %{many: many}) when is_list(many), do: {:ok, {:array, Enum.reverse(many)}}
   defp scan("", %{result: :unset}), do: fail("Expected JSON value")
   defp scan("", %{result: result}), do: {:ok, result}
 
@@ -182,6 +186,9 @@ defmodule BeamJQ.JSON.Parser do
     updated = %{state | stack: rest, depth: state.depth - count, pending: :unset}
     put_value(updated, value, state, false)
   end
+
+  defp put_value(%{depth: 0, many: many} = state, value, _position, _eof?) when is_list(many),
+    do: %{state | many: [value | many]}
 
   defp put_value(%{pending: :unset, depth: 0, result: :unset} = state, value, _position, _eof?),
     do: %{state | result: value}

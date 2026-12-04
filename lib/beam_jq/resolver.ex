@@ -1,12 +1,13 @@
 defmodule BeamJQ.Resolver do
   @moduledoc false
 
-  alias BeamJQ.{Builtins, Compiler, Numeric, Pattern}
+  alias BeamJQ.{Builtins, Compiler, Modules, Numeric, Object, Pattern}
 
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
     {"empty", 0} => :empty,
+    {"env", 0} => :env,
     {"explode", 0} => :explode,
     {"first", 0} => {:access, 0},
     {"have_decnum", 0} => {:literal, true},
@@ -43,7 +44,46 @@ defmodule BeamJQ.Resolver do
     {"error", 0} => {:raise, :identity}
   }
 
-  def resolve(filter), do: resolve(filter, %{variables: %{}, functions: %{}})
+  def resolve_program(filter, source, options) do
+    bindings = Keyword.fetch!(options, :bindings)
+
+    globals =
+      Map.merge(
+        %{"ENV" => System.get_env(), "ARGS" => %{"named" => bindings, "positional" => []}},
+        bindings
+      )
+
+    resolve(filter, module_scope(globals, Modules.context(source, options)))
+  end
+
+  defp module_scope(globals, context),
+    do: %{variables: %{}, functions: %{}, constants: globals, globals: globals, modules: context}
+
+  defp resolve({:import, import, continuation}, scope) do
+    case Modules.load(import, scope.modules) do
+      {:ok, {:data, values}} ->
+        resolve_data_import(import.alias, values, continuation, scope)
+
+      {:ok, {:module, unit, context}} ->
+        resolve_module(import.alias, unit, context, continuation, scope)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp resolve({:module_exports, names, alias_name, continuation, caller}, scope) do
+    names = scope.functions |> Map.take(names) |> then(&Modules.export_names(alias_name, &1))
+    resolve(continuation, %{caller | functions: Map.merge(caller.functions, names)})
+  end
+
+  defp resolve({:location, remaining}, scope) do
+    {name, source} = scope.modules.location
+    prefix = binary_part(source, 0, byte_size(source) - remaining)
+    line = length(:binary.matches(prefix, "\n")) + 1
+    location = %Object{} |> Object.put("file", name) |> Object.put("line", line)
+    {:ok, {:literal, location}}
+  end
 
   defp resolve({:label, name, body}, scope) do
     key = {:label, name}
@@ -65,7 +105,7 @@ defmodule BeamJQ.Resolver do
   defp resolve({:variable, name}, scope) do
     case scope.variables do
       %{^name => slot} -> {:ok, {:variable, slot}}
-      _ -> {:error, "$#{name} is not defined"}
+      _ -> resolve_constant(name, scope)
     end
   end
 
@@ -115,7 +155,7 @@ defmodule BeamJQ.Resolver do
     with {:ok, arguments} <- resolve_list(arguments, scope) do
       case scope.functions do
         %{^signature => id} -> {:ok, {:call, id, arguments}}
-        _ -> resolve_builtin(signature, arguments)
+        _ -> resolve_context_builtin(signature, arguments, scope)
       end
     end
   end
@@ -168,6 +208,36 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve(filter, _scope), do: {:ok, filter}
+
+  defp resolve_data_import({:data, name}, values, continuation, scope) do
+    constants = Map.merge(scope.constants, %{name => values, "#{name}::#{name}" => values})
+    resolve(continuation, %{scope | constants: constants})
+  end
+
+  defp resolve_module(alias_name, unit, context, continuation, scope) do
+    exports = {:module_exports, Modules.signatures(unit.filter), alias_name, continuation, scope}
+    filter = Modules.append_exports(unit.filter, exports)
+    resolve(Modules.link(%{unit | filter: filter}), module_scope(scope.globals, context))
+  end
+
+  defp resolve_constant(name, scope) do
+    case Map.fetch(scope.constants, name) do
+      {:ok, value} -> {:ok, {:literal, value}}
+      :error -> {:error, "$#{name} is not defined"}
+    end
+  end
+
+  defp resolve_context_builtin({"modulemeta", 0}, [], scope),
+    do: {:ok, {:module_metadata, scope.modules}}
+
+  defp resolve_context_builtin({"get_search_list", 0}, [], scope),
+    do: {:ok, {:literal, {:array, scope.modules.paths}}}
+
+  defp resolve_context_builtin({"get_prog_origin", 0}, [], scope),
+    do: {:ok, {:literal, scope.modules.root}}
+
+  defp resolve_context_builtin(signature, arguments, _scope),
+    do: resolve_builtin(signature, arguments)
 
   defp resolve_binding(name, scope) when is_binary(name) do
     slot = make_ref()
@@ -331,7 +401,7 @@ defmodule BeamJQ.Resolver do
     with {:ok, source} <- Builtins.fetch(signature),
          {:ok, {:declare, ^name, params, body, :identity}} <- Compiler.parse(source) do
       id = make_ref()
-      scope = %{variables: %{}, functions: %{signature => id}}
+      scope = %{variables: %{}, constants: %{}, functions: %{signature => id}}
       resolve_definition(id, params, body, {:call, id, arguments}, scope)
     else
       :error -> {:error, "#{name}/#{arity} is not defined"}
