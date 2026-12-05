@@ -2,12 +2,48 @@ defmodule BeamJQ.ArithmeticLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Decimal, Number}
+  alias BeamJQ.{Comparison, Decimal, Flatten, Number, Object, Operators, RuntimeError, Value}
+  alias BeamJQ.Evaluator.FlattenWorklist
 
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
     cutoff(&Decimal.rounded_arithmetic_value/3)
+
+    # Bounded array flatten uses the numeric subtraction branch.
+    cutoff(&Comparison.compare_objects/4)
+    cutoff(&Decimal.compare/2)
+    cutoff(&:erts_debug.same/2)
+    cutoff(&RuntimeError.invalid_iteration/1)
+    cutoff(&RuntimeError.invalid_arithmetic/3)
+    cutoff(&RuntimeError.from_value/1)
+    cutoff(&RuntimeError.equality_too_deep/0)
+    cutoff(&RuntimeError.comparison_too_deep/0)
+    cutoff(&Object.entries/1)
+    cutoff(&Enum.map/2)
+    cutoff(&Enum.reduce/3)
+    cutoff(&Enum.reject/2)
+    cutoff(&Enum.any?/2)
+    cutoff(&Value.split/2)
+    cutoff(&Operators.merge_objects/3)
+    cutoff(&:binary.copy/2)
+
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&Flatten.run/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&FlattenWorklist.collect/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
+
+    law(flatten_applies_zero_and_one_depth(value, sibling),
+      expects:
+        (
+          items = [[[value]], [[sibling]]]
+
+          {Flatten.run(items, 0), Flatten.run(items, 1), Flatten.run(items, {:number, -0.0})}
+        ) ===
+          {{:ok, {:array, [[[value]], [[sibling]]]}}, {:ok, {:array, [[value], [sibling]]}},
+           {:ok, {:array, [[[value]], [[sibling]]]}}},
+      proof: ~LEAN"exact ⟨1, fun depth enough => bounded_flatten_law depth enough _ _⟩"
+    )
 
     law(ordinary_finite_arithmetic(operation, left, right),
       requires:

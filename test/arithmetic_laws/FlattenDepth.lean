@@ -1,0 +1,234 @@
+module
+
+public import FiniteOperations
+public import Traversal
+import all Lynx.Term.FiniteFloat
+
+@[expose] public section
+
+namespace Elixir.BeamJQ.ArithmeticLawsTest
+
+open Lynx (Dispatcher Term)
+open Elixir.BeamJQ.FlattenLawsTest
+open Elixir.BeamJQ.Evaluator.FlattenWorklist
+open Elixir.BeamJQ.Number
+open Erlang.erlang
+
+set_option maxHeartbeats 150000
+set_option maxRecDepth 1000
+
+def zeroDepth : Term.FiniteFloat := ⟨false, 0, 0⟩
+def oneDepth : Term.FiniteFloat := ⟨false, 1023, 0⟩
+
+inductive NumericDepth where
+  | zero
+  | one
+  | wrapped (value : Term.FiniteFloat)
+
+def NumericDepth.float : NumericDepth → Term.FiniteFloat
+  | .zero => zeroDepth
+  | .one => oneDepth
+  | .wrapped value => value
+
+def NumericDepth.encode : NumericDepth → Term
+  | .zero => .integer 0
+  | .one => .integer 1
+  | .wrapped value => number (.float value)
+
+def flattenDispatch (depth : Nat) : Dispatcher := Dispatcher.ofTable Erlang.program.fun_table depth
+def depthCallback : Term := .function false "Elixir.BeamJQ.Flatten" "decrease" 1 #[]
+
+private def largest : Term.FiniteFloat := ⟨false, 2046, 4503599627370495⟩
+private def smallest : Term.FiniteFloat := ⟨true, 2046, 4503599627370495⟩
+
+private theorem integer_float_order (value : Int) (other : Term.FiniteFloat) :
+    Term.compare ((Term.integer value).fuel (.float other)) (.integer value) (.float other) =
+      compareOfLessAndEq (value : Rat) other.toRat := by
+  rw [Term.compare_step]
+  rfl
+
+private theorem convert_small_integer (value : Int) (converted : Term.FiniteFloat)
+    (nonnegative : 0 ≤ value) (atMostOne : value ≤ 1)
+    (encoding : Term.FiniteFloat.ofInt value = some converted) :
+    «double/1» (.integer value) = .ok (.float converted) := by
+  have oneFits : (1 : Rat) < largest.toRat := by decide +kernel
+  have zeroFits : smallest.toRat < (0 : Rat) := by decide +kernel
+  have atMost : (value : Rat) ≤ 1 := Rat.intCast_le_intCast.mpr atMostOne
+  have atLeast : (0 : Rat) ≤ value := Rat.intCast_le_intCast.mpr nonnegative
+  have below : (value : Rat) < largest.toRat :=
+    Rat.not_le.mp fun outside => Rat.not_le.mpr oneFits (Rat.le_trans outside atMost)
+  have above : smallest.toRat < (value : Rat) :=
+    Rat.not_le.mp fun outside => Rat.not_le.mpr zeroFits (Rat.le_trans atLeast outside)
+  have fitsHigh : «>/2» (.integer value) (.float largest) = .ok Term.false := by
+    simp [«>/2», integer_float_order, compareOfLessAndEq, below, Term.false]
+  have fitsLow : «</2» (.integer value) (.float smallest) = .ok Term.false := by
+    simp [«</2», integer_float_order, compareOfLessAndEq, Rat.not_lt.mpr (Rat.le_of_lt above), Rat.ne_of_gt above, Term.false]
+  unfold largest at fitsHigh
+  unfold smallest at fitsLow
+  unfold «double/1»
+  simp [fitsHigh, fitsLow, Term.isMember, «float/1», encoding, Term.false]
+
+private theorem depth_double (current : NumericDepth) :
+    «double/1» current.encode = .ok (.float current.float) := by
+  cases current
+  case wrapped value => unfold «double/1»; rfl
+  case zero => exact convert_small_integer 0 zeroDepth (by decide) (by decide) (by decide +kernel)
+  case one => exact convert_small_integer 1 oneDepth (by decide) (by decide) (by decide +kernel)
+
+def decreaseByOne (current : Term.FiniteFloat) : Term :=
+  arithmeticValue (FiniteOperation.subtract.overflowNegative current oneDepth)
+    (FiniteOperation.subtract.round current oneDepth)
+
+private theorem subtract_number (depth : Nat) (current : NumericDepth) :
+    «binary/3» (flattenDispatch depth) (.atom "subtract") current.encode (.integer 1) =
+      .ok (numericResult (decreaseByOne current.float)) := by
+  have one : «double/1» (.integer 1) = .ok (.float oneDepth) := depth_double .one
+  have numberOne : «double/1» (number (.float oneDepth)) = .ok (.float oneDepth) :=
+    depth_double (.wrapped oneDepth)
+  have numberCurrent : «double/1» (number (.float current.float)) = .ok (.float current.float) :=
+    depth_double (.wrapped current.float)
+  calc
+    _ = «binary/3» (flattenDispatch depth) (.atom "subtract")
+          (number (.float current.float)) (number (.float oneDepth)) := by
+      unfold «binary/3»
+      simp only [depth_double current, one, numberOne, numberCurrent, Lynx.Except.ok_bind]
+    _ = _ := binary_finite_values depth .subtract current.float oneDepth (by intro impossible; cases impossible)
+private theorem subtract_depth (depth : Nat) (current : NumericDepth) :
+    Elixir.BeamJQ.Operators.«binary/3» (flattenDispatch depth) (.atom "subtract") current.encode (.integer 1) =
+      .ok (numericResult (decreaseByOne current.float)) := by
+  have arithmetic := subtract_number depth current
+  unfold Elixir.BeamJQ.Operators.«binary/3»
+  cases current <;> simp only [NumericDepth.encode, number] at arithmetic ⊢
+  all_goals
+    first
+    | change («binary/3» (flattenDispatch depth) (.atom "subtract") (.integer 0) (.integer 1) >>= _) = _
+    | change («binary/3» (flattenDispatch depth) (.atom "subtract") (.integer 1) (.integer 1) >>= _) = _
+    | rename_i value
+      change («binary/3» (flattenDispatch depth) (.atom "subtract") (.tuple #[.atom "number", .float value])
+        (.integer 1) >>= _) = _
+    rw [arithmetic, Lynx.Except.ok_bind]
+    rfl
+
+private theorem compare_depth_to_zero (current : NumericDepth) :
+    Elixir.BeamJQ.Comparison.«compare/2» current.encode (.integer 0) =
+      «compare/2» current.encode (.integer 0) := by
+  have rank : Elixir.BeamJQ.Comparison.«rank/1» current.encode = .ok (.integer 3) := by
+    cases current <;> rfl
+  have zeroRank : Elixir.BeamJQ.Comparison.«rank/1» (.integer 0) = .ok (.integer 3) := rfl
+  unfold Elixir.BeamJQ.Comparison.«compare/2»
+  rw [Elixir.BeamJQ.Comparison.«compare/4»]
+  simp [rank, zeroRank, «/=/2», Elixir.BeamJQ.Comparison.«same_type/5», Term.true, Term.false]
+
+private theorem decrease_depth (depth : Nat) (current : NumericDepth) :
+    Elixir.BeamJQ.Flatten.«decrease/1» (flattenDispatch depth) current.encode =
+      .ok (if current.float.toRat = 0 then .atom "leaf" else numericResult (decreaseByOne current.float)) := by
+  unfold Elixir.BeamJQ.Flatten.«decrease/1»
+  rw [compare_depth_to_zero]
+  cases current with
+  | zero =>
+    unfold «compare/2» «order/2»
+    rfl
+  | one =>
+    have result : «compare/2» (.integer 1) (.integer 0) = .ok (.atom "gt") := by
+      unfold «compare/2» «order/2»
+      rfl
+    change («compare/2» (.integer 1) (.integer 0) >>= _) = _
+    rw [result, Lynx.Except.ok_bind]
+    have nonzero : oneDepth.toRat ≠ 0 := by decide +kernel
+    simpa [«==/2», NumericDepth.float, nonzero] using subtract_depth depth .one
+  | wrapped value =>
+    have decoded : «compare/2» (number (.float value)) (.integer 0) =
+        «order/2» (.float value) (.float zeroDepth) := by
+      unfold «compare/2»
+      change («double/1» (number (.float value)) >>= fun left =>
+        «double/1» (.integer 0) >>= fun right => «order/2» left right) = _
+      rw [show «double/1» (number (.float value)) = .ok (.float value) from depth_double (.wrapped value),
+        Lynx.Except.ok_bind, show «double/1» (.integer 0) = .ok (.float zeroDepth) from depth_double .zero,
+        Lynx.Except.ok_bind]
+    have ordered : «order/2» (.float value) (.float zeroDepth) =
+        .ok (.atom (if value.toRat < 0 then "lt" else if value.toRat = 0 then "eq" else "gt")) := by
+      unfold «order/2»
+      by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
+        simp [«==/2», «</2», Term.compare_floats, zeroDepth, compareOfLessAndEq, less, equal, Term.true, Term.false]
+    rw [show «compare/2» (NumericDepth.wrapped value).encode (.integer 0) = _ from decoded,
+      ordered, Lynx.Except.ok_bind]
+    by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
+      simp [«==/2», less, equal, NumericDepth.float, Term.true, Term.false] <;>
+        exact subtract_depth depth (.wrapped value)
+
+theorem bounded_depth_callback (depth : Nat) (current : NumericDepth) :
+    (flattenDispatch (depth + 1)).pure depthCallback #[current.encode] =
+      .ok (if current.float.toRat = 0 then .atom "leaf" else numericResult (decreaseByOne current.float)) := by
+  unfold flattenDispatch depthCallback
+  rw [Erlang.program.«Elixir.BeamJQ.Flatten:decrease/1».pure]
+  exact decrease_depth depth current
+
+theorem bounded_array_descends (depth : Nat) (current : NumericDepth) (children : List Term) :
+    «descend/3» (flattenDispatch (depth + 1)) (Term.list children) current.encode depthCallback =
+      .ok (if current.float.toRat = 0 then .atom "leaf" else
+        branchResult children (number (decreaseByOne current.float))) := by
+  have check := bounded_depth_callback depth current
+  cases current <;> cases children <;> unfold «descend/3»
+  all_goals
+    simp only [NumericDepth.encode, number, Term.list, «is_list/1», Term.true,
+      Lynx.Except.guard_ok, Lynx.Except.pure_eq_ok] at *
+    rw [check]
+    split <;> rfl
+
+theorem bounded_tagged_array_descends (depth : Nat) (current : NumericDepth) (children : List Term) :
+    «descend/3» (flattenDispatch (depth + 1)) (arrayTerm children) current.encode depthCallback =
+      .ok (if current.float.toRat = 0 then .atom "leaf" else
+        branchResult children (number (decreaseByOne current.float))) := by
+  conv => lhs; unfold «descend/3»
+  exact bounded_array_descends depth current children
+
+theorem production_flatten_visits_leaves (depth : Nat) (current : Term) (items leaves : List Term)
+    (walk : FlattenItems (flattenDispatch depth) depthCallback current items leaves) :
+    Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch depth) (Term.list items) current = .ok (flattenResult leaves) := by
+  have observed := flatten_visits_leaves_in_order (flattenDispatch depth) depthCallback current items leaves walk
+  cases items <;> unfold Elixir.BeamJQ.Flatten.«run/2» <;> exact observed
+
+theorem bounded_flatten_law (depth : Nat) (enough : 1 ≤ depth) (value sibling : Term) :
+    Lynx.apply «flatten_applies_zero_and_one_depth:ensures/2» Erlang.program.fun_table depth value sibling =
+      .ok Term.true := by
+  obtain ⟨previous, rfl⟩ : ∃ previous, depth = previous + 1 := ⟨depth - 1, by omega⟩
+  let dispatch := flattenDispatch (previous + 1)
+  let inner := Term.list [value]
+  let other := Term.list [sibling]
+  let items := [Term.list [inner], Term.list [other]]
+  let signedZero : NumericDepth := .wrapped ⟨true, 0, 0⟩
+  have leavesAtZero (current : NumericDepth) (zero : current.float.toRat = 0) (children : List Term) :
+      «descend/3» dispatch (Term.list children) current.encode depthCallback = .ok (.atom "leaf") := by
+    simpa only [zero, ite_true] using bounded_array_descends previous current children
+  have zeroWalk (current : NumericDepth) (zero : current.float.toRat = 0) :
+      FlattenItems dispatch depthCallback current.encode items items :=
+    .leaf (leavesAtZero current zero [inner]) (.leaf (leavesAtZero current zero [other]) .empty)
+  have decrement : decreaseByOne oneDepth = .float zeroDepth := by
+    have rounded : oneDepth.add {oneDepth with negative := true} = some zeroDepth := by
+      unfold Term.FiniteFloat.add
+      rfl
+    change arithmeticValue false (oneDepth.add {oneDepth with negative := true}) = _
+    rw [rounded]
+    rfl
+  have opens (child : Term) :
+      «descend/3» dispatch (Term.list [child]) NumericDepth.one.encode depthCallback =
+        .ok (branchResult [child] (NumericDepth.wrapped zeroDepth).encode) := by
+    have positive : oneDepth.toRat ≠ 0 := by decide +kernel
+    simpa only [NumericDepth.float, positive, ite_false, decrement, NumericDepth.encode] using
+      bounded_array_descends previous .one [child]
+  have oneWalk : FlattenItems dispatch depthCallback NumericDepth.one.encode items [inner, other] :=
+    .branch (opens inner) (.leaf (leavesAtZero (.wrapped zeroDepth) rfl [value]) .empty)
+      (.branch (opens other) (.leaf (leavesAtZero (.wrapped zeroDepth) rfl [sibling]) .empty) .empty)
+  have zero := production_flatten_visits_leaves _ _ _ _ (zeroWalk .zero rfl)
+  have one := production_flatten_visits_leaves _ _ _ _ oneWalk
+  have negativeZero := production_flatten_visits_leaves _ _ _ _ (zeroWalk signedZero rfl)
+  unfold Lynx.apply «flatten_applies_zero_and_one_depth:ensures/2»
+  change (Elixir.BeamJQ.Flatten.«run/2» dispatch (Term.list items) NumericDepth.zero.encode >>= _) = _
+  rw [zero, Lynx.Except.ok_bind]
+  change (Elixir.BeamJQ.Flatten.«run/2» dispatch (Term.list items) NumericDepth.one.encode >>= _) = _
+  rw [one, Lynx.Except.ok_bind]
+  change (Elixir.BeamJQ.Flatten.«run/2» dispatch (Term.list items) signedZero.encode >>= _) = _
+  rw [negativeZero]
+  simp [flattenResult, arrayTerm, items, inner, other, «=:=/2»]
+
+end Elixir.BeamJQ.ArithmeticLawsTest

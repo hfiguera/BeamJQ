@@ -2387,6 +2387,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[1, [2, [3]], [], %{"x" => [4]}]]
       ),
       test(
+        "finite flatten depth counts separately for each sibling",
+        "[flatten(-0.0), flatten(1), flatten(0.5+0.5), flatten(2)]",
+        [[[[[1]], [[2]]], [[1], [2]], [[1], [2]], [1, 2]]],
+        inputs: [[[[1]], [[2]]]]
+      ),
+      test(
         "flatten walks an object's values in insertion order",
         "{z:[1,[2]],a:{b:[3]},y:4} | flatten",
         [[1, 2, %{"b" => [3]}, 4]]
