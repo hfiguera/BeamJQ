@@ -8,7 +8,6 @@ defmodule BeamJQ.Format do
   @tsv %{?\t => "\\t", ?\r => "\\r", ?\n => "\\n", ?\\ => "\\\\"}
   @csv %{?" => "\"\""}
   @shell %{?' => "'\\''"}
-  @base64_digits ~r/\A[A-Za-z0-9+\/]*\z/
 
   def run("json", value), do: {:ok, JSON.encode(value)}
   def run("html", value), do: {:ok, escape(as_text(value), @html)}
@@ -79,18 +78,32 @@ defmodule BeamJQ.Format do
   end
 
   defp decode_base64(text) do
+    case base64_input(text) do
+      {:ok, digits} -> {:ok, digits |> Base.decode64!(padding: false) |> String.replace_invalid()}
+      {:error, message} -> type_error(text, message)
+    end
+  end
+
+  defp base64_input(text) do
     [digits | _padding] = :binary.split(text, "=")
 
     cond do
-      not Regex.match?(@base64_digits, digits) ->
-        type_error(text, "is not valid base64 data")
+      not valid_base64_digits?(digits) ->
+        {:error, "is not valid base64 data"}
 
       rem(byte_size(digits), 4) == 1 ->
-        type_error(text, "trailing base64 byte found")
+        {:error, "trailing base64 byte found"}
 
       true ->
-        {:ok, digits |> Base.decode64!(padding: false) |> String.replace_invalid()}
+        {:ok, digits}
     end
+  end
+
+  defp valid_base64_digits?(""), do: true
+
+  defp valid_base64_digits?(<<byte, rest::binary>>) do
+    (byte in ?A..?Z or byte in ?a..?z or byte in ?0..?9 or byte in [?+, ?/]) and
+      valid_base64_digits?(rest)
   end
 
   defp row(items, format), do: row(items, format, [])

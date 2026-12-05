@@ -679,6 +679,23 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "base64 decoding validates the prefix before the first padding character",
+        "map(try @base64d catch .)",
+        [
+          [
+            "",
+            "",
+            "foo",
+            "��",
+            ~s|string (\"Z\") trailing base64 byte found|,
+            ~s|string (\"???==\") is not valid base64 data|,
+            ~s|string (\"é=\") is not valid base64 data|,
+            "\0"
+          ]
+        ],
+        inputs: [["", "=", "Zm9v===junk?", "+/8=", "Z", "???==", "é=", "AA==later"]]
+      ),
+      test(
         "formatter names can come from a filter and unknown names raise at runtime",
         ~S'[try @abc catch ., @abc "text", format(("text","json")), try format(10) catch .]',
         [
