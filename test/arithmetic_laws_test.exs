@@ -3,7 +3,7 @@ defmodule BeamJQ.ArithmeticLawsTest do
   use Lynx.Case
 
   alias BeamJQ.{Comparison, Decimal, Flatten, Number, Object, Operators, RuntimeError, Value}
-  alias BeamJQ.Evaluator.{FlattenWorklist, Search}
+  alias BeamJQ.Evaluator.{FlattenWorklist, Limit, Search}
 
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
@@ -65,6 +65,23 @@ defmodule BeamJQ.ArithmeticLawsTest do
           Search.step_index({:number, index}) === expected
         ),
       proof: ~LEAN"exact nth_counter_law index requires"
+    )
+
+    law(limit_uses_rounded_count_to_update_the_pending_queue(count, id, later),
+      requires: is_float(count) and is_float(count + -1.0),
+      expects:
+        (
+          remaining = count + -1.0
+          pending = [{id, {:limit_remaining, {:number, count}}} | later]
+
+          expected =
+            if remaining > 0.0,
+              do: [{id, {:limit_remaining, {:number, remaining}}} | later],
+              else: later
+
+          Limit.consume(pending, id, {:number, count}) === {:ok, expected}
+        ),
+      proof: ~LEAN"exact limit_countdown_law count id later requires"
     )
 
     law(adding_to_null_preserves_any_value(value),

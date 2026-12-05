@@ -860,10 +860,8 @@ defmodule BeamJQ.Evaluator do
   defp emit(value, [{:limit_item, id} | pipeline], state) do
     {^id, {:limit_remaining, count}} = List.keyfind(state.pending, id, 0)
 
-    case Operators.binary(:subtract, count, 1) do
-      {:ok, remaining} ->
-        order = Comparison.compare(remaining, 0)
-        pending = Limit.update_pending(state.pending, id, remaining, order)
+    case Limit.consume(state.pending, id, count) do
+      {:ok, pending} ->
         emit(value, pipeline, %{state | pending: pending})
 
       {:error, error} ->
