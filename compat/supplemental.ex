@@ -149,6 +149,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp module_cases do
     [
       test(
+        "module metadata preserves declaration order and include keeps exported names",
+        ~S'include "test_bind_order0"; [sym0,sym1,("test_bind_order0"|modulemeta|.defs)]',
+        [[0, 0, ["sym0/0", "sym1/0"]]]
+      ),
+      test(
         "a module resolves its dependencies in its own namespace and exposes metadata",
         ~S'import "c" as m; [m::a,m::c,("c"|modulemeta|.defs)]',
         [[0, "acmehbah", ["a/0", "c/0"]]]

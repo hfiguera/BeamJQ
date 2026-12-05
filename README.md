@@ -389,6 +389,8 @@ The resolved variable-binding laws verify that writes retain the value and its o
 
 The function-call laws verify that a body keeps the definition's fields and stores each filter argument with the caller's scope. Destructuring retries preserve the original item and remaining alternatives. The handler installation and routing laws verify that a retry resumes with the context saved before the failed attempt.
 
+The module laws verify that signatures keep the declaration order and parameter counts for any finite declaration chain. Appending exports preserves the existing declarations and their bodies. The `include` branch preserves the export names, and the namespace callback prefixes each name while keeping its arity and binding. These laws start with compiled declarations and export entries.
+
 The array iteration cursor proof covers finite arrays of any length. It yields each element at its original index, resumes with the same continuation and context, and preserves the caller's pending work.
 
 The constructed-object cursor visits the stored insertion-order keys and reads each corresponding field exactly once. The `map` lowering and finite trace proof connect ordered iteration to per-element filter results. Every result is kept in order, and the next element receives the input cursor left by the preceding element.
