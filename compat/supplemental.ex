@@ -6804,6 +6804,14 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("identity preserves values in order", ".", mixed_values, inputs: mixed_values),
       test("identity with zero inputs", ".", [], inputs: []),
       test("identity with synthetic null", ".", [nil], inputs: [1], null_input: true),
+      test(
+        "named compile bindings are available in a synthetic-null stream",
+        ~S'., [$label, $ARGS.named.label, input]',
+        [nil, ["ready", "ready", 4]],
+        inputs: [4],
+        bindings: %{"label" => "ready"},
+        null_input: true
+      ),
       test("no output", "empty", [], inputs: [1, 2]),
       test("one null", "null", [nil]),
       test("one empty array", "[]", [[]]),

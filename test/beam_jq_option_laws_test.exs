@@ -1,0 +1,90 @@
+defmodule BeamJQ.OptionLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  @compile {:no_warn_undefined,
+            [
+              {BeamJQ, :compile_options!, 1},
+              {BeamJQ, :stream_options!, 2},
+              {BeamJQ, :stream_mode, 2}
+            ]}
+
+  laws "public compile and stream option defaults" do
+    postlude("beam_jq_option_laws")
+    cutoff(&Keyword.validate!/2)
+    cutoff(&Kernel.inspect/2)
+    cutoff(&ArgumentError.exception/1)
+    termination_suffix(&Keyword.validate/5, ~LEAN"partial_fixpoint")
+    termination_suffix(&Keyword.find_key!/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Keyword.move_pairs!/2, ~LEAN"partial_fixpoint")
+
+    law(compiler_uses_defaults_for_omitted_options(),
+      expects:
+        BeamJQ.compile_options!([]) ===
+          [arguments: [], bindings: %{}, source_name: "<top-level>", module_paths: []],
+      proof: ~LEAN"cbv"
+    )
+
+    law(compiler_keeps_explicit_named_and_positional_arguments(named, positional),
+      expects:
+        BeamJQ.compile_options!(bindings: named, arguments: positional) ===
+          [module_paths: [], source_name: "<top-level>", bindings: named, arguments: positional],
+      proof: ~LEAN"exact compiler_argument_overrides named positional"
+    )
+
+    law(stream_defaults_take_the_supplied_ambient_zone(zone),
+      expects:
+        BeamJQ.stream_options!([], zone) ===
+          [
+            on_stderr: nil,
+            on_debug: nil,
+            input_filename: "<stdin>",
+            time_zone: zone,
+            on_error: :raise,
+            null_input: false
+          ],
+      proof: ~LEAN"exact ambient_zone_defaults zone"
+    )
+
+    law(stream_explicit_zone_and_modes_override_defaults(ambient, zone, null_input, on_error),
+      expects:
+        BeamJQ.stream_options!(
+          [time_zone: zone, null_input: null_input, on_error: on_error],
+          ambient
+        ) ===
+          [
+            on_stderr: nil,
+            on_debug: nil,
+            input_filename: "<stdin>",
+            time_zone: zone,
+            null_input: null_input,
+            on_error: on_error
+          ],
+      proof: ~LEAN"exact explicit_stream_overrides ambient zone null_input on_error"
+    )
+  end
+
+  laws "public stream option values" do
+    postlude("beam_jq_stream_mode_laws")
+
+    law(invalid_null_input_takes_priority(null_input, on_error),
+      requires: not is_boolean(null_input),
+      expects: BeamJQ.stream_mode(null_input, on_error) === :invalid_null_input,
+      proof: ~LEAN"exact invalid_null_input_law null_input on_error requires"
+    )
+
+    law(accepted_modes_preserve_the_boolean_and_error_action(null_input),
+      requires: is_boolean(null_input),
+      expects:
+        {BeamJQ.stream_mode(null_input, :raise), BeamJQ.stream_mode(null_input, :emit)} ===
+          {{:ok, null_input, :raise}, {:ok, null_input, :emit}},
+      proof: ~LEAN"exact accepted_modes_law null_input requires"
+    )
+
+    law(other_error_actions_are_rejected(null_input, on_error),
+      requires: is_boolean(null_input) and on_error !== :raise and on_error !== :emit,
+      expects: BeamJQ.stream_mode(null_input, on_error) === :invalid_on_error,
+      proof: ~LEAN"exact invalid_error_mode_law null_input on_error requires"
+    )
+  end
+end

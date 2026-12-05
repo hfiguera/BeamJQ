@@ -663,6 +663,26 @@ defmodule BeamJQTest do
     assert [["one", 2]] = Enum.to_list(BeamJQ.stream(program, [nil]))
   end
 
+  test "public option validation preserves keyword diagnostics and stream error precedence" do
+    assert_raise ArgumentError, ~r/unknown keys \[:unknown\]/, fn ->
+      BeamJQ.compile(".", unknown: false)
+    end
+
+    assert {:ok, program} = BeamJQ.compile(".")
+
+    assert_raise ArgumentError, ~r/duplicate keys \[:null_input\]/, fn ->
+      BeamJQ.stream(program, [], null_input: true, null_input: false)
+    end
+
+    assert_raise ArgumentError, "expected :null_input to be a boolean, got: 1", fn ->
+      BeamJQ.stream(program, [], null_input: 1, on_error: :ignore)
+    end
+
+    assert_raise ArgumentError, "expected :on_error to be :raise or :emit, got: :ignore", fn ->
+      BeamJQ.stream(program, [], null_input: true, on_error: :ignore)
+    end
+  end
+
   test "debug and stderr deliver values through library callbacks" do
     assert {:ok, program} = BeamJQ.compile(~S'{x: .} | debug(.x, .x + 1) | stderr')
     debug = fn value -> send(self(), {:debug, value}) end
