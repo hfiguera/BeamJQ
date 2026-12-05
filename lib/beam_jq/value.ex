@@ -66,7 +66,7 @@ defmodule BeamJQ.Value do
   def has(items, key) when is_list(items) and is_numeric(key) do
     case Number.double(key) do
       index when is_number(index) and index > -1 and index < @array_index_limit ->
-        {:ok, match?({:ok, _}, Enum.fetch(items, trunc(index)))}
+        {:ok, has_index?(items, trunc(index))}
 
       _outside_bounds ->
         {:ok, false}
@@ -74,6 +74,10 @@ defmodule BeamJQ.Value do
   end
 
   def has(value, key), do: {:error, RuntimeError.invalid_has(value, key)}
+
+  defp has_index?([], _index), do: false
+  defp has_index?([_value | _rest], 0), do: true
+  defp has_index?([_value | rest], index), do: has_index?(rest, index - 1)
 
   def string_predicate(:startswith, string, prefix) when is_binary(string) and is_binary(prefix),
     do: {:ok, String.starts_with?(string, prefix)}

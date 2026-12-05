@@ -3545,6 +3545,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[false, false, false, false, false]],
         inputs: [[1]]
       ),
+      test(
+        "array has checks fractional boundaries and rejects nonfinite keys",
+        "[([null,false] | [has(-1), has(-0.9999999999999999), has(0.9999999999999999), has(1.9999999999999998), has(2), has(2147483647.9999998), has(2147483648), has(nan), has(infinite), has(-infinite)]), ([] | [has(-0.5), has(0)])]",
+        [[[false, true, true, true, false, false, false, false, false, false], [false, false]]]
+      ),
       test("has returns false on null for every evaluated key", "[has(false,null,1,{},[])]", [
         [false, false, false, false, false]
       ]),

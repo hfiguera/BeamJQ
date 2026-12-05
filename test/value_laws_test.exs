@@ -2,7 +2,7 @@ defmodule BeamJQ.ValueLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Number, Object, RuntimeError, Value}
+  alias BeamJQ.{Decimal, Number, Object, RuntimeError, Value}
 
   laws "value classification, length, and presence" do
     postlude("value_laws")
@@ -10,8 +10,9 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.invalid_has/2)
     cutoff(&RuntimeError.invalid_length/1)
-    cutoff(&Number.double/1)
-    cutoff(&Enum.fetch/2)
+    cutoff(&Decimal.rounded_arithmetic_value/3)
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
 
     law(length_matches_exploded_scalars(codepoint),
       requires:
@@ -64,6 +65,23 @@ defmodule BeamJQ.ValueLawsTest do
       requires: is_map(fields) and not is_map_key(fields, :__struct__) and is_binary(key),
       expects: Value.has(fields, key) === {:ok, is_map_key(fields, key)},
       proof: ~LEAN"exact plain_object_has_law fields key requires"
+    )
+
+    law(array_presence_checks_the_truncated_index(items, index),
+      requires: is_float(index) and is_integer(length(items)),
+      expects:
+        Value.has({:array, items}, {:number, index}) ===
+          {:ok, index > -1 and index < 2_147_483_648 and trunc(index) < length(items)},
+      proof: ~LEAN"exact array_presence_law items index requires"
+    )
+
+    law(array_presence_rejects_nonfinite_indices(items),
+      requires: is_integer(length(items)),
+      expects:
+        Value.has({:array, items}, {:number, :nan}) === {:ok, false} and
+          Value.has({:array, items}, {:number, :positive_infinity}) === {:ok, false} and
+          Value.has({:array, items}, {:number, :negative_infinity}) === {:ok, false},
+      proof: ~LEAN"exact nonfinite_array_presence_law items requires"
     )
 
     law(magnitude_of_finite_numbers(value),
