@@ -33,6 +33,7 @@ defmodule BeamJQ.Evaluator do
     ErrorHandler,
     Fold,
     Limit,
+    Navigation,
     Search
   }
 
@@ -625,7 +626,7 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(value, [{:path_result, outer_path} | pipeline], %{path: {keys, _, _}} = state) do
     if path_intact?(state.path, value) do
-      emit_changed({:array, Enum.reverse(keys)}, pipeline, %{state | path: outer_path})
+      emit_changed({:array, :lists.reverse(keys, [])}, pipeline, %{state | path: outer_path})
     else
       handle_error(RuntimeError.invalid_path(value, :result), pipeline, state)
     end
@@ -633,8 +634,12 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(path, [{:getpath_result, current} | pipeline], state) do
     case Path.get(current, path) do
-      {:ok, value} -> emit(value, pipeline, track_getpath(state, current, path, value))
-      {:error, error} -> handle_error(error, pipeline, state)
+      {:ok, value} ->
+        path = Navigation.track(state.path, current, path, value)
+        emit(value, pipeline, %{state | path: path})
+
+      {:error, error} ->
+        handle_error(error, pipeline, state)
     end
   end
 
@@ -1040,7 +1045,8 @@ defmodule BeamJQ.Evaluator do
     do: evaluate(filter, current, pipeline, state)
 
   defp subexpression(filter, current, pipeline, state) do
-    evaluate(filter, current, [{:restore_path, state.path} | pipeline], %{state | path: nil})
+    continuation = Navigation.subexpression(state.path, pipeline)
+    evaluate(filter, current, continuation, %{state | path: nil})
   end
 
   defp match_pattern(item, {matchers, slots}, next, pipeline, state) do
@@ -1076,31 +1082,13 @@ defmodule BeamJQ.Evaluator do
 
   defp path_origin(_path, _value), do: nil
 
-  defp emit_binding_value(
-         value,
-         {id, origin},
-         pipeline,
-         %{path: {keys, expected, {_, id}}} = state
-       )
-       when value === expected and value not in [nil, true, false] do
-    # Equal values read from separate locations in the input are distinct jq values.
-    if separate_locations?(Enum.reverse(origin), Enum.reverse(keys)) do
+  defp emit_binding_value(value, origin, pipeline, state) do
+    if Navigation.binding_changes_path?(state.path, value, origin) do
       emit_changed(value, pipeline, state)
     else
       emit(value, pipeline, state)
     end
   end
-
-  defp emit_binding_value(value, _origin, pipeline, state), do: emit(value, pipeline, state)
-
-  defp separate_locations?([key | left], [key | right]), do: separate_locations?(left, right)
-
-  defp separate_locations?([left | _], [right | _])
-       when (is_binary(left) and is_binary(right)) or
-              (is_integer(left) and left >= 0 and is_integer(right) and right >= 0),
-       do: true
-
-  defp separate_locations?(_left, _right), do: false
 
   defp prepare_navigation(%{path: {_, expected, {:binding, _}}} = state, value)
        when expected !== value,
@@ -1171,18 +1159,8 @@ defmodule BeamJQ.Evaluator do
 
   defp append_path(%{path: nil} = state, _key, _value), do: state
 
-  defp append_path(%{path: {keys, _, mode}} = state, key, value),
-    do: %{state | path: {[key | keys], value, mode}}
-
-  defp track_getpath(state, current, {:array, keys}, value),
-    do: track_getpath(state, current, keys, value)
-
-  defp track_getpath(%{path: {keys, expected, mode}} = state, current, added, value)
-       when expected === current do
-    %{state | path: {Enum.reverse(added, keys), value, mode}}
-  end
-
-  defp track_getpath(state, _current, _path, _value), do: state
+  defp append_path(state, key, value),
+    do: %{state | path: Navigation.append(state.path, key, value)}
 
   defp run_assignment(target, current, operation, pipeline, state) do
     paths = isolate({:path, target}, current, [], state)

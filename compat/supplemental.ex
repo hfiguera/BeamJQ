@@ -3995,6 +3995,27 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp path_cases do
     [
+      test(
+        "fractional selectors for one slot retain the original path spelling",
+        "path(.row[0.3] as $v | .row[0.8] | $v)",
+        [["row", 0.8]],
+        inputs: [%{"row" => [[1, 2], [1, 2]]}]
+      ),
+      test(
+        "computed keys and getpath preserve navigation while equal array children retain their provenance",
+        ~s'[path(.doc[getpath(["key"])].tail), path(.doc | getpath(["value","tail"])), (try path(.row[0] as $v | .row[1] | $v) catch .), path(.row[0] as $v | .row[0] | $v)]',
+        [
+          [
+            ["doc", "value", "tail"],
+            ["doc", "value", "tail"],
+            "Invalid path expression with result [1,2]",
+            ["row", 0]
+          ]
+        ],
+        inputs: [
+          %{"key" => "value", "doc" => %{"value" => %{"tail" => 7}}, "row" => [[1, 2], [1, 2]]}
+        ]
+      ),
       test("the root path is an empty array", "path(.)", [[]], inputs: [42]),
       test("an exact path is emitted even when the fields are missing", "path(.a[0].b)", [
         ["a", 0, "b"]

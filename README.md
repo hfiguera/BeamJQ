@@ -423,6 +423,8 @@ These checks establish whether Lynx can translate each entry point. The full fil
 
 #### Object and path laws
 
+The evaluator navigation laws verify that selectors record each step and that `getpath` appends its path to the tracked location. Computed keys and predicates run with a separate path and restore the saved path when they return. The provenance law compares locations after their common prefix. Distinct object keys or nonnegative array indices distinguish equal values reached from the same root. The evaluator uses normalized indices for that comparison and preserves the original selectors in `path` output.
+
 The test suite includes Lynx proofs for ordered object writes and for `getpath` and `setpath` on paths through objects and arrays. The read and write laws cover mixed paths, creation from missing or null values, negative indices, and array growth with null padding. Sibling preservation compares distinct slots and covers negative sibling indices when the array length stays fixed.
 
 The `delpaths` laws verify removal of requested object fields and preservation of unrelated values along mixed paths. The sorter proofs establish ordering, preservation of every path, and stability for a total preorder. The integer-path laws verify the actual comparator and follow an unsorted alias batch through grouping, recursive writes, and deferred terminal removal.

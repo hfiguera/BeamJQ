@@ -2,12 +2,46 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator.{Assignment, Core}
+  alias BeamJQ.Evaluator.{Assignment, Core, Navigation}
 
   laws "core evaluator transitions" do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.zip/3, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&Navigation.separate_locations?/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&BeamJQ.Number.double/1, ~LEAN"partial_fixpoint")
+    cutoff(&BeamJQ.Decimal.arithmetic_value/1)
+
+    law(
+      navigation_records_steps_and_isolates_subexpressions(
+        keys,
+        previous,
+        mode,
+        key,
+        value,
+        pipeline
+      ),
+      expects:
+        Navigation.append({keys, previous, mode}, key, value) === {[key | keys], value, mode} and
+          Navigation.subexpression({keys, previous, mode}, pipeline) ===
+            [{:restore_path, {keys, previous, mode}} | pipeline],
+      proof: ~LEAN"exact navigation_records_steps_law _ _ _ _ _ _"
+    )
+
+    law(getpath_extends_location(keys, current, mode, first, second, value),
+      expects:
+        Navigation.track({keys, current, mode}, current, {:array, [first, second]}, value) ===
+          {[second, first | keys], value, mode},
+      proof: ~LEAN"exact getpath_extends_location_law _ _ _ _ _ _"
+    )
+
+    law(equal_values_keep_distinct_array_locations(id, item),
+      expects:
+        Navigation.binding_changes_path?({[1], [item], {:strict, id}}, [item], {id, [0]}) === true and
+          Navigation.binding_changes_path?({[0], [item], {:strict, id}}, [item], {id, [0]}) ===
+            false,
+      proof: ~LEAN"exact binding_location_law _ _"
+    )
 
     law(raise_schedules_payload_before_error(filter, current, pipeline, pending, context),
       expects:
