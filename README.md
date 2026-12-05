@@ -487,6 +487,8 @@ The time-zone laws verify that fixed UTC zones return a zero offset for every ti
 
 The calendar field law proves that the `mktime` field helper truncates any finite binary64 value toward zero and clamps it to the signed 32-bit range. It also verifies the clamp for bare integers and both infinities. Pinned jq checks the complete `mktime` filter on fractional fields and both bounds. The live clock probe reaches the `Enum.reduce/3` translation cycle through `System`, and translating the calendar field extractor through `DateTime` reaches the unsupported `:erlang.atom_to_list/1`.
 
+The time-format laws verify the century cutoff at `68` and `69` and conversion of every valid 12-hour clock value for `AM` and `PM`, including midnight and noon. Pinned jq checks these through `strptime`. Translation of the complete parsing and formatting paths still reaches OTP's native regex functions.
+
 The `ltrim`, `rtrim`, and `trim` proofs follow the production UTF-8 scanners for any finite sequence of Unicode scalars. They remove the maximal runs at the requested ends using jq's whitespace set. The trailing scan finds the boundary immediately after the last non-whitespace scalar, and the binary slice preserves the original bytes before that boundary. Pinned jq checks include combining marks, zero-width characters, and all-whitespace strings.
 
 Component translation probes exposed these additional boundaries in Lynx 0.2.0.

@@ -162,6 +162,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["Feb 29 2024 13:05:02 trailing"]
       ),
       test(
+        "strptime applies the two-digit year cutoff and handles noon and midnight",
+        ~S'map(strptime("%m/%d/%y %I:%M:%S %p"))',
+        [
+          [
+            [2068, 0, 1, 0, 0, 0, 0, 0],
+            [1969, 0, 1, 12, 0, 0, 3, 0],
+            [2015, 2, 5, 13, 23, 45, 4, 63]
+          ]
+        ],
+        inputs: [["01/01/68 12:00:00 AM", "01/01/69 12:00:00 PM", "03/05/15 01:23:45 PM"]]
+      ),
+      test(
         "mktime truncates fractional fields and saturates at signed 32-bit bounds",
         "map(mktime)",
         [[2, -3, 2_147_483_647, -2_147_483_648]],
