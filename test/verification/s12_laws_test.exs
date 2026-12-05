@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.S12LawsTest do
 
   @compile {:no_warn_undefined, {BeamJQ.RegexEngine, :compile_option, 1}}
   laws "regex compiler flag mapping" do
-    law(verified_s12(),
+    law(compiler_flags_map_to_regex_options(),
       expects:
         {BeamJQ.RegexEngine.compile_option(?i), BeamJQ.RegexEngine.compile_option(?x),
          BeamJQ.RegexEngine.compile_option(?m), BeamJQ.RegexEngine.compile_option(?p),

@@ -2,13 +2,15 @@ defmodule BeamJQ.Verification.E10LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  @compile {:no_warn_undefined, {BeamJQ.Evaluator.Bindings, :bind_arguments, 4}}
+  alias BeamJQ.Evaluator.Bindings
+
+  @compile {:no_warn_undefined, {Bindings, :bind_arguments, 4}}
   laws "multi-argument caller capture" do
-    termination_suffix(&BeamJQ.Evaluator.Bindings.bind_arguments/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&Bindings.bind_arguments/4, ~LEAN"partial_fixpoint")
 
     law(two_arguments_capture_the_same_caller(a, b, caller, definition),
       expects:
-        case BeamJQ.Evaluator.Bindings.bind_arguments(
+        case Bindings.bind_arguments(
                [:a, :b],
                [a, b],
                %{self: definition},

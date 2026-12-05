@@ -6,12 +6,12 @@ defmodule BeamJQ.Verification.V15LawsTest do
   laws "floating extrema skip NaN on either side" do
     cutoff(&BeamJQ.Numeric.less?/2)
 
-    law(verified_v15(value),
+    law(floating_extrema_choose_the_non_nan_operand(value),
       expects:
         {BeamJQ.Numeric.extreme(:nan, value, :min), BeamJQ.Numeric.extreme(value, :nan, :max)} ===
           {value, value},
       proof: ~LEAN"""
-      cases value <;> simp [«verified_v15:ensures/1», Elixir.BeamJQ.Numeric.«extreme/3», Erlang.erlang.«=:=/2»]
+      cases value <;> simp [«floating_extrema_choose_the_non_nan_operand:ensures/1», Elixir.BeamJQ.Numeric.«extreme/3», Erlang.erlang.«=:=/2»]
       split <;> simp_all
       """
     )

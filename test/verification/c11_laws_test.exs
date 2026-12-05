@@ -7,7 +7,7 @@ defmodule BeamJQ.Verification.C11LawsTest do
     cutoff(&BeamJQ.Containment.kind/1)
     cutoff(&BeamJQ.Containment.contains/4)
 
-    law(verified_c11(subject, pattern),
+    law(depth_limit_precedes_missing_field_check(subject, pattern),
       expects:
         {BeamJQ.Containment.nested_contains(subject, pattern, 10_001),
          BeamJQ.Containment.nested_contains(:missing, pattern, 0),
@@ -16,7 +16,7 @@ defmodule BeamJQ.Verification.C11LawsTest do
       proof: ~LEAN"""
       have beyond : compare (10001 : Int) 10000 = .gt := by decide
       have within : compare (0 : Int) 10000 ≠ .gt := by decide
-      simp [«verified_c11:ensures/2», Elixir.BeamJQ.Containment.«nested_contains/3», Erlang.erlang.«>/2», Erlang.erlang.«=:=/2», beyond, within]
+      simp [«depth_limit_precedes_missing_field_check:ensures/2», Elixir.BeamJQ.Containment.«nested_contains/3», Erlang.erlang.«>/2», Erlang.erlang.«=:=/2», beyond, within]
       """
     )
   end

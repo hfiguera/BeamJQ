@@ -7,12 +7,12 @@ defmodule BeamJQ.Verification.V02LawsTest do
     cutoff(&BeamJQ.RuntimeError.invalid_length/1)
     termination_suffix(&BeamJQ.Value.length/1, ~LEAN"partial_fixpoint")
 
-    law(verified_v02(digits, scale, cached),
+    law(length_preserves_positive_decimal_storage(digits, scale, cached),
       expects:
         BeamJQ.Value.length({:decimal, digits, scale, false, cached}) ===
           {:ok, {:decimal, digits, scale, false, cached}},
       proof: ~LEAN"""
-      simp [«verified_v02:ensures/3», Elixir.BeamJQ.Value.«length/1».eq_def, Elixir.BeamJQ.Number.«absolute/1», Erlang.erlang.«tuple_size/1», Erlang.erlang.«element/2», Erlang.erlang.«is_tuple/1», Erlang.erlang.«is_number/1», Erlang.erlang.«is_binary/1», Erlang.erlang.«is_list/1», Lynx.Except.andAlso, Lynx.Except.orElse, Erlang.erlang.«==/2», Erlang.erlang.«=:=/2»]
+      simp [«length_preserves_positive_decimal_storage:ensures/3», Elixir.BeamJQ.Value.«length/1».eq_def, Elixir.BeamJQ.Number.«absolute/1», Erlang.erlang.«tuple_size/1», Erlang.erlang.«element/2», Erlang.erlang.«is_tuple/1», Erlang.erlang.«is_number/1», Erlang.erlang.«is_list/1», Lynx.Except.andAlso, Lynx.Except.orElse, Erlang.erlang.«==/2», Erlang.erlang.«=:=/2»]
       """
     )
   end
