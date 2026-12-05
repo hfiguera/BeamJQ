@@ -45,10 +45,10 @@ private theorem captures_prefix (before : List UInt8) (last : UInt8) :
   rw [ite_eq_left fits, List.take_left, List.drop_left, ofBits_toBits_aligned, ofBits_toBits_aligned]
 
 private theorem trims_last_byte (before : List UInt8) (last : UInt8) :
-    «trim_ordering_zeros/1» (coefficient (before ++ [last])) =
-      if last = 48 then «trim_ordering_zeros/1» (coefficient before)
+    «trim_coefficient_zeros/1» (coefficient (before ++ [last])) =
+      if last = 48 then «trim_coefficient_zeros/1» (coefficient before)
       else .ok (coefficient (before ++ [last])) := by
-  conv => lhs; rw [«trim_ordering_zeros/1».eq_def]
+  conv => lhs; rw [«trim_coefficient_zeros/1».eq_def]
   rw [coefficient_bytes, Lynx.Except.ok_bind]
   have size : «-/2» (.integer ((before ++ [last]).length : Nat)) (.integer 1) =
       .ok (.integer before.length) := by simp [«-/2_integers»]
@@ -68,7 +68,7 @@ private theorem trims_last_byte (before : List UInt8) (last : UInt8) :
       exact Int.ofNat_inj.mp equal
     rw [ite_eq_right zero]
     change (match Term.integer last.toNat with
-      | .integer 48 => «trim_ordering_zeros/1» (coefficient before)
+      | .integer 48 => «trim_coefficient_zeros/1» (coefficient before)
       | _ => .ok (coefficient (before ++ [last]))) = _
     split
     · rename_i _ matched
@@ -79,12 +79,12 @@ def trimmedBytes (bytes : List UInt8) : List UInt8 :=
   (bytes.reverse.dropWhile (· == 48)).reverse
 
 theorem trims_only_trailing_zero_bytes (bytes : List UInt8) :
-    «trim_ordering_zeros/1» (coefficient bytes) = .ok (coefficient (trimmedBytes bytes)) := by
+    «trim_coefficient_zeros/1» (coefficient bytes) = .ok (coefficient (trimmedBytes bytes)) := by
   have reverse_form (reversed : List UInt8) :
-      «trim_ordering_zeros/1» (coefficient reversed.reverse) =
+      «trim_coefficient_zeros/1» (coefficient reversed.reverse) =
         .ok (coefficient ((reversed.dropWhile (· == 48)).reverse)) := by
     induction reversed with
-    | nil => rw [«trim_ordering_zeros/1».eq_def]; rfl
+    | nil => rw [«trim_coefficient_zeros/1».eq_def]; rfl
     | cons last before ih =>
       rw [List.reverse_cons, trims_last_byte]
       by_cases zero : last = 48

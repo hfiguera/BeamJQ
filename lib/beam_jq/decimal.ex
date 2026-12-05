@@ -146,15 +146,19 @@ defmodule BeamJQ.Decimal do
   defp rounded_arithmetic_value(digits, exponent, negative?) do
     <<coefficient::binary-size(@binary_precision), next, rest::binary>> = digits
     coefficient = String.to_integer(coefficient)
-    rounded = if round_up?(coefficient, next, rest), do: coefficient + 1, else: coefficient
+    rounded = round_arithmetic_coefficient(coefficient, next, rest)
     exponent = exponent + byte_size(digits) - @binary_precision
     storage_value(Integer.to_string(rounded), exponent, negative?)
+  end
+
+  def round_arithmetic_coefficient(coefficient, next, rest) do
+    if round_up?(coefficient, next, rest), do: coefficient + 1, else: coefficient
   end
 
   defp round_up?(_coefficient, next, _rest) when next > ?5, do: true
 
   defp round_up?(coefficient, ?5, rest),
-    do: rem(coefficient, 2) != 0 or String.trim(rest, "0") != ""
+    do: rem(coefficient, 2) != 0 or trim_coefficient_zeros(rest) != ""
 
   defp round_up?(_coefficient, _next, _rest), do: false
 
@@ -180,14 +184,15 @@ defmodule BeamJQ.Decimal do
   end
 
   defp ordering_key({:decimal, digits, exponent, negative?, _value}) do
-    {if(negative?, do: -1, else: 1), {byte_size(digits) + exponent, trim_ordering_zeros(digits)}}
+    {if(negative?, do: -1, else: 1),
+     {byte_size(digits) + exponent, trim_coefficient_zeros(digits)}}
   end
 
-  defp trim_ordering_zeros(digits) do
+  defp trim_coefficient_zeros(digits) do
     size = byte_size(digits) - 1
 
     case digits do
-      <<prefix::binary-size(^size), ?0>> -> trim_ordering_zeros(prefix)
+      <<prefix::binary-size(^size), ?0>> -> trim_coefficient_zeros(prefix)
       _ -> digits
     end
   end

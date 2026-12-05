@@ -890,6 +890,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["123456789012345678901234567890e15", "-123456789012345678901234567890e-308"]]
       ),
       test(
+        "decimal arithmetic distinguishes even ties, odd ties, and discarded nonzero digits",
+        "[.[] | tonumber + 0 | tostring]",
+        [
+          [
+            "1",
+            "1.0000000000000002",
+            "1.000000000000001",
+            "1.0000000000000013",
+            "1.0000000000000013"
+          ]
+        ],
+        inputs: [
+          [
+            "1.0000000000000001499",
+            "1.0000000000000001500",
+            "1.0000000000000012500",
+            "1.0000000000000012501",
+            "1.0000000000000012600"
+          ]
+        ]
+      ),
+      test(
         "tonumber accepts case-insensitive infinities and NaN without a nonzero payload",
         "[.[] | tonumber | [type, tostring]]",
         [
