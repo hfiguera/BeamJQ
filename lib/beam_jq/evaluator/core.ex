@@ -49,6 +49,9 @@ defmodule BeamJQ.Evaluator.Core do
   def stop(event, %{source: source, pending: _} = state),
     do: {[event], %{state | source: {:stopped, source}, pending: []}}
 
+  def stop_with_error(%BeamJQ.RuntimeError{} = error, status, state),
+    do: stop({:halt_error, %{error | exit_status: status}}, state)
+
   def range_finished?(current, bound, :unit), do: Number.double_gte?(current, bound)
 
   def range_finished?(current, bound, {direction, _step}),

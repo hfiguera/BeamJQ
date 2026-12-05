@@ -21,6 +21,15 @@ defmodule BeamJQ.Resolver do
   def inside_filter(container, slot),
     do: {:bind, slot, :identity, {:pipe, container, {:contains, {:variable, slot}}}}
 
+  def label_filter(name, body) do
+    key = {:label, name}
+    matches_label = {:binary, :eq, :identity, {:variable, key}}
+    handler = {:conditional, matches_label, :empty, {:invoke, "error", []}}
+    {:bind, key, :new_label, {:try, body, handler}}
+  end
+
+  def break_filter(name), do: {:pipe, {:variable, {:label, name}}, {:invoke, "error", []}}
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -116,18 +125,13 @@ defmodule BeamJQ.Resolver do
     {:ok, {:literal, location}}
   end
 
-  defp resolve({:label, name, body}, scope) do
-    key = {:label, name}
-    test = {:binary, :eq, :identity, {:variable, key}}
-    handler = {:conditional, test, :empty, {:invoke, "error", []}}
-    resolve({:bind, key, :new_label, {:try, body, handler}}, scope)
-  end
+  defp resolve({:label, name, body}, scope), do: resolve(label_filter(name, body), scope)
 
   defp resolve({:break, name}, scope) do
     key = {:label, name}
 
     if Map.has_key?(scope.variables, key) do
-      resolve({:pipe, {:variable, key}, {:invoke, "error", []}}, scope)
+      resolve(break_filter(name), scope)
     else
       {:error, "break used outside labeled control structure: $#{name}"}
     end

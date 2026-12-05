@@ -404,6 +404,16 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[1, 2, 4]]
       ),
       test(
+        "an inner label rethrows a break targeting an outer label",
+        ~S'[label $outer | 1, (label $inner | 2, break $outer, 3), 4], 5',
+        [[1, 2], 5]
+      ),
+      test(
+        "halt_error with a nonnumeric status produces a catchable error",
+        ~S'try ("payload" | halt_error("x")) catch .',
+        [~S'string ("payload") halt_error/1: number required']
+      ),
+      test(
         "break can cross a local filter call and a result collector",
         ~S'label $out | def stop: break $out; 1, [2, stop], 3',
         [1]

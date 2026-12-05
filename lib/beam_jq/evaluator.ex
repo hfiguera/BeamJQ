@@ -604,8 +604,7 @@ defmodule BeamJQ.Evaluator do
 
   defp emit(code, [{:halt_code, current} | _pipeline], state) when is_numeric(code) do
     status = halt_status(Number.double(code))
-    error = %{RuntimeError.from_value(current) | exit_status: status}
-    Core.stop({:halt_error, error}, state)
+    Core.stop_with_error(RuntimeError.from_value(current), status, state)
   end
 
   defp emit(_code, [{:halt_code, current} | pipeline], state) do
