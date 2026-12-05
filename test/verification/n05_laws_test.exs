@@ -22,7 +22,6 @@ defmodule BeamJQ.Verification.N05LawsTest do
 
   laws "slice bound normalization and UTF-8 spans" do
     postlude("../slice_bound_laws")
-    cutoff(&Decimal.arithmetic_value/1)
     cutoff(&String.to_charlist/1)
     cutoff(&Path.array_indexes/4)
     cutoff(&Enum.slice/3)
@@ -31,6 +30,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
     termination_suffix(&Path.access/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.array_at_position/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
 
     law(integral_endpoints_define_a_bounded_span(first, last, size),
       requires: is_integer(first) and is_integer(last) and is_integer(size) and size >= 0,
@@ -90,6 +90,32 @@ defmodule BeamJQ.Verification.N05LawsTest do
         Path.access("Aé\u0301🙂Z", Path.slice_key({:number, 1.5}, {:number, 3.5})) ===
           {:ok, "é\u0301🙂"},
       proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    )
+
+    law(decimal_endpoints_use_their_cached_binary64_value(size),
+      requires: is_integer(size) and size >= 0,
+      expects:
+        Path.slice_range(
+          size,
+          Path.slice_key(
+            {:decimal, "1", -1000, true, -0.0},
+            {:decimal, :infinity, 0, false, :positive_infinity}
+          )
+        ) === {:ok, 0, size},
+      proof: ~LEAN"exact cached_decimal_span_law size requires"
+    )
+
+    law(long_decimal_overflow_clips_to_both_container_edges(size, cache),
+      requires: is_integer(size) and size >= 0,
+      expects:
+        Path.slice_range(
+          size,
+          Path.slice_key(
+            {:decimal, "123456789123456789", 1000, true, cache},
+            {:decimal, "123456789123456789", 1000, false, cache}
+          )
+        ) === {:ok, 0, size},
+      proof: ~LEAN"exact long_decimal_overflow_span_law size cache requires"
     )
   end
 end

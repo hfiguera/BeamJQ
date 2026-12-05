@@ -6967,6 +6967,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ],
         inputs: [%{"array" => [0, 1, 2, 3, 4], "text" => "Aé\u0301🙂Z"}]
       ),
+      test(
+        "exact decimal slice bounds round before clipping array and Unicode spans",
+        "[.array,.text] | map([.[0:1.00000000000000015], .[0.999999999999999995:2], .[-1.00000000000000015:], .[-1.23456789123456789e1000:1.23456789123456789e1000], .[-1.23456789123456789e-1000:1.23456789123456789e-1000]])",
+        [
+          [
+            [[0, 1], [1], [4], [0, 1, 2, 3, 4], []],
+            ["Aé", "é", "Z", "Aé\u0301🙂Z", ""]
+          ]
+        ],
+        inputs: [%{"array" => [0, 1, 2, 3, 4], "text" => "Aé\u0301🙂Z"}]
+      ),
       test("slicing an object reports a runtime error", ".[:2]", [],
         inputs: [%{}],
         status: 5,

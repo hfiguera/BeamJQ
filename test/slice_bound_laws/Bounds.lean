@@ -95,7 +95,7 @@ theorem nonnegative_integer (size : Term)
   rename_i s
   exact ⟨s, rfl, by simpa [«>=/2_integers», Term.true, Term.false] using nonnegative⟩
 
-private theorem special_bound (size default : Term) :
+theorem special_bound (size default : Term) :
     «slice_bound/3» (wrapped (.atom "nan")) size default = .ok (boundResult default) ∧
     «slice_bound/3» (wrapped (.atom "negative_infinity")) size default = .ok (boundResult (.integer 0)) ∧
     «slice_bound/3» (wrapped (.atom "positive_infinity")) size default = .ok (boundResult size) := by

@@ -1,6 +1,7 @@
 module
 
 public import Rounding
+public import DecimalStorage
 public import Lynx.Term.Bitstring.Matching
 import all Lynx.Modules.Erlang.erlang.Conversions
 
@@ -17,7 +18,6 @@ set_option maxRecDepth 4096
 def keptBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 50]
 def sourceBytes : List UInt8 := keptBytes ++ [53, 48, 49]
 def roundedBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 51]
-def signTerm (negative : Bool) : Term := if negative then Term.true else Term.false
 
 private theorem encode_decimal_bytes (n : Nat) (bytes : List UInt8) (digitsAgree : decimalBytes n = bytes) :
     «integer_to_binary/1» (.integer n) = .ok (coefficient bytes) := by
@@ -70,22 +70,6 @@ theorem rounded_decimal_uses_shifted_exponent (exponent : Int) (negative : Bool)
     exact encode_decimal_bytes 10000000000000013 roundedBytes (by decide +kernel)
   rw [encoded]
   rfl
-
-theorem storage_value_checks_adjusted_exponent (digits : List UInt8) (exponent : Int) (sign : Term)
-    (notInteger : exponent ≠ 0) :
-    «storage_value/3» (coefficient digits) (.integer exponent) sign =
-      if (digits.length : Int) + exponent - 1 > 308 then «infinity_value/1» sign
-      else if (digits.length : Int) + exponent - 1 < -324 then «signed_zero/1» sign
-      else «parse_double/3» (coefficient digits) (.integer exponent) sign := by
-  unfold «storage_value/3»
-  split
-  · rename_i equality
-    exact (notInteger (Term.integer.inj equality)).elim
-  · rw [coefficient_bytes, Lynx.Except.ok_bind]
-    by_cases high : (digits.length : Int) + exponent - 1 > 308
-    · simp [«+/2_integers», «-/2_integers», «>/2_integers», high, Term.true]
-    · by_cases low : (digits.length : Int) + exponent - 1 < -324 <;>
-        simp [«+/2_integers», «-/2_integers», «>/2_integers», «</2_integers», high, low, Term.true, Term.false]
 
 private theorem overflows (exponent : Int) (negative : Bool) (cache : Term) (high : exponent ≥ 290) :
     «arithmetic_value/1» (cachedDecimal sourceBytes exponent negative cache) =
