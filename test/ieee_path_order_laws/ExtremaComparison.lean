@@ -2,31 +2,15 @@ module
 
 public import MixedComparison
 public import Selection
-public import Erlang.program
 
 @[expose] public section
 
 namespace Elixir.BeamJQ.IEEEPathOrderLawsTest
 
-open Lynx (Dispatcher Term)
+open Lynx (Term)
 open Elixir.BeamJQ.ExtremaLawsTest
 open Elixir.BeamJQ.Evaluator.Extrema
-open Elixir.BeamJQ.Comparison
 open Erlang.erlang
-
-def comparisonCallback : Term :=
-  .function true "Elixir.BeamJQ.Comparison" "compare_bounded" 2 #[]
-
-def comparisonDispatch (depth : Nat) : Dispatcher :=
-  Dispatcher.ofTable Erlang.program.fun_table depth
-
-private theorem callback_matches (depth : Nat) (model : NumericOrder Numeric)
-    (left right : ArrayScalar Numeric) :
-    (comparisonDispatch depth).pure comparisonCallback #[left.encode model.encode, right.encode model.encode] =
-      .ok (comparisonTerm (referenceCompare model.compare left right 0)) := by
-  unfold comparisonDispatch comparisonCallback
-  rw [Erlang.program.«Elixir.BeamJQ.Comparison:compare_bounded/2».pure]
-  exact nested_comparison_matches model left right 0
 
 structure Candidate (Numeric : Type) where
   key : ArrayScalar Numeric

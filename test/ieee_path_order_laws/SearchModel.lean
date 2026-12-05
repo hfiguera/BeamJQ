@@ -1,0 +1,1 @@
+../array_search_laws/SearchModel.lean

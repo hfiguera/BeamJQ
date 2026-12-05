@@ -2,12 +2,13 @@ module
 
 public import Elixir.BeamJQ.IEEEPathOrderLawsTest
 public import IntegerPathOrder
+public import Erlang.program
 
 @[expose] public section
 
 namespace Elixir.BeamJQ.IEEEPathOrderLawsTest
 
-open Lynx (Term)
+open Lynx (Dispatcher Term)
 open Elixir.BeamJQ.Comparison
 open Elixir.BeamJQ.ObjectDeletionLawsTest (orderTerm number_order)
 open Erlang.erlang
@@ -175,6 +176,20 @@ mutual
         | none => rfl
         | some order => cases order <;> first | rfl | exact nested_array_matches model rest remaining depth
 end
+
+def comparisonCallback : Term :=
+  .function true "Elixir.BeamJQ.Comparison" "compare_bounded" 2 #[]
+
+def comparisonDispatch (depth : Nat) : Dispatcher :=
+  Dispatcher.ofTable Erlang.program.fun_table depth
+
+theorem callback_matches (depth : Nat) (model : NumericOrder Numeric)
+    (left right : ArrayScalar Numeric) :
+    (comparisonDispatch depth).pure comparisonCallback #[left.encode model.encode, right.encode model.encode] =
+      .ok (comparisonTerm (referenceCompare model.compare left right 0)) := by
+  unfold comparisonDispatch comparisonCallback
+  rw [Erlang.program.«Elixir.BeamJQ.Comparison:compare_bounded/2».pure]
+  exact nested_comparison_matches model left right 0
 
 def integerOrder : NumericOrder Int where
   encode := Term.integer

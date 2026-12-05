@@ -101,6 +101,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "[bsearch(-6,-5,-1,0,4,5,8,9)]",
         [[-1, 0, 2, -4, 3, -5, 4, -6]],
         inputs: [[-5, -1, -1, 4, 8]]
+      ),
+      test(
+        "bsearch uses lexicographic comparison for nested keys and gaps",
+        ~S'[[null,[0]],[null,[2]],[false],["é"]] | [bsearch([]), bsearch([null,[2]]), bsearch([null,[1]]), bsearch([true]), bsearch(["λ"])]',
+        [[-1, 1, -2, -4, -5]]
       )
     ]
   end
