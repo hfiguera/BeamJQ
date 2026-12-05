@@ -22,7 +22,7 @@ def orderTerm (o : Ordering) : Term :=
   | .eq => .atom "eq"
   | .gt => .atom "gt"
 
-private theorem number_order (a b : Int) :
+theorem number_order (a b : Int) :
     Elixir.BeamJQ.Number.«compare/2» (.integer a) (.integer b) = .ok (orderTerm (compare a b)) := by
   unfold Elixir.BeamJQ.Number.«compare/2»
   simp [«is_integer/1», Term.true]

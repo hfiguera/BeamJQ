@@ -5768,6 +5768,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "nested array comparison stops at the first differing scalar or the end of the shared prefix",
+        ~S'[[null,true,["é",1]] < [null,true,["é",2]], [false,["😀"]] > [false,["é",8]], [null,[1]] < [null,[1,2]], [true,["é",1]] == [true,["é",1]]]',
+        [[true, true, true, true]]
+      ),
+      test(
         "all six comparison operators return booleans",
         "[1 == 1, 1 != 2, 1 < 2, 2 <= 2, 2 > 1, 2 >= 3]",
         [[true, true, true, true, true, false]]

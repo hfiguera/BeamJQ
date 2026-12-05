@@ -67,6 +67,22 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.without_at/2, ~LEAN"partial_fixpoint")
 
+    law(nested_comparison_reaches_first_differing_scalar(left, right),
+      requires: is_integer(left) and is_integer(right),
+      expects:
+        Comparison.compare_bounded({:array, [nil, true, ["é", left]]}, [
+          nil,
+          true,
+          {:array, ["é", right]}
+        ]) ===
+          cond do
+            left < right -> :lt
+            left > right -> :gt
+            true -> :eq
+          end,
+      proof: ~LEAN"exact nested_comparison_law left right requires"
+    )
+
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
       expects:
         :lists.sort(&key_before?/2, [{2, first}, {1, second}, {2, third}, {1, fourth}]) ===
