@@ -8,6 +8,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(range_resumes_only_when_unfinished(current, bound, mode, pipeline, pending, context),
+      expects:
+        Core.range_action(true, current, bound, mode, pipeline, pending, context) === :advance and
+          Core.range_action(false, current, bound, mode, pipeline, pending, context) ===
+            {:emit, current, [{:range_next, {current, bound, mode}, pipeline, context} | pending]},
+      proof: ~LEAN"exact range_resumes_law _ _ _ _ _ _"
+    )
+
     law(input_requests_one_read(current, pipeline, pending, context),
       expects: Core.step(:input, current, pipeline, pending, context) === {:read_input, "break"},
       proof: ~LEAN"rfl"

@@ -957,10 +957,11 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp run_range(current, stop, mode, pipeline, state) do
-    if range_finished?(current, stop, mode) do
-      advance(state)
-    else
-      emit(current, pipeline, defer(:range_next, {current, stop, mode}, pipeline, state))
+    finished = range_finished?(current, stop, mode)
+
+    case Core.range_action(finished, current, stop, mode, pipeline, state.pending, context(state)) do
+      :advance -> advance(state)
+      {:emit, value, pending} -> emit(value, pipeline, %{state | pending: pending})
     end
   end
 

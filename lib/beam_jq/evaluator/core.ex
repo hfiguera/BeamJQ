@@ -44,6 +44,13 @@ defmodule BeamJQ.Evaluator.Core do
   def stop(event, %{source: source, pending: _} = state),
     do: {[event], %{state | source: {:stopped, source}, pending: []}}
 
+  def range_action(true, _current, _bound, _mode, _pipeline, _pending, _context), do: :advance
+
+  def range_action(false, current, bound, mode, pipeline, pending, context) do
+    continuation = {:range_next, {current, bound, mode}, pipeline, context}
+    {:emit, current, [continuation | pending]}
+  end
+
   def array_item([], _index, _pipeline, _pending, _context), do: :advance
 
   def array_item([value], _index, _pipeline, pending, _context),

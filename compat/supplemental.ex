@@ -352,7 +352,10 @@ defmodule BeamJQ.Compatibility.Supplemental do
           1,
           "break",
           9
-        ], inputs: [1], null_input: true),
+        ],
+        inputs: [1],
+        null_input: true
+      ),
       test(
         "halt skips the catch and any pending reads",
         ~s'(try (input, halt, input) catch "caught"), input',
@@ -2363,6 +2366,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp range_cases do
     [
+      test(
+        "range visits its pipeline before resuming and preserves the caller's inputs",
+        "limit(3; range(input; input; input) | input), [inputs]",
+        [11, 12, 13, [14]],
+        inputs: [2, 10, 2, 11, 12, 13, 14],
+        null_input: true
+      ),
       test("range starts at zero and excludes its end", "[range(.)]", [[0, 1, 2], [], []],
         inputs: [3, 0, -1]
       ),
