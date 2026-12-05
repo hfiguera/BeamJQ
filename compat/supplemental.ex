@@ -3623,6 +3623,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[0, 1, 2]],
         inputs: [[1, nil, false]]
       ),
+      test(
+        "array keys and keys_unsorted enumerate the same positions regardless of element type",
+        "[keys, keys_unsorted]",
+        [[[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]], [[], []]],
+        inputs: [[nil, %{}, [], false, "é", 2.5], []]
+      ),
       test("keys returns an empty array for either empty container", "keys", [[], []],
         inputs: [[], %{}]
       ),

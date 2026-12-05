@@ -62,8 +62,7 @@ defmodule BeamJQ.ObjectLawsTest do
   laws "sorted object keys" do
     postlude("sorted_key_laws")
     cutoff(&RuntimeError.invalid_keys/1)
-    cutoff(&Range.new/3)
-    cutoff(&Enum.map/2)
+    cutoff(&Value.array_keys/3)
     cutoff(&Enum.sort/2)
     termination_suffix(&:lists.sort_1/3, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.split_1/5, ~LEAN"partial_fixpoint", recur: true)
@@ -79,6 +78,23 @@ defmodule BeamJQ.ObjectLawsTest do
         Value.keys(%Object{fields: %{"é" => first, "a" => second}, reverse_keys: ["a", "é"]}) ===
           {:ok, {:array, ["a", "é"]}},
       proof: ~LEAN"exact sorted_key_law first second"
+    )
+  end
+
+  laws "array keys" do
+    postlude("array_key_laws")
+    cutoff(&RuntimeError.invalid_keys/1)
+    cutoff(&Enum.sort/1)
+    cutoff(&Enum.map/2)
+    termination_suffix(&Value.array_keys/3, ~LEAN"partial_fixpoint")
+
+    law(array_keys_visit_every_position(first, second, third),
+      expects:
+        {Value.keys({:array, [first, second, third]}),
+         Value.keys_unsorted([first, second, third]), Value.keys([])} ===
+          {{:ok, {:array, [{:number, 0}, {:number, 1}, {:number, 2}]}},
+           {:ok, {:array, [{:number, 0}, {:number, 1}, {:number, 2}]}}, {:ok, {:array, []}}},
+      proof: ~LEAN"exact array_keys_law first second third"
     )
   end
 

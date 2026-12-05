@@ -29,8 +29,7 @@ defmodule BeamJQ.Value do
   def keys({:array, items}), do: keys(items)
 
   def keys(items) when is_list(items) do
-    indices = Enum.map(0..(Kernel.length(items) - 1)//1, &{:number, &1})
-    {:ok, {:array, indices}}
+    {:ok, {:array, array_keys(items, 0, [])}}
   end
 
   def keys(object) when is_map(object) do
@@ -44,6 +43,11 @@ defmodule BeamJQ.Value do
     do: {:ok, {:array, Enum.map(Object.entries(value), &elem(&1, 0))}}
 
   def keys_unsorted(value), do: keys(value)
+
+  defp array_keys([], _index, reversed), do: :lists.reverse(reversed, [])
+
+  defp array_keys([_item | rest], index, reversed),
+    do: array_keys(rest, index + 1, [{:number, index} | reversed])
 
   def utf8bytelength(value) when is_binary(value), do: {:ok, {:number, byte_size(value)}}
 
