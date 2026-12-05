@@ -1083,7 +1083,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   end
 
   defp split_cases do
+    scalars = Enum.map([0, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0x10FFFF], &<<&1::utf8>>)
+
     [
+      test("empty-separator split keeps UTF-8 scalar boundary values", ~S'split("")', [scalars],
+        inputs: [Enum.join(scalars)]
+      ),
       test(
         "literal split preserves empty fields at both ends and between separators",
         ~S'split(",")',

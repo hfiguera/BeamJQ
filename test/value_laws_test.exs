@@ -59,6 +59,13 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact explode_empty_law"
     )
 
+    law(split_with_an_empty_separator_keeps_separate_unicode_scalars(),
+      expects:
+        {Value.split("éé💡", ""), Value.split("", "")} ===
+          {{:ok, {:array, ["e", "́", "é", "💡"]}}, {:ok, {:array, []}}},
+      proof: ~LEAN"cbv"
+    )
+
     law(explode_decodes_a_utf8_scalar(codepoint),
       requires:
         is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
