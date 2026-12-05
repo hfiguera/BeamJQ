@@ -2960,6 +2960,14 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[[1], [2]]]]
       ),
       test(
+        "flatten classifies depth spellings with padded exponents",
+        ~S'(["+.0E+0000","+.5E+0000","+1.e+0000","+1e-0000000001000","-.1E-0000999","+1e+0001000000000"] | map(tonumber)) as $depths | [$depths[] as $depth | try flatten($depth) catch .]',
+        [
+          [[[[1], [2]]], [1, 2], [[1], [2]], [1, 2], "flatten depth must not be negative", [1, 2]]
+        ],
+        inputs: [[[[1], [2]]]]
+      ),
+      test(
         "flatten rejects negative depths and fails subtraction only at a nested array",
         ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
         [

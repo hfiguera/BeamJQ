@@ -2,6 +2,7 @@ module
 
 public import ExactDecimalDepth
 public import SourceDouble
+public import Lexical
 public import SourceExamples
 
 @[expose] public section
@@ -66,6 +67,92 @@ theorem parsed_positive_finite_depth_descends (fuel : Nat) (source : DecimalSpel
   have readDepth := source.double_eq_model.trans decoded
   rw [stored] at readDepth ⊢
   exact finite_decimal_depth_descends_into_the_first_array _ _ _ _ _ _ _ nonzero readDepth
+
+private structure DepthStorage (value order : Term) (binary64 : Except Lynx.Exception Term) : Prop where
+  zero : order = .atom "eq" →
+    ∃ exponent negative cache, value = cachedDecimal [48] exponent negative cache
+  positiveFinite : order = .atom "gt" → ∀ converted : Term.FiniteFloat, binary64 = .ok (.float converted) →
+    ∃ digits exponent cache, digits ≠ [48] ∧ value = cachedDecimal digits exponent false cache
+
+private theorem stored_scale_matches_depth (digits : List UInt8) (exponent : Int) (negative : Bool) :
+    DepthStorage (storedAtScale digits exponent negative) (decimalDepthOrder digits negative)
+      (scaleBinary64 digits exponent negative) := by
+  by_cases zero : digits = [48]
+  · subst digits
+    constructor
+    · intro _
+      exact ⟨clampedZeroExponent exponent, negative, zeroCache exponent negative,
+        by simp [storedAtScale]; rfl⟩
+    · have order : decimalDepthOrder [48] negative = .atom "eq" := by
+        simp [decimalDepthOrder, coefficientSign]
+        rfl
+      rw [order]
+      intro impossible
+      exact ((by decide : "eq" ≠ "gt") (Term.atom.inj impossible)).elim
+  · have nonzero : decimalDepthOrder digits negative =
+        (if negative then .atom "lt" else .atom "gt") := by
+      cases negative <;> simp [decimalDepthOrder, coefficientSign, zero] <;> rfl
+    constructor
+    · rw [nonzero]
+      cases negative
+      · intro impossible
+        exact ((by decide : "gt" ≠ "eq") (Term.atom.inj impossible)).elim
+      · intro impossible
+        exact ((by decide : "lt" ≠ "eq") (Term.atom.inj impossible)).elim
+    · intro order converted binary64
+      have sign : negative = false := by
+        cases negative
+        · rfl
+        · rw [nonzero] at order
+          exact ((by decide : "lt" ≠ "gt") (Term.atom.inj order)).elim
+      subst negative
+      have bounded : ¬ parserMaxAdjustedExponent < adjustedExponent digits exponent := by
+        intro overflow
+        simp [scaleBinary64, zero, overflow, signedInfinity] at binary64
+      exact ⟨digits, exponent, cacheForDigits digits exponent false, zero,
+        by simp [storedAtScale, zero, bounded]; rfl⟩
+
+private theorem stored_source_matches_depth (source : DecimalSpelling) :
+    DepthStorage source.result (parsedDepthOrder source.digits source.scale (negativeSign source.bytes))
+      source.binary64 := by
+  unfold DecimalSpelling.result DecimalSpelling.binary64 parserStorage parsedDepthOrder parserBinary64
+  by_cases upper : source.digits = [48] ∨
+      parserMaxAdjustedExponent < adjustedExponent source.digits source.scale
+  · simpa only [upper, ↓reduceIte] using
+      stored_scale_matches_depth source.digits source.scale (negativeSign source.bytes)
+  · by_cases lower : source.scale < parserMinExponent
+    · simpa only [upper, lower, ↓reduceIte] using
+        stored_scale_matches_depth
+          (digitsAtMinimum source.digits (source.digits.length + source.scale - parserMinExponent))
+          parserMinExponent (negativeSign source.bytes)
+    · simpa only [upper, lower, ↓reduceIte] using
+        stored_scale_matches_depth source.digits source.scale (negativeSign source.bytes)
+
+theorem accepted_source_orders_depth_and_takes_its_first_step (fuel : Nat) (source : Term)
+    (binary : «is_binary/1» source = .ok Term.true)
+    (accepted : «decimal_source?/1» source = .ok Term.true) :
+    ∃ spelling : DecimalSpelling,
+      let order := parsedDepthOrder spelling.digits spelling.scale (negativeSign spelling.bytes)
+      source = decimalBinary spelling.bytes ∧
+      «parse/1» source = .ok (parsedValue spelling.result) ∧
+      «depth_order/1» spelling.result = .ok order ∧
+      (order = .atom "eq" →
+        «decrease/1» (flattenDispatch fuel) spelling.result = .ok (.atom "leaf")) ∧
+      ∀ (children : List Term) (converted : Term.FiniteFloat),
+        order = .atom "gt" → spelling.binary64 = .ok (.float converted) →
+        «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) spelling.result depthCallback =
+          .ok (branchResult children (number (decreaseByOne converted))) := by
+  obtain ⟨spelling, sameBytes, parsed⟩ := scanner_accepted_binary_builds_cache source binary accepted
+  have ordered := (parsed_decimal_depth_compares_exactly spelling).2
+  have shape := stored_source_matches_depth spelling
+  refine ⟨spelling, sameBytes, parsed, ordered, ?_, ?_⟩
+  · intro order
+    obtain ⟨exponent, negative, cache, stored⟩ := shape.zero order
+    exact (parsed_zero_depth_is_leaf fuel spelling exponent negative cache stored).2
+  · intro children converted order decoded
+    obtain ⟨digits, exponent, cache, nonzero, stored⟩ := shape.positiveFinite order converted decoded
+    exact (parsed_positive_finite_depth_descends fuel spelling digits exponent cache children
+      converted nonzero stored decoded).2
 
 theorem parsed_underflowed_depth_law (fuel : Nat) :
     Lynx.apply «parsed_depth_orders_underflows_before_subtracting:ensures/0»
