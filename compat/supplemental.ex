@@ -271,6 +271,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "gamma and Bessel functions agree at representative finite inputs",
         "[(5|tgamma), (-0.5|lgamma_r|[(.[0]*1e12|round),.[1]]), (jn(2;1)*1e12|round), (yn(2;1)*1e12|round), (30|j0*1e12|round)]",
         [[24, [1_265_512_123_485, -1], 114_903_484_932, -1_650_682_606_816, -86_367_983_581]]
+      ),
+      test(
+        "Bessel functions agree at zero and positive infinity",
+        "[(0|[j0,j1,jn(5;.),(y0|[isinfinite,.<0]),(yn(5;.)|[isinfinite,.<0])]),(infinite|[j0,j1,y0,y1])]",
+        [[[1, 0, 0, [true, true], [true, true]], [0, 0, 0, 0]]]
       )
     ]
   end
