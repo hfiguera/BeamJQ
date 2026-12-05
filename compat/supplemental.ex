@@ -4464,6 +4464,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp path_cases do
     [
       test(
+        "path result validation keeps identity and rejects changed values",
+        ~S'[path(.a | .), (try path(.a | . + 1) catch .), path(.missing)]',
+        [[["a"], "Invalid path expression with result 4", ["missing"]]],
+        inputs: [%{"a" => 3}]
+      ),
+      test(
         "short decimal selectors truncate toward zero and preserve the original path spelling",
         ~S'. as $root | [([0.3,0.8,1.8,-0.3,-1.8,2147483647.5,-2147483649.75] | map(. as $key | $root.row[$key])), path(.row[0.3] as $v | .row[0.8] | $v), (try path(.row[0.3] as $v | .row[1.8] | $v) catch .)]',
         [

@@ -505,6 +505,8 @@ Component translation probes exposed these additional boundaries in Lynx 0.2.0.
 
 #### Object and path laws
 
+The evaluator's path result law accepts any result when tracking is off. Under active tracking, it checks exact term equality between the result and the expected value, independent of the path keys and mode. Pinned jq checks identity, a changed result, and a missing field through `path`. The law covers the local check in the evaluator. The public event loop still requires `:atomics.new/2`.
+
 The evaluator navigation laws verify that selectors record each step and that `getpath` appends its path to the tracked location. Computed keys and predicates run with a separate path and restore the saved path when they return. The provenance law compares locations after their common prefix. Distinct object keys or nonnegative array indices distinguish equal values reached from the same root. The evaluator uses normalized indices for that comparison and preserves the original selectors in `path` output.
 
 The index proof verifies that BeamJQ truncates the cached binary64 value toward zero and clamps it to the signed 32-bit range for decimal selectors with at most 17 coefficient digits and a finite cache. Aliases that yield the same index normalize identically in the same location, including `.row[0.3]` and `.row[0.8]`. The pinned jq check verifies that `path` still emits the original selector. The Lynx proof starts from the cached value and cuts off high-precision decimal rounding.
