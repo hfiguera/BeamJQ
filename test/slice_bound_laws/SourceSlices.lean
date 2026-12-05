@@ -1,6 +1,7 @@
 module
 
 public import DecimalEndpoints
+public import Lexical
 public import SourceExamples
 public import SourceDouble
 
@@ -12,7 +13,7 @@ open Lynx (Term)
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal Elixir.BeamJQ.DecimalInputLawsTest
 open Elixir.BeamJQ.Path Elixir.BeamJQ.Number
-open Elixir.BeamJQ.ValueLawsTest
+open Elixir.BeamJQ.ValueLawsTest Erlang.erlang
 
 private theorem parsed_bound_matches_binary64 (source : DecimalSpelling) (size fallback : Term)
     (rounded : Binary64Bound) (decoded : «double/1» source.result = .ok rounded.encode) :
@@ -60,6 +61,54 @@ theorem parsed_endpoints_select_utf8_scalars {values : List Nat} {bits : List Bo
   · omega
   · omega
   · simpa [Int.toNat_of_nonneg lower, Int.toNat_of_nonneg (Int.le_trans lower ordered)] using normalized
+
+theorem accepted_endpoints_use_modeled_range (size firstSource lastSource : Term)
+    (firstBinary : «is_binary/1» firstSource = .ok Term.true)
+    (lastBinary : «is_binary/1» lastSource = .ok Term.true)
+    (firstAccepted : «decimal_source?/1» firstSource = .ok Term.true)
+    (lastAccepted : «decimal_source?/1» lastSource = .ok Term.true) :
+    ∃ first last : DecimalSpelling,
+      firstSource = decimalBinary first.bytes ∧ lastSource = decimalBinary last.bytes ∧
+      «parse/1» firstSource = .ok (parsedValue first.result) ∧
+      «parse/1» lastSource = .ok (parsedValue last.result) ∧
+      ∀ lower upper : Binary64Bound, first.binary64 = .ok lower.encode →
+        last.binary64 = .ok upper.encode →
+        «slice_range/2» size (sliceKey first.result last.result) =
+          «slice_range/2» size (sliceKey (wrapped lower.encode) (wrapped upper.encode)) := by
+  obtain ⟨first, firstBytes, firstParsed⟩ :=
+    scanner_accepted_binary_builds_cache firstSource firstBinary firstAccepted
+  obtain ⟨last, lastBytes, lastParsed⟩ :=
+    scanner_accepted_binary_builds_cache lastSource lastBinary lastAccepted
+  refine ⟨first, last, firstBytes, lastBytes, firstParsed, lastParsed, ?_⟩
+  intro lower upper start stop
+  exact (parsed_endpoints_use_modeled_range size first last lower upper start stop).2.2
+
+theorem accepted_endpoints_select_utf8_scalars {values : List Nat} {bits : List Bool}
+    (encoding : Utf8Sequence values bits) (firstSource lastSource : Term)
+    (firstBinary : «is_binary/1» firstSource = .ok Term.true)
+    (lastBinary : «is_binary/1» lastSource = .ok Term.true)
+    (firstAccepted : «decimal_source?/1» firstSource = .ok Term.true)
+    (lastAccepted : «decimal_source?/1» lastSource = .ok Term.true) :
+    ∃ first last : DecimalSpelling,
+      firstSource = decimalBinary first.bytes ∧ lastSource = decimalBinary last.bytes ∧
+      «parse/1» firstSource = .ok (parsedValue first.result) ∧
+      «parse/1» lastSource = .ok (parsedValue last.result) ∧
+      ∀ left right shiftedFirst shiftedLast : Term.FiniteFloat,
+        first.binary64 = .ok (.float left) → last.binary64 = .ok (.float right) →
+        relativeFloat values.length left = some shiftedFirst →
+        relativeFloat values.length right = some shiftedLast →
+        let lower := (startSlot values.length shiftedFirst).toNat
+        let upper := (stopSlot values.length shiftedFirst shiftedLast).toNat
+        ∃ selected, Utf8Chunks ((values.drop lower).take (upper - lower)) selected ∧
+          «access/2» (ofBits bits) (sliceKey first.result last.result) =
+            .ok (boundResult (ofBits selected)) := by
+  obtain ⟨first, last, firstBytes, lastBytes, firstParsed, lastParsed, _⟩ :=
+    accepted_endpoints_use_modeled_range (.integer values.length) firstSource lastSource
+      firstBinary lastBinary firstAccepted lastAccepted
+  refine ⟨first, last, firstBytes, lastBytes, firstParsed, lastParsed, ?_⟩
+  intro left right shiftedFirst shiftedLast start stop firstPosition lastPosition
+  exact (parsed_endpoints_select_utf8_scalars encoding first last left right shiftedFirst shiftedLast
+    start stop firstPosition lastPosition).2.2
 
 set_option maxRecDepth 4096 in
 theorem half_source_selects_the_first_scalar :

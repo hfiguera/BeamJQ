@@ -7053,6 +7053,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [["é", [1], "", []]],
         inputs: [%{"array" => [1, 2, 3], "text" => "é🙂A"}]
       ),
+      test(
+        "slice bounds accept signed mantissas and padded exponents",
+        ~S'(["+.5E+0000","-1.5e-0000","+4.e+0000"] | map(tonumber)) as [$first,$negative,$stop] | [.array[$first:$negative], .text[$first:$negative], .array[$negative:$stop], .text[$negative:$stop]]',
+        [[[0, 1, 2, 3], "Aé🙂中", [3], "中"]],
+        inputs: [%{"array" => [0, 1, 2, 3, 4], "text" => "Aé🙂中Z"}]
+      ),
       test("slicing an object reports a runtime error", ".[:2]", [],
         inputs: [%{}],
         status: 5,
