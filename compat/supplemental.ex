@@ -771,6 +771,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp json_cases do
     [
       test(
+        "tojson emits its depth marker only beyond ten thousand levels",
+        ~S'[10000,10001] | map(. as $depth | reduce range($depth) as $i (null; [.]) | tojson | contains("<skipped: too deep>"))',
+        [[false, true]]
+      ),
+      test(
         "tojson quotes and escapes strings while tostring passes strings through",
         "[tojson, tostring]",
         [[~S'"quote:\"\n\u0000é💡"', "quote:\"\n\0é💡"], [~S'""', ""]],
