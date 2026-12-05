@@ -2,10 +2,59 @@ defmodule BeamJQ.ValueLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Value
+  alias BeamJQ.{Number, Object, RuntimeError, Value}
 
-  laws "value classification and array length" do
+  laws "value classification, length, and presence" do
     postlude("value_laws")
+    cutoff(&RuntimeError.invalid_type/2)
+    cutoff(&RuntimeError.invalid_has/2)
+    cutoff(&Number.double/1)
+    cutoff(&Enum.fetch/2)
+
+    law(binary_length_counts_bytes(text),
+      requires: is_binary(text),
+      expects: Value.utf8bytelength(text) === {:ok, {:number, byte_size(text)}},
+      proof: ~LEAN"exact binary_byte_count_law text requires"
+    )
+
+    law(object_presence_checks_own_fields(fields, key, order),
+      requires: is_map(fields) and is_binary(key),
+      expects:
+        Value.has(%Object{fields: fields, reverse_keys: order}, key) ===
+          {:ok, is_map_key(fields, key)},
+      proof: ~LEAN"exact ordered_object_has_law fields key order requires"
+    )
+
+    law(plain_object_presence_checks_own_fields(fields, key),
+      requires: is_map(fields) and not is_map_key(fields, :__struct__) and is_binary(key),
+      expects: Value.has(fields, key) === {:ok, is_map_key(fields, key)},
+      proof: ~LEAN"exact plain_object_has_law fields key requires"
+    )
+
+    law(magnitude_of_finite_numbers(value),
+      requires: is_number(value),
+      expects:
+        Number.absolute(value) === abs(value) and
+          Number.absolute({:number, value}) === {:number, abs(value)},
+      proof: ~LEAN"exact numeric_magnitude_law value requires"
+    )
+
+    law(magnitude_of_special_numbers(),
+      expects:
+        Number.absolute({:number, :negative_infinity}) === {:number, :positive_infinity} and
+          Number.absolute({:number, :positive_infinity}) === {:number, :positive_infinity} and
+          Number.absolute({:number, :nan}) === {:number, :nan},
+      proof: ~LEAN"rfl"
+    )
+
+    law(magnitude_clears_decimal_sign(digits, exponent, value),
+      requires: is_binary(digits) and is_number(value),
+      expects:
+        elem(Number.absolute({:decimal, digits, exponent, true, value}), 3) === false and
+          Number.absolute({:decimal, digits, exponent, false, value}) ===
+            {:decimal, digits, exponent, false, value},
+      proof: ~LEAN"exact decimal_magnitude_law digits exponent value requires"
+    )
 
     law(classifies_atomic_values(),
       expects:

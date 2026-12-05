@@ -3312,6 +3312,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp length_cases do
     [
       test(
+        "byte length and object membership preserve Unicode and null bindings",
+        ~S'["é😀\u0000" | utf8bytelength] + [({"é😀": null} | has("é😀"), has("é"))] + [(-12.50 | length)]',
+        [[7, true, false, 12.5]]
+      ),
+      test(
         "array length counts each item regardless of its type or internal nesting",
         "map([type, length])",
         [[["array", 0], ["array", 4]]],
