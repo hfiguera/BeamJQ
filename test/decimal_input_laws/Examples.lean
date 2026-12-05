@@ -1,6 +1,7 @@
 module
 
 public import Elixir.BeamJQ.DecimalInputLawsTest
+public import Lexical
 public import Special
 public import Storage
 public import SourceExamples
@@ -11,6 +12,25 @@ namespace Elixir.BeamJQ.DecimalInputLawsTest
 
 open Lynx (Term)
 open Erlang.erlang Elixir.BeamJQ.Decimal
+
+theorem parser_follows_numeric_or_special_grammar (bytes : List UInt8) :
+    (∃ spelling : DecimalSpelling, spelling.bytes = bytes ∧
+        «parse/1» (decimalBinary bytes) = .ok (parsedValue spelling.result)) ∨
+      decimalSyntax bytes = false ∧ «parse/1» (decimalBinary bytes) = .ok (specialSyntax bytes) := by
+  cases accepted : decimalSyntax bytes
+  · exact .inr ⟨rfl, nondecimal_binaries_follow_the_special_grammar bytes accepted⟩
+  · exact .inl (every_accepted_decimal_builds_its_modeled_cache bytes accepted)
+
+theorem scanner_acceptance_gives_a_decimal_law (source : Term)
+    (required : «scanner_acceptance_gives_a_decimal:requires/1» source = .ok Term.true) :
+    «scanner_acceptance_gives_a_decimal:ensures/1» source = .ok Term.true := by
+  unfold «scanner_acceptance_gives_a_decimal:requires/1» at required
+  obtain ⟨binary, accepted⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp required
+  obtain ⟨spelling, _, parsed⟩ := scanner_accepted_binary_builds_cache source binary accepted
+  obtain ⟨coefficient, exponent, sign, cache, representation⟩ := spelling.result_has_decimal_shape
+  unfold «scanner_acceptance_gives_a_decimal:ensures/1»
+  rw [parsed, representation]
+  rfl
 
 set_option maxRecDepth 4000 in
 theorem normalization_examples : «exponent_drops_leading_zeros_before_saturating:ensures/0» = .ok Term.true := by

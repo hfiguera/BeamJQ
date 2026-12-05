@@ -1176,6 +1176,36 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "decimal spellings split signs, fractions, and padded exponents",
+        ~S'map(try (tonumber | [tostring, (. + 0 | tostring)]) catch "invalid")',
+        [
+          [
+            ["-0.05", "-0.05"],
+            ["1.2E+3", "1200"],
+            ["0E-39", "0"],
+            ["1E+1", "10"],
+            ["0.2", "0.2"],
+            "invalid",
+            "invalid",
+            "invalid",
+            "invalid"
+          ]
+        ],
+        inputs: [
+          [
+            "-.5E-00001",
+            "+12.e+0002",
+            ".0e-00038",
+            "1e+000000000000000001",
+            "2e-000000000000000000000001",
+            "1e+",
+            "1.2.3",
+            ".E2",
+            "١"
+          ]
+        ]
+      ),
+      test(
         "arithmetic rounds parsed decimal coefficients the same way as jq",
         "[.[] | tonumber | [tostring, (. + 0 | tostring)]]",
         [

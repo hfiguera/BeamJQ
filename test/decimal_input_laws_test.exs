@@ -23,6 +23,16 @@ defmodule BeamJQ.DecimalInputLawsTest do
       proof: ~LEAN"exact short_cache_from_source_law cache"
     )
 
+    law(scanner_acceptance_gives_a_decimal(source),
+      requires: is_binary(source) and Decimal.decimal_source?(source),
+      expects:
+        case Decimal.parse(source) do
+          {:ok, {:decimal, _, _, _, _}} -> true
+          _ -> false
+        end,
+      proof: ~LEAN"exact scanner_acceptance_gives_a_decimal_law source requires"
+    )
+
     law(decimal_source_builds_cache(),
       expects:
         {Decimal.parse("0.5"), Decimal.parse("-1e-1000"), Decimal.parse("4e-1147483647"),
