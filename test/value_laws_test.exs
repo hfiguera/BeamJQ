@@ -10,6 +10,7 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.invalid_has/2)
     cutoff(&RuntimeError.invalid_length/1)
+    cutoff(&RuntimeError.invalid_codepoint/1)
     cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&JSON.encode/1)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
@@ -125,6 +126,22 @@ defmodule BeamJQ.ValueLawsTest do
         Value.implode_chunks([{:number, 65.0}, {:number, :nan}, later]) ===
           {:invalid, {:number, :nan}},
       proof: ~LEAN"exact implode_first_invalid_law later"
+    )
+
+    law(implode_joins_the_utf8_chunks_in_input_order(),
+      expects:
+        Value.implode(
+          {:array,
+           [
+             {:number, 65.0},
+             {:number, 233.9},
+             {:number, 55_296.0},
+             {:number, :positive_infinity},
+             {:number, -0.5},
+             {:number, 128_512.0}
+           ]}
+        ) === {:ok, "Aé��\0😀"},
+      proof: ~LEAN"exact implode_join_law"
     )
 
     law(binary_length_counts_bytes(text),

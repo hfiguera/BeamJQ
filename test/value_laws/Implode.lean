@@ -134,6 +134,23 @@ inductive ChunkBits : List Term → List Bool → Prop
       (aligned : bytes.length % 8 = 0) (tail : ChunkBits chunks rest) :
       ChunkBits (ofBits bytes :: chunks) (bytes ++ rest)
 
+theorem ChunkBits.aligned {chunks : List Term} {bits : List Bool} (encoding : ChunkBits chunks bits) :
+    bits.length % 8 = 0 := by
+  induction encoding with
+  | nil => rfl
+  | cons head tail ih => exact alignment_append head ih
+
+theorem iodata_joins_ordered_utf8_chunks {chunks : List Term} {bits : List Bool}
+    (encoding : ChunkBits chunks bits) :
+    «iolist_to_binary/1» (Term.list chunks) = .ok (ofBits bits) := by
+  induction encoding with
+  | nil => rw [empty_binary]; exact iolist_to_binary_nil
+  | @cons bytes rest chunks head tail ih =>
+    rw [byte_aligned_term rest tail.aligned] at ih
+    rw [Term.list, byte_aligned_term bytes head, byte_aligned_term _ (alignment_append head tail.aligned),
+      pack_append_aligned head tail.aligned]
+    exact iolist_to_binary_join _ _ _ _ (iolist_to_binary_binary _) ih
+
 theorem utf8_sequence_has_chunks {values : List Nat} {bits : List Bool}
     (encoding : Utf8Sequence values bits) :
     ∃ chunks, EncodedChunks values chunks ∧ ChunkBits chunks bits := by
@@ -194,6 +211,24 @@ theorem wrapped_numbers_produce_utf8 (values : List ImplodeNumber) :
   obtain ⟨chunks, produced, aligned⟩ := utf8_sequence_has_chunks encoding
   exact ⟨bits, chunks, encoding, aligned, returns_ordered_chunks (inputs_normalize values) produced⟩
 
+def imploded (value : Term) : Term := .tuple #[.atom "ok", value]
+
+theorem implode_joins_a_successful_chunk_result (inputs chunks : List Term) (output : Term)
+    (collected : «implode_chunks/1» (Term.list inputs) = .ok (chunksResult chunks))
+    (joined : «iolist_to_binary/1» (Term.list chunks) = .ok output) :
+    «implode/1» (.tuple #[.atom "array", Term.list inputs]) = .ok (imploded output) := by
+  rw [«implode/1»]
+  cases inputs <;>
+    simp [«implode/1», «is_list/1», Term.list, collected, chunksResult, joined, imploded]
+
+theorem implode_encodes_normalized_scalars (values : List ImplodeNumber) :
+    ∃ bits, Utf8Sequence (values.map ImplodeNumber.scalarValue) bits ∧
+      «implode/1» (.tuple #[.atom "array", Term.list (values.map ImplodeNumber.encode)]) =
+        .ok (imploded (ofBits bits)) := by
+  obtain ⟨bits, chunks, sequence, encoding, collected⟩ := wrapped_numbers_produce_utf8 values
+  exact ⟨bits, sequence, implode_joins_a_successful_chunk_result _ _ _ collected
+    (iodata_joins_ordered_utf8_chunks encoding)⟩
+
 theorem first_invalid_codepoint {inputs : List Term} {codes : List Nat} {chunks : List Term}
     (normalized : ScalarInputs inputs codes) (encoded : EncodedChunks codes chunks)
     (invalidValue : Term) (rest : List Term) (invalid : «codepoint/1» invalidValue = .ok (.atom "invalid")) :
@@ -226,6 +261,31 @@ theorem implode_chunks_law : «implode_builds_ordered_utf8_chunks:ensures/0» = 
   change («implode_chunks/1» (Term.list (fixtureNumbers.map ImplodeNumber.encode)) >>= _) = _
   rw [returns_ordered_chunks (inputs_normalize fixtureNumbers) encoded]
   rfl
+
+private theorem join_byte_arrays (chunks : List ByteArray) :
+    «iolist_to_binary/1» (Term.list (chunks.map binaryKey)) =
+      .ok (binaryKey (chunks.foldr (· ++ ·) ⟨#[]⟩)) := by
+  induction chunks with
+  | nil => exact iolist_to_binary_nil
+  | cons head tail ih =>
+    exact iolist_to_binary_join _ _ _ _ (iolist_to_binary_binary head) ih
+
+private theorem join_fixture_chunks :
+    «iolist_to_binary/1» (Term.list fixtureChunks) =
+      .ok (binaryKey ⟨#[65, 195, 169, 239, 191, 189, 239, 191, 189, 0, 240, 159, 152, 128]⟩) :=
+  join_byte_arrays [⟨#[65]⟩, ⟨#[195, 169]⟩, ⟨#[239, 191, 189]⟩, ⟨#[239, 191, 189]⟩, ⟨#[0]⟩, ⟨#[240, 159, 152, 128]⟩]
+
+theorem implode_join_law : «implode_joins_the_utf8_chunks_in_input_order:ensures/0» = .ok Term.true := by
+  have fixtureScalars : fixtureNumbers.map ImplodeNumber.scalarValue = [65, 233, 65533, 65533, 0, 128512] :=
+    by decide +kernel
+  have encoded : EncodedChunks [65, 233, 65533, 65533, 0, 128512] fixtureChunks :=
+    .cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl .nil)))))
+  rw [← fixtureScalars] at encoded
+  unfold «implode_joins_the_utf8_chunks_in_input_order:ensures/0»
+  change («implode/1» (.tuple #[.atom "array", Term.list (fixtureNumbers.map ImplodeNumber.encode)]) >>= _) = _
+  rw [implode_joins_a_successful_chunk_result _ _ _ (returns_ordered_chunks (inputs_normalize fixtureNumbers) encoded)
+    join_fixture_chunks, Lynx.Except.ok_bind]
+  exact «=:=/2_self» _
 
 theorem implode_first_invalid_law (later : Term) :
     «implode_reports_the_first_invalid_value:ensures/1» later = .ok Term.true := by

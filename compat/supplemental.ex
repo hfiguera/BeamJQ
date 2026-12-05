@@ -1556,6 +1556,15 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["", "abc", "e\u0301é", "👩‍💻🇬🇧", "\0a\n\0"]
       ),
       test(
+        "implode joins numbers at each UTF-8 width boundary into a single binary",
+        "implode",
+        [
+          <<0, 0x7F, 0x80::utf8, 0x7FF::utf8, 0x800::utf8, 0xFFFF::utf8, 0x10000::utf8,
+            0x10FFFF::utf8>>
+        ],
+        inputs: [[0, 0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF]]
+      ),
+      test(
         "nonstring explode and nonarray implode inputs raise the pinned errors",
         "[try explode catch ., try implode catch .]",
         [

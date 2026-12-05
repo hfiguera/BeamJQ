@@ -46,17 +46,6 @@ theorem trailing_boundary_identifies_final_run (values : List Nat) :
       · rw [step]
         simpa using observed
 
-private theorem byte_aligned_term (bits : List Bool) (aligned : bits.length % 8 = 0) :
-    ofBits bits = .bitstring (pack bits) 0 (valid_aligned _) := by
-  unfold ofBits
-  have last : (⟨bits.length % 8, Nat.mod_lt _ (by decide)⟩ : Fin 8) = 0 := Fin.ext aligned
-  congr 1
-
-private theorem alignment_append {left right : List Bool}
-    (l : left.length % 8 = 0) (r : right.length % 8 = 0) :
-    (left ++ right).length % 8 = 0 := by
-  simp [List.length_append, Nat.add_mod, l, r]
-
 private theorem trailing_scan {values : List Nat} {bits : List Bool} (encoding : Utf8Sequence values bits) :
     ∃ kept suffix, bits = kept ++ suffix ∧ kept.length % 8 = 0 ∧
       Utf8Sequence (values.drop ((trailingBoundary values).getD 0)) suffix ∧
@@ -105,24 +94,6 @@ private theorem trailing_scan {values : List Nat} {bits : List Bool} (encoding :
       · intro candidate
         rw [step, scan]
         simp [trailingBoundary, boundary]
-
-private theorem pack_append_aligned {left right : List Bool}
-    (l : left.length % 8 = 0) (r : right.length % 8 = 0) :
-    pack (left ++ right) = pack left ++ pack right := by
-  let lbytes := pack left
-  let rbytes := pack right
-  have joined := append_bits left right
-  rw [byte_aligned_term left l, byte_aligned_term right r,
-    byte_aligned_term _ (alignment_append l r)] at joined
-  have byteJoined :
-      append (.bitstring lbytes 0 (valid_aligned _)) (.bitstring rbytes 0 (valid_aligned _)) =
-        .ok (.bitstring (lbytes ++ rbytes) 0 (valid_aligned _)) := by
-    rcases lbytes with ⟨⟨ls⟩⟩
-    rcases rbytes with ⟨⟨rs⟩⟩
-    exact append_bytes ls rs
-  change append (.bitstring lbytes 0 (valid_aligned _)) (.bitstring rbytes 0 (valid_aligned _)) = _ at joined
-  rw [byteJoined] at joined
-  exact (Term.bitstring.inj (Except.ok.inj joined)).1.symm
 
 private theorem trim_right_at_boundary {values : List Nat} {bits : List Bool}
     (encoding : Utf8Sequence values bits) :
