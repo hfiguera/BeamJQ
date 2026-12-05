@@ -2,7 +2,7 @@ defmodule BeamJQ.ObjectLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Object, Value}
+  alias BeamJQ.{Object, RuntimeError, Value}
 
   # Object.keys/1 reverses this list, so prepending here appends to the exposed order.
   laws "ordered object writes" do
@@ -56,6 +56,22 @@ defmodule BeamJQ.ObjectLawsTest do
           reverse_keys: ["a", "z"]
         }) === {:ok, {:array, ["z", "a"]}},
       proof: ~LEAN"exact ordered_key_law first second"
+    )
+  end
+
+  laws "sorted object keys" do
+    postlude("sorted_key_laws")
+    cutoff(&RuntimeError.invalid_keys/1)
+    cutoff(&Range.new/3)
+    cutoff(&Enum.map/2)
+    cutoff(&Enum.sort/2)
+    termination_suffix(&:lists.mergel/2, ~LEAN"partial_fixpoint", recur: true)
+
+    law(object_keys_sort_text_independently_of_the_values(first, second),
+      expects:
+        Value.keys(%Object{fields: %{"é" => first, "a" => second}, reverse_keys: ["a", "é"]}) ===
+          {:ok, {:array, ["a", "é"]}},
+      proof: ~LEAN"exact sorted_key_law first second"
     )
   end
 

@@ -453,8 +453,8 @@ The time-zone laws verify that fixed UTC zones return a zero offset for every ti
 
 Component translation probes exposed these additional boundaries in Lynx 0.2.0.
 
-- Sorted object `keys` reaches the recursive OTP merge sort through `Enum.sort/1`. A scoped probe translated it with an explicit Lean termination annotation for the mutual recursion in `:lists.mergel/2` and `:lists.rmergel/2`. The ordering proof for that branch remains open. The insertion-order proof covers `keys_unsorted`.
-- Unicode whitespace trimming reaches recursive `String.Break` helpers. The attempted termination annotations for trailing trim exceeded Lean's simplification budget. The literal `split` and UTF-8 scalar proofs use separate string operations.
+- Sorted object `keys` reaches the recursive OTP merge sort through `Enum.sort/1`. A scoped law verifies sorting the keys `"a"` and `"é"` with arbitrary field values and either map enumeration order. It uses an explicit Lean termination annotation for the mutual recursion in `:lists.mergel/2` and `:lists.rmergel/2`. General correctness for arbitrary key lists still needs a proof. The insertion-order proof covers `keys_unsorted`.
+- Unicode whitespace trimming reaches recursive `String.Break` helpers. The attempted termination annotations for trailing trim exceeded Lean's simplification budget. A scoped leading-trim probe also exceeded ExUnit's default verification timeout. The literal `split` and UTF-8 scalar proofs use separate string operations.
 - Decimal comparison reaches native regex during bare-number conversion. A scoped probe with prebuilt decimal values reached a termination obligation in `Decimal.ordering_key/1`, then reached a native binary primitive through `String.trim_trailing/2` after narrowing the unrelated branches. High-precision arithmetic conversion still needs its own proof.
 - The JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The encoder also uses the opaque binary join described in the `implode` proof.
 

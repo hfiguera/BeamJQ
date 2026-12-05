@@ -3568,6 +3568,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp keys_cases do
     [
       test(
+        "sorted keys compare ASCII and multibyte names regardless of their values",
+        ~S'{"é": null, a: [false]} | keys',
+        [["a", "é"]]
+      ),
+      test(
         "keys yields every array index, including positions containing null",
         "keys",
         [[0, 1, 2]],
