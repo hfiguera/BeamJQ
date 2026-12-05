@@ -57,6 +57,15 @@ defmodule BeamJQ.Evaluator.Core do
     {key, Map.fetch!(fields, key), [resume | pending]}
   end
 
+  def object_key_frame(value_filter, object, members, original),
+    do: {:object_key, value_filter, object, members, original}
+
+  def object_value_step(key, value_filter, object, members, original, pipeline) do
+    frame = {:object_value, key, object, members, original}
+    value_filter = if value_filter === :shorthand, do: {:access, key}, else: value_filter
+    {value_filter, original, [frame | pipeline]}
+  end
+
   def schedule_recursion(step, current, pipeline, pending, context) do
     explore = {step, current, [{:recurse, step} | pipeline], context}
     {current, [explore | pending]}

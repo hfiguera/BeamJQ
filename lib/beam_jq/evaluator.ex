@@ -916,9 +916,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
-    field = {:object_value, key, object, members, current}
-    value = if value == :shorthand, do: {:access, key}, else: value
-    subexpression(value, current, [field | pipeline], state)
+    {filter, original, continuation} =
+      Core.object_value_step(key, value, object, members, current, pipeline)
+
+    subexpression(filter, original, continuation, state)
   end
 
   defp emit(value, [{:object_value, key, object, members, current} | pipeline], state)
@@ -1245,7 +1246,7 @@ defmodule BeamJQ.Evaluator do
     do: emit_changed(object, pipeline, state)
 
   defp build_object([{key, value} | members], object, current, pipeline, state) do
-    field = {:object_key, value, object, members, current}
+    field = Core.object_key_frame(value, object, members, current)
     subexpression(key, current, [field | pipeline], state)
   end
 

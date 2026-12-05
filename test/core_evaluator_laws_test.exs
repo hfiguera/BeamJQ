@@ -8,6 +8,23 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(object_constructor_preserves_original(key, filter, object, members, original, pipeline),
+      requires: filter !== :shorthand,
+      expects:
+        Core.object_key_frame(filter, object, members, original) ===
+          {:object_key, filter, object, members, original} and
+          Core.object_value_step(key, filter, object, members, original, pipeline) ===
+            {filter, original, [{:object_value, key, object, members, original} | pipeline]},
+      proof: ~LEAN"exact object_constructor_frame_law _ _ _ _ _ _ requires"
+    )
+
+    law(object_shorthand_reads_computed_key(key, object, members, original, pipeline),
+      expects:
+        Core.object_value_step(key, :shorthand, object, members, original, pipeline) ===
+          {{:access, key}, original, [{:object_value, key, object, members, original} | pipeline]},
+      proof: ~LEAN"exact object_shorthand_frame_law _ _ _ _ _"
+    )
+
     law(object_keys_read_in_insertion_order(first, second),
       expects:
         BeamJQ.Object.keys(%BeamJQ.Object{reverse_keys: [second, first]}) === [first, second],

@@ -5816,6 +5816,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [0, 5, 6]
       ),
       test(
+        "computed object keys and values share input across overwritten fields",
+        "{(input, input): (input, input), k: input} | .[]",
+        [2, 4, 5, 6, 7, 8],
+        inputs: [nil, "k", 1, 2, 3, 4, "b", 5, 6, 7, 8]
+      ),
+      test(
         "each object field can take from the same source",
         "{a: inputs, b: inputs}",
         [%{"a" => 1, "b" => 2}, %{"a" => 1, "b" => 3}],

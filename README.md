@@ -363,6 +363,8 @@ The array iteration cursor proof covers finite arrays of any length. It yields e
 
 The constructed-object cursor visits the stored insertion-order keys and reads each corresponding field exactly once. The `map` lowering and finite trace proof connect ordered iteration to per-element filter results. Every result is kept in order, and the next element receives the input cursor left by the preceding element.
 
+The object constructor frame laws keep the original input for both computed keys and values. For finite key and value traces that complete successfully, the constructor model finishes each value branch and its remaining members before backtracking. This gives the ordered cross product and threads a single input cursor through all branches. The ordered object write laws cover repeated keys. A pinned jq case exercises both properties together with computed keys and values that call `input`.
+
 The recursion scheduling proof verifies that a node is emitted before the step filter runs. Given a finite model of the step filter's ordered children, the traversal visits each subtree before the next sibling and preserves the caller's pending work.
 
 The `any` and `all` laws verify the decision over a finite trace of predicate results and errors. Each quantifier returns on its first decisive value or error, leaving later events unexamined. With no decisive event, `any` returns false and `all` returns true.
