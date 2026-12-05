@@ -5,13 +5,13 @@ defmodule BeamJQ.ArithmeticLawsTest do
   alias BeamJQ.{Comparison, Decimal, Flatten, Number, Object, Operators, RuntimeError, Value}
   alias BeamJQ.Evaluator.{Core, FlattenWorklist, Limit, Search}
 
+  @compile {:no_warn_undefined, {Flatten, :decrease, 1}}
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
-    cutoff(&Decimal.rounded_arithmetic_value/3)
 
     # Bounded array flatten uses the numeric subtraction branch.
     cutoff(&Comparison.compare_objects/4)
-    cutoff(&Decimal.compare/2)
+    cutoff(&Decimal.from_float/1)
     cutoff(&:erts_debug.same/2)
     cutoff(&RuntimeError.invalid_iteration/1)
     cutoff(&RuntimeError.invalid_arithmetic/3)
@@ -27,6 +27,9 @@ defmodule BeamJQ.ArithmeticLawsTest do
     cutoff(&Operators.merge_objects/3)
     cutoff(&:binary.copy/2)
 
+    termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.drop_leading_zeros/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&Flatten.run/2, ~LEAN"partial_fixpoint")
@@ -65,6 +68,16 @@ defmodule BeamJQ.ArithmeticLawsTest do
           {:ok, {:array, [{:number, number}]}},
       proof:
         ~LEAN"exact ⟨1, fun fuel enough => production_infinite_forest_law fuel enough number⟩"
+    )
+
+    law(decimal_depth_compares_exactly_before_rounding_for_subtraction(cache),
+      expects:
+        {Flatten.depth_order({:decimal, "1", -1000, true, -0.0}),
+         Flatten.decrease({:decimal, "0", -1000, true, cache}),
+         Flatten.decrease({:decimal, "1", -1000, false, 0.0}),
+         Flatten.decrease({:decimal, "123456789123456789", 1000, false, cache})} ===
+          {:lt, :leaf, {:ok, {:number, -1.0}}, {:ok, {:number, :positive_infinity}}},
+      proof: ~LEAN"exact ⟨0, fun fuel _ => exact_decimal_depth_law fuel cache⟩"
     )
 
     law(ordinary_finite_arithmetic(operation, left, right),

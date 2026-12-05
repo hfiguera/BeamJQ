@@ -79,6 +79,14 @@ theorem long_decimal_double (kept : List UInt8) (next : UInt8) (remaining : List
     exponent negative cache) >>= «double/1») = _
   rw [long_decimal_conversion _ _ _ _ _ _ precision valid, Lynx.Except.ok_bind, stored_double]
 
+theorem short_decimal_double (digits : List UInt8) (exponent : Int) (negative : Bool) (cache : Term)
+    (short : digits.length ≤ 17) :
+    «double/1» (cachedDecimal digits exponent negative cache) = «double/1» cache := by
+  conv => lhs; rw [«double/1».eq_def]
+  change (Elixir.BeamJQ.Decimal.«arithmetic_value/1» (cachedDecimal digits exponent negative cache)
+    >>= «double/1») = _
+  rw [short_decimal_uses_cache _ _ _ _ short, Lynx.Except.ok_bind]
+
 structure LongDecimal where
   kept : List UInt8
   next : UInt8

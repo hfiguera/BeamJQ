@@ -2891,6 +2891,21 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[1, [2]]]]
       ),
       test(
+        "flatten compares exact decimals before rounding the decrement",
+        "[flatten(-0.00000000000000000000), flatten(1.23456789123456789e-1000), flatten(0.999999999999999995), flatten(1.00000000000000015), flatten(1.23456789123456789e1000), (try flatten(-1.23456789123456789e-1000) catch .)]",
+        [
+          [
+            [[[1], [2]]],
+            [1, 2],
+            [[1], [2]],
+            [1, 2],
+            [1, 2],
+            "flatten depth must not be negative"
+          ]
+        ],
+        inputs: [[[[1], [2]]]]
+      ),
+      test(
         "flatten rejects negative depths and fails subtraction only at a nested array",
         ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
         [

@@ -34,7 +34,7 @@ private theorem decimal_text_value (n : Nat) : digitValue (decimalText n) = n :=
   rw [decimal_text_bytes]
   exact decimalBytes_value n
 
-private theorem encode_natural (n : Nat) :
+theorem encode_natural (n : Nat) :
     «integer_to_binary/1» (.integer n) = .ok (coefficient (decimalText n)) := by
   simp only [«integer_to_binary/1», String.toUTF8_eq_toByteArray, Int.toString_eq_repr,
     Int.repr_eq_ite, Int.natCast_nonneg, ite_true, Int.toNat_natCast]
@@ -44,6 +44,9 @@ private theorem encode_natural (n : Nat) :
   have sameTerm (a b : ByteArray) (va : Valid a 0) (vb : Valid b 0) (equal : a = b) :
       Term.bitstring a 0 va = Term.bitstring b 0 vb := by subst b; rfl
   exact congrArg Except.ok (sameTerm _ _ _ _ same)
+
+theorem decimal_text_zero : decimalText 0 = [48] := by
+  rw [decimal_text_bytes, decimalBytes_zero]
 
 private theorem read_coefficient (digits : List UInt8) (nonempty : digits ≠ [])
     (valid : DecimalDigits digits) :
@@ -74,6 +77,16 @@ def roundedCoefficient (kept : List UInt8) (next : UInt8) (remaining : List UInt
   if roundsUp n next.toNat remaining then n + 1 else n
 
 def shiftedExponent (exponent : Int) (discarded : List UInt8) : Int := exponent + discarded.length + 1
+
+theorem short_decimal_uses_cache (digits : List UInt8) (exponent : Int) (negative : Bool) (cache : Term)
+    (short : digits.length ≤ 17) :
+    «arithmetic_value/1» (cachedDecimal digits exponent negative cache) = .ok cache := by
+  have count := coefficient_bytes digits
+  have within : ¬ (17 : Int) < (digits.length : Int) := by omega
+  have bytes : «is_binary/1» (coefficient digits) = .ok Term.true := rfl
+  unfold «arithmetic_value/1» cachedDecimal
+  simp [bytes, count, «>/2_integers», within, Term.true, Term.false,
+    Lynx.Except.andAlso, «value/1»]
 
 theorem long_decimal_uses_rounded_coefficient (kept : List UInt8) (next : UInt8) (remaining : List UInt8)
     (exponent : Int) (negative : Bool) (cache : Term)
