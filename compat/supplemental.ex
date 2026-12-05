@@ -509,6 +509,27 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2, 3]]
       ),
       test(
+        "generator wrappers preserve first errors, fractional counts, and original types",
+        ~S'[isempty((null,error("unread"))),isempty(empty),(try isempty(error("early")) catch .),(try skip(-1;error("unread")) catch .),[skip(1.5;range(5))], [null,false,0,[],{}, "" | arrays,objects,booleans,numbers,strings]]',
+        [
+          [
+            false,
+            true,
+            "early",
+            "skip doesn't support negative count",
+            [1, 2, 3, 4],
+            [false, 0, [], %{}, ""]
+          ]
+        ]
+      ),
+      test(
+        "isempty reads one value and a zero skip count forwards the remaining generator",
+        "[isempty(inputs),input], [skip(0;inputs)]",
+        [[false, 20], [30]],
+        null_input: true,
+        inputs: [10, 20, 30]
+      ),
+      test(
         "reverse handles nested and empty arrays and preserves fallback behavior",
         ~S'[([{"x":1},null,[3],"z"] | reverse), ([] | reverse), (null | reverse), ("text" | try reverse catch .)]',
         [[["z", [3], nil, %{"x" => 1}], [], [], "Cannot index string with number (3)"]]

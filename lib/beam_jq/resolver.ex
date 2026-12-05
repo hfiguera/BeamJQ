@@ -78,6 +78,34 @@ defmodule BeamJQ.Resolver do
     {:bind, count_slot, :identity, {:pipe, {:literal, nil}, {:pipe, stream, truncate}}}
   end
 
+  def isempty_filter(generator) do
+    {:first, {:comma, [{:pipe, generator, {:literal, false}}, {:literal, true}]}}
+  end
+
+  def skip_filter(count_filter, count_slot, generator, item_slot) do
+    count = {:variable, count_slot}
+    zero = {:literal, {:decimal, "0", 0, false, 0}}
+    one = {:literal, {:decimal, "1", 0, false, 1}}
+    decrement = {:binary, :subtract, :identity, one}
+    remaining = {:conditional, {:binary, :lt, :identity, zero}, {:variable, item_slot}, :empty}
+    skip_prefix = {:fold, generator, item_slot, count, decrement, {:foreach, remaining}}
+    invalid_count = {:raise, {:literal, "skip doesn't support negative count"}}
+    nonpositive = {:conditional, {:binary, :eq, count, zero}, generator, invalid_count}
+
+    {:bind, count_slot, count_filter,
+     {:conditional, {:binary, :gt, count, zero}, skip_prefix, nonpositive}}
+  end
+
+  def type_selector_filter(type), do: select_filter({:binary, :eq, :type, {:literal, type}})
+
+  @type_selectors %{
+    "arrays" => "array",
+    "objects" => "object",
+    "booleans" => "boolean",
+    "numbers" => "number",
+    "strings" => "string"
+  }
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -527,6 +555,19 @@ defmodule BeamJQ.Resolver do
       truncate_stream_filter(stream, make_ref(), make_ref())
     end)
   end
+
+  defp resolve_builtin({"isempty", 1}, arguments) do
+    lower_library(arguments, fn [generator] -> isempty_filter(generator) end)
+  end
+
+  defp resolve_builtin({"skip", 2}, arguments) do
+    lower_library(arguments, fn [count, generator] ->
+      skip_filter(count, make_ref(), generator, make_ref())
+    end)
+  end
+
+  defp resolve_builtin({name, 0}, []) when is_map_key(@type_selectors, name),
+    do: {:ok, type_selector_filter(:erlang.map_get(name, @type_selectors))}
 
   defp resolve_builtin(signature, arguments) do
     with :error <- Map.fetch(@builtins, signature),
