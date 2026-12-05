@@ -62,6 +62,41 @@ defmodule BeamJQ.OptionLawsTest do
           ],
       proof: ~LEAN"exact explicit_stream_overrides ambient zone null_input on_error"
     )
+
+    law(compiler_preserves_all_explicit_options(paths, source, named, positional),
+      expects:
+        BeamJQ.compile_options!(
+          source_name: source,
+          arguments: positional,
+          module_paths: paths,
+          bindings: named
+        ) === [source_name: source, arguments: positional, module_paths: paths, bindings: named],
+      proof: ~LEAN"exact all_compile_overrides paths source named positional"
+    )
+
+    law(stream_preserves_all_explicit_options(zone, input, on_error, null_input, debug, stderr),
+      expects:
+        BeamJQ.stream_options!(
+          [
+            on_stderr: stderr,
+            input_filename: input,
+            on_debug: debug,
+            null_input: null_input,
+            time_zone: zone,
+            on_error: on_error
+          ],
+          :ambient_zone
+        ) ===
+          [
+            on_stderr: stderr,
+            input_filename: input,
+            on_debug: debug,
+            null_input: null_input,
+            time_zone: zone,
+            on_error: on_error
+          ],
+      proof: ~LEAN"exact all_stream_overrides zone input on_error null_input debug stderr"
+    )
   end
 
   laws "public stream option values" do

@@ -50,4 +50,26 @@ theorem explicit_stream_overrides (ambient zone nullInput onError : Term) :
   rw [normalized, Lynx.Except.ok_bind]
   exact «=:=/2_self» _
 
+theorem all_compile_overrides (paths source named positional : Term) :
+    «compiler_preserves_all_explicit_options:ensures/4» paths source named positional =
+      .ok Term.true := by
+  let options := Term.list [option "source_name" source, option "arguments" positional,
+    option "module_paths" paths, option "bindings" named]
+  have normalized : «compile_options!/1» options = .ok options := by cbv
+  change («compile_options!/1» options >>= fun result => «=:=/2» result options) = _
+  rw [normalized, Lynx.Except.ok_bind]
+  exact «=:=/2_self» _
+
+theorem all_stream_overrides (zone input onError nullInput debug stderr : Term) :
+    «stream_preserves_all_explicit_options:ensures/6» zone input onError nullInput debug stderr =
+      .ok Term.true := by
+  let options := Term.list [option "on_stderr" stderr, option "input_filename" input,
+    option "on_debug" debug, option "null_input" nullInput, option "time_zone" zone,
+    option "on_error" onError]
+  have normalized : «stream_options!/2» options (.atom "ambient_zone") = .ok options := by cbv
+  change («stream_options!/2» options (.atom "ambient_zone") >>= fun result =>
+    «=:=/2» result options) = _
+  rw [normalized, Lynx.Except.ok_bind]
+  exact «=:=/2_self» _
+
 end Elixir.BeamJQ.OptionLawsTest
