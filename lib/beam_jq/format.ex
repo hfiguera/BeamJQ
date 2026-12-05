@@ -6,6 +6,8 @@ defmodule BeamJQ.Format do
 
   @html %{?& => "&amp;", ?< => "&lt;", ?> => "&gt;", ?' => "&apos;", ?" => "&quot;"}
   @tsv %{?\t => "\\t", ?\r => "\\r", ?\n => "\\n", ?\\ => "\\\\"}
+  @csv %{?" => "\"\""}
+  @shell %{?' => "'\\''"}
   @invalid_uri ~r/%(?![0-9A-Fa-f]{2})/
   @base64_digits ~r/\A[A-Za-z0-9+\/]*\z/
 
@@ -17,6 +19,7 @@ defmodule BeamJQ.Format do
   def run("base64d", value), do: decode_base64(as_text(value))
 
   def run(name, {:array, items}) when name in ["csv", "tsv", "sh"], do: row(items, name)
+  def run(name, items) when name in ["csv", "tsv", "sh"] and is_list(items), do: row(items, name)
   def run("sh", value), do: row([value], "sh")
 
   def run(name, value) when name in ["csv", "tsv"],
@@ -94,9 +97,12 @@ defmodule BeamJQ.Format do
   defp field(value, "sh"), do: type_error(value, "can not be escaped for shell")
   defp field(value, _format), do: type_error(value, "is not valid in a csv row")
 
-  defp quote_field(value, "csv"), do: "\"" <> String.replace(value, "\"", "\"\"") <> "\""
+  defp quote_field(value, "csv"), do: quote(value, ?", @csv)
   defp quote_field(value, "tsv"), do: escape(value, @tsv)
-  defp quote_field(value, "sh"), do: "'" <> String.replace(value, "'", "'\\''") <> "'"
+  defp quote_field(value, "sh"), do: quote(value, ?', @shell)
+
+  defp quote(value, delimiter, replacements),
+    do: <<delimiter, escape(value, replacements)::binary, delimiter>>
 
   defp separator("csv"), do: ","
   defp separator("tsv"), do: "\t"

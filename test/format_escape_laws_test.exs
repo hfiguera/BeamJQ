@@ -17,7 +17,6 @@ defmodule BeamJQ.FormatEscapeLawsTest do
     cutoff(&URI.encode/2)
     cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.invalid_type/2)
-    cutoff(&String.replace/3)
     cutoff(&String.Chars.to_string/1)
 
     law(html_and_tsv_escape_bytes_without_reescaping_replacements(),
@@ -25,6 +24,13 @@ defmodule BeamJQ.FormatEscapeLawsTest do
         {Format.run("html", "é<&>\"'&amp;\0"), Format.quote_field("😀\t\n\r\\x\0", "tsv")} ===
           {{:ok, "é&lt;&amp;&gt;&quot;&apos;&amp;amp;\\0"}, "😀\\t\\n\\r\\\\x\\0"},
       proof: ~LEAN"exact escape_examples"
+    )
+
+    law(csv_and_shell_quote_strings_and_escape_nul(),
+      expects:
+        {Format.quote_field("é\0\"'", "csv"), Format.quote_field("é\0\"'", "sh")} ===
+          {"\"é\\0\"\"'\"", "'é\\0\"'\\'''"},
+      proof: ~LEAN"exact quote_examples"
     )
   end
 end

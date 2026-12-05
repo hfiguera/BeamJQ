@@ -631,6 +631,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["é<&>\"'&amp;\0", "😀\t\n\r\\x\0"]]
       ),
       test(
+        "CSV and shell quote their delimiters and spell embedded NUL as backslash zero",
+        "[@csv, @sh]",
+        [["\"é\\0\"\"'\"", "'é\\0\"'\\'''"]],
+        inputs: [["é\0\"'"]]
+      ),
+      test(
         "URI and base64 encoding round trip UTF-8 text",
         "[@uri,(@uri|@urid),@base64,(@base64|@base64d)]",
         [["a%20b%2F%26%C3%A9%F0%9F%92%A1", "a b/&é💡", "YSBiLybDqfCfkqE=", "a b/&é💡"]],
