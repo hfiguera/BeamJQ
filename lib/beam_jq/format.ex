@@ -78,8 +78,10 @@ defmodule BeamJQ.Format do
 
   defp row(items, format), do: row(items, format, [])
 
-  defp row([], format, fields),
-    do: {:ok, fields |> Enum.reverse() |> Enum.join(separator(format))}
+  defp row([], format, fields) do
+    fields = :lists.join(separator(format), :lists.reverse(fields, []))
+    {:ok, IO.iodata_to_binary(fields)}
+  end
 
   defp row([value | rest], format, fields) do
     case field(value, format) do

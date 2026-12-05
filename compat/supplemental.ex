@@ -637,6 +637,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["é\0\"'"]]
       ),
       test(
+        "table formats retain leading and trailing empty fields for raw and constructed arrays",
+        "[@csv, @tsv, ([.[]] | @csv), ([.[]] | @tsv)]",
+        [[",\"é\\0\",", "\té\\0\t", ",\"é\\0\",", "\té\\0\t"]],
+        inputs: [[nil, "é\0", nil]]
+      ),
+      test(
         "URI and base64 encoding round trip UTF-8 text",
         "[@uri,(@uri|@urid),@base64,(@base64|@base64d)]",
         [["a%20b%2F%26%C3%A9%F0%9F%92%A1", "a b/&é💡", "YSBiLybDqfCfkqE=", "a b/&é💡"]],
