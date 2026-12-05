@@ -3885,6 +3885,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp length_cases do
     [
       test(
+        "length counts scalars separately from UTF-8 bytes and preserves decimal magnitude",
+        ~S'[("é💡"|length), ("é💡"|utf8bytelength), (-1e1000|length|tostring), (-1e1000|abs|tostring)]',
+        [[2, 6, "1E+1000", "1E+1000"]]
+      ),
+      test(
         "length agrees with explode on scalars and counts only distinct object fields",
         ~S'[("e\u0301\u0000😀" | [length, (explode | length), utf8bytelength]), ({a: 1, a: null, b: false} | [length, keys])]',
         [[[4, 4, 8], [2, ["a", "b"]]]]

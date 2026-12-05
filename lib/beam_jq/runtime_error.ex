@@ -92,7 +92,9 @@ defmodule BeamJQ.RuntimeError do
   def invalid_negation(value), do: %__MODULE__{message: "#{describe(value)} cannot be negated"}
 
   @doc false
-  def invalid_length(value), do: %__MODULE__{message: "#{describe(value)} has no length"}
+  def invalid_length(false), do: %__MODULE__{message: "boolean (false) has no length"}
+  def invalid_length(true), do: %__MODULE__{message: "boolean (true) has no length"}
+  def invalid_length(value), do: %__MODULE__{message: describe(value) <> " has no length"}
 
   @doc false
   def invalid_keys(value), do: %__MODULE__{message: "#{describe(value)} has no keys"}
