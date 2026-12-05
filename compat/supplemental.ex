@@ -6020,6 +6020,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[true, true, true, true]]
       ),
       test(
+        "object ordering scans sorted fields only after all key names match",
+        ~S'[({"é":1000,"z":11,"a":10} < {"😀":-1000,"a":0,"é":0}), ({"é":{"v":[0]},"z":-100,"a":true} < {"a":true,"z":100,"é":{"v":[-1]}}), ({"z":0,"é":{"v":[0]},"a":true} > {"é":{"v":[-1]},"a":true,"z":0})]',
+        [[true, true, true]]
+      ),
+      test(
         "a mixed integer and computed-number tie defers to the next nested array element",
         "[[null,[9007199254740993,0]] < [null,[9007199254740992+0,1]], [null,[9007199254740992+0,0]] < [null,[9007199254740993,1]], [null,[9007199254740993]] > [null,[9007199254740992]], [null,[-9007199254740993]] >= [null,[-9007199254740992+0]]]",
         [[true, true, true, true]]

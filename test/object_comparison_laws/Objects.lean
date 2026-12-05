@@ -168,28 +168,59 @@ theorem object_key_lists_compare_lexicographically (left right : List ByteArray)
   rw [afterDepth, Lynx.Except.ok_bind]
   exact key_array_compare left right (depth + 1) (by omega)
 
+theorem compares_objects_after_sorting (left right leftFields rightFields leftKeys rightKeys
+    sortedLeft sortedRight : Term) (depth : Int) (fits : ¬10000 < depth)
+    (leftRank : «rank/1» left = .ok (.integer 6))
+    (rightRank : «rank/1» right = .ok (.integer 6))
+    (actualLeft : Elixir.BeamJQ.Object.«fields/1» left = .ok leftFields)
+    (actualRight : Elixir.BeamJQ.Object.«fields/1» right = .ok rightFields)
+    (keysLeft : Erlang.maps.«keys/1» leftFields = .ok leftKeys)
+    (keysRight : Erlang.maps.«keys/1» rightFields = .ok rightKeys)
+    (sortLeft : Elixir.Enum.«sort/1» leftKeys = .ok sortedLeft)
+    (sortRight : Elixir.Enum.«sort/1» rightKeys = .ok sortedRight) :
+    «compare/4» left right (.integer depth) orderMode =
+      «compare_object_members/6» sortedLeft sortedRight leftFields rightFields (.integer (depth + 1)) orderMode := by
+  rw [comparison_dispatch _ _ _ _ leftRank rightRank fits, «same_type/5».eq_def]
+  change («shared_container?/3» left right orderMode >>= _) = _
+  have separate : «shared_container?/3» left right orderMode = .ok Term.false := rfl
+  rw [separate, Lynx.Except.ok_bind]
+  change (Elixir.BeamJQ.Object.«fields/1» left >>= _) = _
+  rw [actualLeft, Lynx.Except.ok_bind, actualRight, Lynx.Except.ok_bind]
+  have nextDepth : «+/2» (.integer depth) (.integer 1) = .ok (.integer (depth + 1)) := rfl
+  change («+/2» (.integer depth) (.integer 1) >>= _) = _
+  rw [nextDepth, Lynx.Except.ok_bind, «compare_objects/4».eq_def]
+  simp only [keysLeft, keysRight, sortLeft, sortRight, Lynx.Except.ok_bind]
+
+theorem object_comparison_uses_lexicographic_keys_and_field_scan (left right : Term)
+    (leftFields rightFields leftKeys rightKeys : Term) (sortedLeft sortedRight : List ByteArray) (depth : Int)
+    (fits : depth + 1 < 10000)
+    (leftRank : «rank/1» left = .ok (.integer 6))
+    (rightRank : «rank/1» right = .ok (.integer 6))
+    (actualLeft : Elixir.BeamJQ.Object.«fields/1» left = .ok leftFields)
+    (actualRight : Elixir.BeamJQ.Object.«fields/1» right = .ok rightFields)
+    (keysLeft : Erlang.maps.«keys/1» leftFields = .ok leftKeys)
+    (keysRight : Erlang.maps.«keys/1» rightFields = .ok rightKeys)
+    (sortLeft : Elixir.Enum.«sort/1» leftKeys = .ok (.list (sortedLeft.map binaryKey)))
+    (sortRight : Elixir.Enum.«sort/1» rightKeys = .ok (.list (sortedRight.map binaryKey))) :
+    let keysOrder := keyListOrder sortedLeft sortedRight
+    «compare/4» left right (.integer depth) orderMode =
+      if keysOrder = .eq then
+        «compare_fields/5» (.list (sortedLeft.map binaryKey)) leftFields rightFields (.integer (depth + 1)) orderMode
+      else .ok (orderAtom keysOrder) := by
+  rw [compares_objects_after_sorting left right leftFields rightFields leftKeys rightKeys _ _ depth (by omega)
+    leftRank rightRank actualLeft actualRight keysLeft keysRight sortLeft sortRight,
+    «compare_object_members/6».eq_def, object_key_lists_compare_lexicographically _ _ _ fits,
+    Lynx.Except.ok_bind]
+  cases keyListOrder sortedLeft sortedRight <;> rfl
+
 private theorem compares_singletons (leftKey rightKey left right : Term)
     (plain : Elixir.BeamJQ.Object.«fields/1» (oneField leftKey left) = .ok (oneField leftKey left)) :
     «compare_bounded/2» (oneField leftKey left) (orderedOneField rightKey right) =
       «compare_object_members/6» (.list [leftKey]) (.list [rightKey])
         (oneField leftKey left) (oneField rightKey right) (.integer 1) orderMode := by
-  unfold «compare_bounded/2»
-  have plainRank : «rank/1» (oneField leftKey left) = .ok (.integer 6) := rfl
-  have orderedRank : «rank/1» (orderedOneField rightKey right) = .ok (.integer 6) := rfl
-  change «compare/4» (oneField leftKey left) (orderedOneField rightKey right) (.integer 0) orderMode = _
-  rw [comparison_dispatch _ _ _ _ plainRank orderedRank (by decide), «same_type/5».eq_def]
-  change («shared_container?/3» (oneField leftKey left) (orderedOneField rightKey right) orderMode >>= _) = _
-  have separate : «shared_container?/3» (oneField leftKey left) (orderedOneField rightKey right)
-      orderMode = .ok Term.false := rfl
-  rw [separate, Lynx.Except.ok_bind]
-  have ordered : Elixir.BeamJQ.Object.«fields/1» (orderedOneField rightKey right) =
-      .ok (oneField rightKey right) := rfl
-  change (Elixir.BeamJQ.Object.«fields/1» (oneField leftKey left) >>= _) = _
-  rw [plain, Lynx.Except.ok_bind, ordered, Lynx.Except.ok_bind]
-  change «compare_objects/4» (oneField leftKey left) (oneField rightKey right) (.integer 1) orderMode = _
-  rw [«compare_objects/4».eq_def]
-  simp only [one_field_keys, Lynx.Except.ok_bind]
-  rw [sort_single_key leftKey, Lynx.Except.ok_bind, sort_single_key rightKey, Lynx.Except.ok_bind]
+  exact compares_objects_after_sorting _ _ _ _ _ _ _ _ 0 (by decide) rfl rfl plain rfl
+    (one_field_keys leftKey left) (one_field_keys rightKey right)
+    (sort_single_key leftKey) (sort_single_key rightKey)
 
 private theorem one_key_order {leftKey rightKey result : Term}
     (compared : «compare/4» leftKey rightKey (.integer 2) orderMode = .ok result) :
