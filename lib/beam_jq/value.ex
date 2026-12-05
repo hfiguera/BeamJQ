@@ -92,12 +92,25 @@ defmodule BeamJQ.Value do
   def string_predicate(name, _string, _pattern),
     do: {:error, RuntimeError.from_value("#{name}() requires string inputs")}
 
-  def trim(:both, string) when is_binary(string), do: {:ok, String.trim(string)}
-  def trim(:left, string) when is_binary(string), do: {:ok, String.trim_leading(string)}
+  def trim(:both, string) when is_binary(string),
+    do: {:ok, String.trim_trailing(trim_left(string))}
+
+  def trim(:left, string) when is_binary(string), do: {:ok, trim_left(string)}
   def trim(:right, string) when is_binary(string), do: {:ok, String.trim_trailing(string)}
 
   def trim(_direction, _value),
     do: {:error, RuntimeError.from_value("trim input must be a string")}
+
+  defp trim_left(<<codepoint::utf8, rest::binary>> = string) do
+    if whitespace?(codepoint), do: trim_left(rest), else: string
+  end
+
+  defp trim_left(string), do: string
+
+  defp whitespace?(codepoint) do
+    codepoint in 0x09..0x0D or codepoint in 0x2000..0x200A or
+      codepoint in [0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000]
+  end
 
   def explode(string) when is_binary(string) do
     codepoints = for <<codepoint::utf8 <- string>>, do: {:number, codepoint}

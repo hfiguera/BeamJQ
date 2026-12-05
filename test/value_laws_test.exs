@@ -12,12 +12,19 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.invalid_length/1)
     cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&JSON.encode/1)
+    cutoff(&String.trim_trailing/1)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Value.trim_left/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
 
     law(boolean_conversion_accepts_both_boolean_strings(),
       expects: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}
+    )
+
+    law(ltrim_preserves_the_empty_binary(),
+      expects: Value.trim(:left, "") === {:ok, ""},
+      proof: ~LEAN"exact leading_trim_law"
     )
 
     law(boolean_conversion_reports_the_invalid_value(value),

@@ -1702,6 +1702,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["\u2028👩‍💻\u00A0\t café\u2029"]
       ),
       test(
+        "ltrim stops at the first non-whitespace scalar",
+        "ltrim",
+        ["é\u3000", "\u200B ", ""],
+        inputs: ["\u0085\u2009é\u3000", "\u200B ", "\u00A0\t"]
+      ),
+      test(
         "all whitespace trimmers reject nonstring inputs with the same error",
         "[try trim catch ., try ltrim catch ., try rtrim catch .]",
         List.duplicate(List.duplicate("trim input must be a string", 3), 5),

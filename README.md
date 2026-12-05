@@ -470,7 +470,7 @@ The time-zone laws verify that fixed UTC zones return a zero offset for every ti
 
 Component translation probes exposed these additional boundaries in Lynx 0.2.0.
 
-- Unicode whitespace trimming reaches recursive `String.Break` helpers. The attempted termination annotations for trailing trim exceeded Lean's simplification budget. A scoped leading-trim probe also exceeded ExUnit's default verification timeout. The literal `split` and UTF-8 scalar proofs use separate string operations.
+- The `ltrim` proof follows the production UTF-8 scanner for any finite sequence of Unicode scalars. It removes the maximal leading run from jq's whitespace set and preserves the remaining bytes. Trailing trim still reaches recursive `String.Break` helpers whose termination annotations exceeded Lean's simplification budget.
 - Constructing decimal coefficients during bare-number comparison and number parsing still reaches native regex. The decimal comparison and arithmetic proofs start from stored coefficients. The arithmetic conversion uses `:erlang.binary_to_float/1`, which Lynx models.
 - The JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The encoder also uses the opaque binary join described in the `implode` proof.
 
