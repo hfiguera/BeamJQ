@@ -48,11 +48,11 @@ private theorem exact_prefix (before after : List UInt8) :
     true_and, ← size, List.length_append, Nat.le_add_right, ↓reduceIte, List.take_left, List.drop_left]
   exact congrArg some (Prod.ext beforeTerm afterTerm)
 
-private theorem full_byte_tail (bytes : List UInt8) : matchTail (uriBinary bytes) (.atom "all") 8 = true := by
+theorem full_byte_tail (bytes : List UInt8) : matchTail (uriBinary bytes) (.atom "all") 8 = true := by
   simp [matchTail, uriBinary, bitSize]
   split <;> simp
 
-private theorem empty_has_no_byte :
+theorem empty_has_no_byte :
     matchInteger (uriBinary []) (.integer 8) 1 false false = none := rfl
 
 private theorem inspect_first_percent (before after : List UInt8) (absent : 37 ∉ before) :
@@ -86,7 +86,7 @@ def uriEscapeSyntax : List UInt8 → Bool
   | 37 :: _ => false
   | _ :: rest => uriEscapeSyntax rest
 
-private theorem plain_prefix_does_not_affect_syntax (before after : List UInt8) (absent : 37 ∉ before) :
+theorem plain_prefix_does_not_affect_syntax (before after : List UInt8) (absent : 37 ∉ before) :
     uriEscapeSyntax (before ++ after) = uriEscapeSyntax after := by
   induction before with
   | nil => rfl

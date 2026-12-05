@@ -67,7 +67,7 @@ private theorem hexadecimal_digit (nibble : Nat) :
   by_cases digit : nibble ≤ 9 <;>
     simp [Elixir.URI.«hex/1», hexCode, limit, digit, Term.true, Term.false] <;> omega
 
-private theorem segment_byte (byte : UInt8) :
+theorem segment_byte (byte : UInt8) :
     integerSegment (.integer byte.toNat) (.integer 8) 1 false = .ok (uriBinary [byte]) :=
   integerSegment_byte byte
 
@@ -80,7 +80,7 @@ private theorem segment_hex (nibble : Nat) (bound : nibble < 16) :
   have same := UInt8.toNat_ofNat_of_lt' fits
   simpa only [same] using segment_byte (UInt8.ofNat (hexCode nibble))
 
-private theorem concatenates (left right : List UInt8) :
+theorem concatenates (left right : List UInt8) :
     append (uriBinary left) (uriBinary right) = .ok (uriBinary (left ++ right)) :=
   append_bytes left right
 
