@@ -14,6 +14,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     RuntimeError
   }
 
+  alias BeamJQ.Evaluator.Extrema
+
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
 
@@ -43,6 +45,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&PathOrder.merge/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Extrema.scan/5, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.fsplit_1/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fsplit_2/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fmergel/4, ~LEAN"partial_fixpoint", recur: true)
@@ -110,6 +113,25 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
             {:array, [nil, [9_007_199_254_740_993, 0]]}
           ) === :gt,
       proof: ~LEAN"exact mixed_numeric_ties_law"
+    )
+
+    law(production_extrema_keep_original_tied_values(first, last),
+      expects:
+        Extrema.select(
+          :min,
+          [first, last],
+          [[nil, 1], {:array, [nil, 1]}],
+          &Comparison.compare_bounded/2
+        ) ===
+          {:ok, first} and
+          Extrema.select(
+            :max,
+            [first, last],
+            [[nil, 1], {:array, [nil, 1]}],
+            &Comparison.compare_bounded/2
+          ) ===
+            {:ok, last},
+      proof: ~LEAN"exact ⟨0, fun depth _ => production_extrema_ties_law depth _ _⟩"
     )
 
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),

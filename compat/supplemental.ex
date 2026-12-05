@@ -2929,6 +2929,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "keyed extrema scan mixed nested numeric keys in input order when rounding creates ties",
+        ~S'[{id:"higher",k:[9007199254740993]}, {id:"computed",k:[(9007199254740992+0)]}, {id:"lower",k:[9007199254740992]}] | [(min_by(.k)|.id), (max_by(.k)|.id)]',
+        [["lower", "lower"]]
+      ),
+      test(
         "min_by and max_by use subsequent results to break key ties",
         "[(min_by(.rank,.score) | .id), (max_by(.rank,.score) | .id)]",
         [["low", "high"]],
