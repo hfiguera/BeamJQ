@@ -141,23 +141,4 @@ theorem nondecimal_binaries_follow_the_special_grammar (bytes : List UInt8)
   rw [decimal_grammar_matches_the_byte_scanner, finite, Lynx.Except.ok_bind]
   exact special_parser_recognizes_infinity_and_nan bytes
 
-theorem special_decimal_examples :
-    «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/0» = .ok Term.true := by
-  unfold «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/0»
-  change (do
-    let a ← «parse/1» (decimalBinary [45, 105, 78, 102, 73, 110, 73, 116, 89])
-    let b ← «parse/1» (decimalBinary [43, 73, 78, 70])
-    let c ← «parse/1» (decimalBinary [45, 115, 78, 97, 78, 48, 48, 48])
-    let d ← «parse/1» (decimalBinary [115, 78, 97, 78, 48, 48, 49])
-    let e ← «parse/1» (decimalBinary [105, 110, 102, 105, 110, 105, 116, 101])
-    let f ← «parse/1» (decimalBinary [105, 110, 102, 10])
-    «=:=/2» (.tuple #[a, b, c, d, e, f]) _) = _
-  simp only [nondecimal_binaries_follow_the_special_grammar [45, 105, 78, 102, 73, 110, 73, 116, 89] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [43, 73, 78, 70] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [45, 115, 78, 97, 78, 48, 48, 48] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [115, 78, 97, 78, 48, 48, 49] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 105, 110, 105, 116, 101] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 10] (by decide), Lynx.Except.ok_bind]
-  rfl
-
 end Elixir.BeamJQ.DecimalInputLawsTest

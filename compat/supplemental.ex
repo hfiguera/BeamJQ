@@ -1158,6 +1158,24 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["1e309", "1e-400", "5e-324"]]
       ),
       test(
+        "decimal source normalization constructs caches across exponent limits",
+        "map(tonumber | [tostring, (. + 0 | tostring)])",
+        [
+          [
+            ["0.5", "0.5"],
+            ["-0.00", "0"],
+            ["1.0E+309", "1.7976931348623157e+308"],
+            ["1E-1000", "0"],
+            ["1.7976931348623157e+308", "1.7976931348623157e+308"],
+            ["1E-1147483646", "0"],
+            ["0E-1147483646", "0"]
+          ]
+        ],
+        inputs: [
+          ["0.5", "-0.00", "1.0e309", "1e-1000", "1e1000000000", "5e-1147483647", "4e-1147483647"]
+        ]
+      ),
+      test(
         "arithmetic rounds parsed decimal coefficients the same way as jq",
         "[.[] | tonumber | [tostring, (. + 0 | tostring)]]",
         [

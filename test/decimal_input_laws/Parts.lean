@@ -131,36 +131,4 @@ theorem parts_combine_coefficient_scale_and_sign (source mantissa whole : List U
     rfl
   cases fraction <;> cases power <;> exact assembled _ _ readPower
 
-theorem decimal_component_examples (cache : Term) :
-    «decimal_components_keep_the_sign_scale_and_cache:ensures/1» cache = .ok Term.true := by
-  unfold «decimal_components_keep_the_sign_scale_and_cache:ensures/1»
-  change (do
-    let a ← «new/2» (decimalBinary [45, 48, 48, 49, 46, 50, 51, 48, 48, 69, 45, 48, 49]) cache
-    let b ← «new/2» (decimalBinary [43, 48, 48, 49, 101, 48, 50]) cache
-    let c ← «new/2» (decimalBinary [48, 46, 48, 48]) cache
-    «=:=/2» (.tuple #[a, b, c]) _) = _
-  have first : «parts/1» (decimalBinary [45, 48, 48, 49, 46, 50, 51, 48, 48, 69, 45, 48, 49]) =
-      .ok (decimalComponents [48, 48, 49, 50, 51, 48, 48] (-5) true) := by
-    apply parts_combine_coefficient_scale_and_sign _ [48, 48, 49, 46, 50, 51, 48, 48]
-      [48, 48, 49] (some [50, 51, 48, 48]) (some [45, 48, 49]) (-1)
-    · exact split_at_first_exponent_marker [48, 48, 49, 46, 50, 51, 48, 48] [45, 48, 49] 69 (by decide) (by decide) (by decide)
-    · exact Erlang.binary.split_first 46 [48, 48, 49] [50, 51, 48, 48] (by decide)
-    · simp only [Option.getD_some, «parse_exponent/1», strip_negative_sign, Lynx.Except.ok_bind,
-        strip_leading_zeros_preserves_the_remaining_bytes]
-      cbv
-  have second : «parts/1» (decimalBinary [43, 48, 48, 49, 101, 48, 50]) =
-      .ok (decimalComponents [48, 48, 49] 2 false) := by
-    apply parts_combine_coefficient_scale_and_sign _ [48, 48, 49] [48, 48, 49] none (some [48, 50]) 2
-    · exact split_at_first_exponent_marker [48, 48, 49] [48, 50] 101 (by decide) (by decide) (by decide)
-    · exact Erlang.binary.split_absent 46 [48, 48, 49] (by decide)
-    · cbv
-  have third : «parts/1» (decimalBinary [48, 46, 48, 48]) =
-      .ok (decimalComponents [48, 48, 48] (-2) false) := by
-    apply parts_combine_coefficient_scale_and_sign _ [48, 46, 48, 48] [48] (some [48, 48]) none 0
-    · exact split_preserves_an_exponentless_mantissa [48, 46, 48, 48] (by decide) (by decide)
-    · exact Erlang.binary.split_first 46 [48] [48, 48] (by decide)
-    · cbv
-  simp only [«new/2», first, second, third, Lynx.Except.ok_bind, decimalComponents]
-  exact «=:=/2_self» _
-
 end Elixir.BeamJQ.DecimalInputLawsTest

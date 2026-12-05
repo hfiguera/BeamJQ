@@ -159,19 +159,4 @@ theorem decimal_grammar_matches_the_byte_scanner (bytes : List UInt8) :
     | some tail => exact exponent_recognizes_only_a_complete_signed_digit_run tail
   exact result _
 
-theorem decimal_syntax_examples : «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/0» =
-    .ok Term.true := by
-  unfold «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/0»
-  change (do
-    let a ← «decimal_source?/1» (decimalBinary [43, 46, 53, 69, 45, 48, 49])
-    let b ← «decimal_source?/1» (decimalBinary [49, 50, 46, 101, 43, 50])
-    let c ← «decimal_source?/1» (decimalBinary [49, 101, 43])
-    let d ← «decimal_source?/1» (decimalBinary [46, 101, 50])
-    let e ← «decimal_source?/1» (decimalBinary [48, 49, 10])
-    let f ← «decimal_source?/1» (decimalBinary [217, 161])
-    «=:=/2» (.tuple #[a, b, c, d, e, f])
-      (.tuple #[Term.true, Term.true, Term.false, Term.false, Term.false, Term.false])) = _
-  simp only [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
-  rfl
-
 end Elixir.BeamJQ.DecimalInputLawsTest

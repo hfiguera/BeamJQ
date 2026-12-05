@@ -1,6 +1,5 @@
 module
 
-public import Elixir.BeamJQ.DecimalInputLawsTest
 public import Elixir.BeamJQ.Decimal
 
 @[expose] public section
@@ -125,28 +124,5 @@ theorem short_exponent_clamps_the_decoded_value (negative : Bool) (digits : List
     split <;> rfl
   rw [clamps]
   cases negative <;> rfl
-
-set_option maxRecDepth 4000 in
-theorem normalization_examples : «exponent_drops_leading_zeros_before_saturating:ensures/0» = .ok Term.true := by
-  unfold «exponent_drops_leading_zeros_before_saturating:ensures/0»
-  change (do
-    let a ← «parse_exponent/1» (decimalBinary [45, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    let b ← «parse_exponent/1» (decimalBinary [43, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    let c ← «parse_exponent/1» (decimalBinary [45, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    «=:=/2» (.tuple #[a, b, c]) (.tuple #[.integer 0, .integer 1999999998, .integer (-1999999998)])) = _
-  simp only [«parse_exponent/1», strip_positive_sign, strip_negative_sign, Term.true, Term.false,
-    Lynx.Except.ok_bind, strip_leading_zeros_preserves_the_remaining_bytes]
-  cbv
-
-theorem coefficient_examples :
-    «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/0» = .ok Term.true := by
-  unfold «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/0»
-  change (do
-    let a ← «coefficient/1» (decimalBinary [48, 48, 49, 50, 51, 48, 48])
-    let b ← «coefficient/1» (decimalBinary [48, 48, 48, 48])
-    «=:=/2» (.tuple #[a, b]) (.tuple #[decimalBinary [49, 50, 51, 48, 48], decimalBinary [48]])) = _
-  rw [normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind,
-    normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
 
 end Elixir.BeamJQ.DecimalInputLawsTest

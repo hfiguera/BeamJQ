@@ -21,12 +21,12 @@ def decimalText (n : Nat) : List UInt8 := n.repr.toByteArray.toList
 private theorem decimal_text_bytes (n : Nat) : decimalText n = decimalBytes n := by
   rw [decimalText, repr_bytes, toList_eq_data, List.toList_data_toByteArray]
 
-private theorem decimal_text_valid (n : Nat) : DecimalDigits (decimalText n) := by
+theorem decimal_text_valid (n : Nat) : DecimalDigits (decimalText n) := by
   rw [decimal_text_bytes]
   intro digit member
   simpa [isDigit, Bool.and_eq_true] using decimalBytes_digits n digit member
 
-private theorem decimal_text_nonempty (n : Nat) : decimalText n ≠ [] := by
+theorem decimal_text_nonempty (n : Nat) : decimalText n ≠ [] := by
   rw [decimal_text_bytes]
   exact decimalBytes_ne_nil n
 
@@ -48,7 +48,11 @@ theorem encode_natural (n : Nat) :
 theorem decimal_text_zero : decimalText 0 = [48] := by
   rw [decimal_text_bytes, decimalBytes_zero]
 
-private theorem read_coefficient (digits : List UInt8) (nonempty : digits ≠ [])
+theorem decimal_text_one : decimalText 1 = [49] := by
+  rw [decimal_text_bytes]
+  decide +kernel
+
+theorem read_coefficient (digits : List UInt8) (nonempty : digits ≠ [])
     (valid : DecimalDigits digits) :
     «binary_to_integer/1» (coefficient digits) = .ok (.integer (digitValue digits)) := by
   have all : ∀ digit ∈ digits, isDigit digit = true := by
@@ -131,21 +135,25 @@ theorem long_decimal_uses_rounded_coefficient (kept : List UInt8) (next : UInt8)
     exact encode_natural _
   simp only [«+/2_integers», «-/2_integers», adjust, Lynx.Except.ok_bind, encoded]
 
-def storedNumber (mantissa : Nat) (exponent : Int) (negative : Bool) : Term :=
-  if exponent = 0 then .integer (if negative then -(mantissa : Int) else mantissa)
+def cacheForDigits (digits : List UInt8) (exponent : Int) (negative : Bool) : Term :=
+  if exponent = 0 then .integer (if negative then -(digitValue digits : Int) else digitValue digits)
   else
-    let adjusted := (decimalText mantissa).length + exponent - 1
+    let adjusted := digits.length + exponent - 1
     if adjusted > 308 then .atom (if negative then "negative_infinity" else "positive_infinity")
     else if adjusted < -324 then .float ⟨negative, 0, 0⟩
     else
-      match Term.FiniteFloat.ofScientific negative (mantissa * 10) (exponent - 1) with
+      match Term.FiniteFloat.ofScientific negative (digitValue digits * 10) (exponent - 1) with
       | some rounded => .float rounded
       | none => .atom (if negative then "negative_infinity" else "positive_infinity")
 
-theorem stores_rounded_number (mantissa : Nat) (exponent : Int) (negative : Bool) :
-    «storage_value/3» (coefficient (decimalText mantissa)) (.integer exponent) (signTerm negative) =
-      .ok (storedNumber mantissa exponent negative) := by
-  unfold storedNumber
+def storedNumber (mantissa : Nat) (exponent : Int) (negative : Bool) : Term :=
+  cacheForDigits (decimalText mantissa) exponent negative
+
+theorem stores_digit_number (digits : List UInt8) (exponent : Int) (negative : Bool)
+    (nonempty : digits ≠ []) (valid : DecimalDigits digits) :
+    «storage_value/3» (coefficient (digits)) (.integer exponent) (signTerm negative) =
+      .ok (cacheForDigits digits exponent negative) := by
+  unfold cacheForDigits
   by_cases zero : exponent = 0
   · subst exponent
     rw [ite_eq_left rfl]
@@ -153,52 +161,59 @@ theorem stores_rounded_number (mantissa : Nat) (exponent : Int) (negative : Bool
         .ok (coefficient bytes) := binarySegment_aligned _
     have joined (left right : List UInt8) : append (coefficient left) (coefficient right) =
         .ok (coefficient (left ++ right)) := append_bytes left right
-    have parsed := read_coefficient (decimalText mantissa) (decimal_text_nonempty mantissa) (decimal_text_valid mantissa)
-    rw [decimal_text_value] at parsed
+    have parsed := read_coefficient digits nonempty valid
     cases negative
     · unfold «storage_value/3» signTerm «sign_prefix/1»
       simp only [Term.false]
       change ((binarySegment (coefficient []) (.atom "all") 8 >>= fun left =>
-        binarySegment (coefficient (decimalText mantissa)) (.atom "all") 8 >>= fun right =>
+        binarySegment (coefficient (digits)) (.atom "all") 8 >>= fun right =>
           append left right) >>= «binary_to_integer/1») = _
       simp only [segment, Lynx.Except.ok_bind, joined, List.nil_append, parsed, Bool.false_eq_true,
         ite_false]
     · unfold «storage_value/3» signTerm «sign_prefix/1»
       simp only [↓reduceIte, Term.true]
       change ((binarySegment (coefficient [45]) (.atom "all") 8 >>= fun left =>
-        binarySegment (coefficient (decimalText mantissa)) (.atom "all") 8 >>= fun right =>
+        binarySegment (coefficient (digits)) (.atom "all") 8 >>= fun right =>
           append left right) >>= «binary_to_integer/1») = _
       simp only [segment, Lynx.Except.ok_bind, joined]
-      have decoded : «binary_to_integer/1» (coefficient (45 :: decimalText mantissa)) =
-          .ok (.integer (-(mantissa : Int))) := by
+      have allDigits : ∀ digit ∈ digits, isDigit digit = true := by
+        intro digit member
+        have range := valid digit member
+        simp [isDigit, range.1, range.2]
+      have decoded : «binary_to_integer/1» (coefficient (45 :: digits)) =
+          .ok (.integer (-(digitValue digits : Int))) := by
         unfold «binary_to_integer/1» coefficient
-        simp only [toList_eq_data, decimal_text_bytes, splitSign, digitsValue_decimalBytes]
+        simp only [toList_eq_data, splitSign, digitsValue_eq nonempty allDigits]
         rfl
       exact decoded
   · rw [ite_eq_right zero, storage_value_checks_adjusted_exponent _ _ _ zero]
-    by_cases high : (decimalText mantissa).length + exponent - 1 > 308
+    by_cases high : (digits).length + exponent - 1 > 308
     · rw [ite_eq_left high, ite_eq_left high]
       cases negative <;> rfl
     · rw [ite_eq_right high, ite_eq_right high]
-      by_cases low : (decimalText mantissa).length + exponent - 1 < -324
+      by_cases low : (digits).length + exponent - 1 < -324
       · rw [ite_eq_left low, ite_eq_left low]
         cases negative <;> rfl
       · rw [ite_eq_right low, ite_eq_right low,
-          parse_double_follows_scientific_rounding _ _ _ (decimal_text_nonempty mantissa)]
-        · have count : scientificMantissa (decimalText mantissa) = mantissa * 10 := by
+          parse_double_follows_scientific_rounding _ _ _ nonempty]
+        · have count : scientificMantissa digits = digitValue digits * 10 := by
             unfold scientificMantissa
             rw [List.foldl_append]
-            change digitValue (decimalText mantissa) * 10 + 0 = _
-            simp [decimal_text_value]
+            rfl
           rw [count]; rfl
-        · exact decimal_text_valid mantissa
+        · exact valid
+
+theorem stores_rounded_number (mantissa : Nat) (exponent : Int) (negative : Bool) :
+    «storage_value/3» (coefficient (decimalText mantissa)) (.integer exponent) (signTerm negative) =
+      .ok (storedNumber mantissa exponent negative) := by
+  exact stores_digit_number _ _ _ (decimal_text_nonempty mantissa) (decimal_text_valid mantissa)
 
 theorem stored_number_overflows_at_large_exponents (mantissa : Nat) (exponent : Int)
     (negative : Bool) (large : 309 < exponent) :
     storedNumber mantissa exponent negative =
       .atom (if negative then "negative_infinity" else "positive_infinity") := by
   have adjusted : (decimalText mantissa).length + exponent - 1 > (308 : Int) := by omega
-  simp [storedNumber, show exponent ≠ 0 by omega, adjusted]
+  simp [storedNumber, cacheForDigits, show exponent ≠ 0 by omega, adjusted]
 
 theorem long_decimal_conversion (kept : List UInt8) (next : UInt8) (remaining : List UInt8)
     (exponent : Int) (negative : Bool) (cache : Term)

@@ -51,22 +51,27 @@ def convertedStorage (stored : Term) : Except Lynx.Exception Term :=
   | .integer value => integerBinary64 value
   | value => .ok value
 
-theorem stored_double (mantissa : Nat) (exponent : Int) (negative : Bool) :
-    «double/1» (storedNumber mantissa exponent negative) =
-      convertedStorage (storedNumber mantissa exponent negative) := by
+theorem digit_cache_double (digits : List UInt8) (exponent : Int) (negative : Bool) :
+    «double/1» (cacheForDigits digits exponent negative) =
+      convertedStorage (cacheForDigits digits exponent negative) := by
   by_cases zero : exponent = 0
-  · simp only [storedNumber, zero, ite_true, convertedStorage]
+  · simp only [cacheForDigits, zero, ite_true, convertedStorage]
     exact integer_double _
-  · by_cases high : (decimalText mantissa).length + exponent - 1 > 308
-    · simp only [storedNumber, zero, ite_false, high, ite_true]
+  · by_cases high : digits.length + exponent - 1 > 308
+    · simp only [cacheForDigits, zero, ite_false, high, ite_true]
       cases negative <;> rw [«double/1».eq_def] <;> rfl
-    · by_cases low : (decimalText mantissa).length + exponent - 1 < -324
-      · simp only [storedNumber, zero, ite_false, high, low, ite_true]
+    · by_cases low : digits.length + exponent - 1 < -324
+      · simp only [cacheForDigits, zero, ite_false, high, low, ite_true]
         rw [«double/1».eq_def]; rfl
-      · simp only [storedNumber, zero, ite_false, high, low]
+      · simp only [cacheForDigits, zero, ite_false, high, low]
         split
         · rw [«double/1».eq_def]; rfl
         · cases negative <;> rw [«double/1».eq_def] <;> rfl
+
+theorem stored_double (mantissa : Nat) (exponent : Int) (negative : Bool) :
+    «double/1» (storedNumber mantissa exponent negative) =
+      convertedStorage (storedNumber mantissa exponent negative) :=
+  digit_cache_double (decimalText mantissa) exponent negative
 
 theorem long_decimal_double (kept : List UInt8) (next : UInt8) (remaining : List UInt8)
     (exponent : Int) (negative : Bool) (cache : Term)
@@ -86,6 +91,12 @@ theorem short_decimal_double (digits : List UInt8) (exponent : Int) (negative : 
   change (Elixir.BeamJQ.Decimal.«arithmetic_value/1» (cachedDecimal digits exponent negative cache)
     >>= «double/1») = _
   rw [short_decimal_uses_cache _ _ _ _ short, Lynx.Except.ok_bind]
+
+theorem short_decimal_double_matches_digit_cache (digits : List UInt8) (exponent : Int) (negative : Bool)
+    (short : digits.length ≤ 17) :
+    «double/1» (cachedDecimal digits exponent negative (cacheForDigits digits exponent negative)) =
+      convertedStorage (cacheForDigits digits exponent negative) := by
+  rw [short_decimal_double _ _ _ _ short, digit_cache_double]
 
 structure LongDecimal where
   kept : List UInt8

@@ -60,30 +60,4 @@ theorem parser_rounding_before_the_first_digit (digits : Term) (keep : Int) (neg
     «round_coefficient/2» digits (.integer keep) = .ok (decimalBinary [48]) := by
   simp [«round_coefficient/2», negative, Term.true, decimalBinary]
 
-set_option maxRecDepth 4096 in
-theorem decimal_storage_examples : «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/0» =
-    .ok Term.true := by
-  unfold «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/0»
-  have zero := parsed_zero_clamps_scale_and_preserves_sign 1000000000 true
-  have inf : «parsed_decimal/1» (storageInput [49] 1000000000 false) =
-      .ok (.tuple #[.atom "decimal", .atom "infinity", .integer 0, Term.false, .atom "positive_infinity"]) := by
-    rw [«parsed_decimal/1».eq_def]
-    rfl
-  have below : «parsed_decimal/1» (storageInput [52] (-1147483647) true) =
-      .ok (storedDecimal [48] (-1147483646) true (.float ⟨true, 0, 0⟩)) := by
-    rw [«parsed_decimal/1».eq_def]
-    cbv
-  have halfway : «parsed_decimal/1» (storageInput [53] (-1147483647) false) =
-      .ok (storedDecimal [49] (-1147483646) false (.float ⟨false, 0, 0⟩)) := by
-    rw [«parsed_decimal/1».eq_def]
-    cbv
-  change (do
-    let a ← «parsed_decimal/1» (storageInput [48] 1000000000 true)
-    let b ← «parsed_decimal/1» (storageInput [49] 1000000000 false)
-    let c ← «parsed_decimal/1» (storageInput [52] (-1147483647) true)
-    let d ← «parsed_decimal/1» (storageInput [53] (-1147483647) false)
-    «=:=/2» (.tuple #[a, b, c, d]) _) = _
-  simp only [zero, inf, below, halfway, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
-
 end Elixir.BeamJQ.DecimalInputLawsTest
