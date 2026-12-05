@@ -4007,10 +4007,16 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp path_cases do
     [
       test(
-        "fractional selectors for one slot retain the original path spelling",
-        "path(.row[0.3] as $v | .row[0.8] | $v)",
-        [["row", 0.8]],
-        inputs: [%{"row" => [[1, 2], [1, 2]]}]
+        "short decimal selectors truncate toward zero and preserve the original path spelling",
+        ~S'. as $root | [([0.3,0.8,1.8,-0.3,-1.8,2147483647.5,-2147483649.75] | map(. as $key | $root.row[$key])), path(.row[0.3] as $v | .row[0.8] | $v), (try path(.row[0.3] as $v | .row[1.8] | $v) catch .)]',
+        [
+          [
+            [[1, 2], [1, 2], [1, 2], [1, 2], [3], nil, nil],
+            ["row", 0.8],
+            "Invalid path expression with result [1,2]"
+          ]
+        ],
+        inputs: [%{"row" => [[1, 2], [1, 2], [3]]}]
       ),
       test(
         "computed keys and getpath preserve navigation while equal array children retain their provenance",
