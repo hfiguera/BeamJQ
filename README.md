@@ -361,6 +361,8 @@ The regex laws verify that a global match advances by its byte length or by one 
 
 The Bessel endpoint laws verify the `J` and `Y` branches at zero and positive infinity. At zero, `J` returns one for order zero and zero for every other integer order, and `Y` returns negative infinity. Both return zero at positive infinity. Pinned jq exercises the public Bessel filters at those endpoints. The general approximation reaches OTP's unsupported native math functions.
 
+The gamma pole law verifies that the zero handler returns infinity with the same sign as either binary64 zero. Pinned jq checks `tgamma` with zeros produced by `copysign`. The full gamma dispatch probe reaches the unsupported `:erlang.system_info/1` through `:os.type/0`, and general gamma evaluation uses native logarithm, sine, and exponentiation.
+
 The boolean conversion laws verify that the string helper recognizes exactly `"true"` and `"false"` and sends each other value to the invalid-type diagnostic. Pinned jq also checks boolean passthrough in the evaluator and the diagnostic text. The presence laws verify that `has` on null returns false for every key.
 
 The value laws verify `type` for supported representations and count the elements of any finite array. For valid UTF-8, `length` counts the same Unicode scalars as `explode`. Plain and insertion-ordered objects count distinct binary keys, including fields with null values. Overwriting a field preserves the count. The proof cuts off the `invalid_length` diagnostic, whose translation reaches a cycle through `RuntimeError` and `Value.type/1` in Lynx 0.2.0.

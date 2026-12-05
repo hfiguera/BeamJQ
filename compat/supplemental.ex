@@ -276,6 +276,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "Bessel functions agree at zero and positive infinity",
         "[(0|[j0,j1,jn(5;.),(y0|[isinfinite,.<0]),(yn(5;.)|[isinfinite,.<0])]),(infinite|[j0,j1,y0,y1])]",
         [[[1, 0, 0, [true, true], [true, true]], [0, 0, 0, 0]]]
+      ),
+      test(
+        "tgamma preserves the sign of each computed zero at its pole",
+        "[copysign(0;-1), copysign(0;1)] | map(tgamma | [isinfinite,.<0])",
+        [[[true, true], [true, false]]]
       )
     ]
   end
