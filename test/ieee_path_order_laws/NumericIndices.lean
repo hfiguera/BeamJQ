@@ -32,19 +32,20 @@ theorem numeric_equality_matches (model : NumericOrder Numeric) (left right : Nu
 def equalityCallback : Term :=
   .function true "Elixir.BeamJQ.Comparison" "equal_bounded" 2 #[]
 
+theorem numeric_equality_callback (depth : Nat) (model : NumericOrder Numeric) (left right : Numeric) :
+    (comparisonDispatch depth).pure equalityCallback #[model.encode left, model.encode right] =
+      .ok (flag (numericMatches model left right)) := by
+  unfold comparisonDispatch equalityCallback
+  rw [Erlang.program.«Elixir.BeamJQ.Comparison:equal_bounded/2».pure]
+  exact numeric_equality_matches model left right
+
 theorem numeric_indices_match_windows (depth : Nat) (model : NumericOrder Numeric)
     (items : List Numeric) (first : Numeric) (pattern : List Numeric) :
     «indices/5» (comparisonDispatch depth) (Term.list (items.map model.encode))
       (Term.list ((first :: pattern).map model.encode)) (.integer 0) .nil equalityCallback =
-      .ok (indicesResult (positions (numericMatches model) (first :: pattern) items 0)) := by
-  have compareResult (left right : Numeric) :
-      (comparisonDispatch depth).pure equalityCallback #[model.encode left, model.encode right] =
-        .ok (flag (numericMatches model left right)) := by
-    unfold comparisonDispatch equalityCallback
-    rw [Erlang.program.«Elixir.BeamJQ.Comparison:equal_bounded/2».pure]
-    exact numeric_equality_matches model left right
-  exact indices_checks_every_offset (comparisonDispatch depth) equalityCallback model.encode
-    (numericMatches model) compareResult items first pattern 0 []
+      .ok (indicesResult (positions (numericMatches model) (first :: pattern) items 0)) :=
+  indices_checks_every_offset (comparisonDispatch depth) equalityCallback model.encode
+    (numericMatches model) (numeric_equality_callback depth model) items first pattern 0 []
 
 theorem numeric_indices_law (depth : Nat) :
     Lynx.apply «numeric_indices_find_overlaps_and_reject_nan:ensures/0» Erlang.program.fun_table depth =

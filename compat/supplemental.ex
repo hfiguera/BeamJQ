@@ -3278,6 +3278,16 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "grouping and deduplication retain first representatives across numeric representations",
+        ~S'[{k:(-0.0+(-0.0)),id:"negative zero"},{k:(0.0+0.0),id:"positive zero"},{k:1,id:"integer"},{k:(0.5+0.5),id:"computed"},{k:infinite,id:"infinity"}] | [(group_by(.k)|map(map(.id))), (unique_by(.k)|map(.id))]',
+        [
+          [
+            [["negative zero", "positive zero"], ["integer", "computed"], ["infinity"]],
+            ["negative zero", "integer", "infinity"]
+          ]
+        ]
+      ),
+      test(
         "group_by separates an empty key from a key that emits null",
         "group_by(if . == 2 then empty else null end)",
         [[[2], [1, 3]]],

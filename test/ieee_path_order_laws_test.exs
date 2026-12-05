@@ -14,7 +14,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     RuntimeError
   }
 
-  alias BeamJQ.Evaluator.{ArraySearch, Extrema, Matching}
+  alias BeamJQ.Evaluator.{ArraySearch, Extrema, Matching, OrderRuns}
 
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
@@ -49,6 +49,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&Extrema.scan/5, ~LEAN"partial_fixpoint")
     termination_suffix(&Matching.indices/5, ~LEAN"partial_fixpoint")
     termination_suffix(&Matching.window/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&OrderRuns.run_tail/4, ~LEAN"partial_fixpoint")
+    termination_suffix(&OrderRuns.collect/4, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.fsplit_1/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fsplit_2/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fmergel/4, ~LEAN"partial_fixpoint", recur: true)
@@ -195,6 +197,22 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
         ) ===
           {{:ok, {:array, [0, 1]}}, {:ok, {:array, []}}},
       proof: ~LEAN"exact ⟨0, fun depth _ => numeric_indices_law depth⟩"
+    )
+
+    law(numeric_runs_keep_first_signed_zero(first, second, third),
+      expects:
+        (
+          entries = [
+            {{:number, -0.0}, first},
+            {{:number, 0.0}, second},
+            {{:number, :positive_infinity}, third}
+          ]
+
+          {OrderRuns.collect(:group, entries, &Comparison.equal_bounded/2),
+           OrderRuns.collect(:unique, entries, &Comparison.equal_bounded/2)}
+        ) ===
+          {[{:array, [first, second]}, {:array, [third]}], [first, third]},
+      proof: ~LEAN"exact ⟨0, fun depth _ => numeric_runs_law depth _ _ _⟩"
     )
 
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
