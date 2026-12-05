@@ -43,6 +43,27 @@ defmodule BeamJQ.PathLawsTest do
       """
     )
 
+    law(object_access_distinguishes_present_values_from_missing_keys(value),
+      expects:
+        {Path.access(%{"a" => value}, "a"), Path.access(%{"a" => value}, "b"),
+         Path.access(nil, "a")} ===
+          {{:ok, value}, {:ok, nil}, {:ok, nil}},
+      proof: ~LEAN"""
+      let a := Lynx.Term.bitstring ⟨#[97]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
+      let b := Lynx.Term.bitstring ⟨#[98]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
+      have untagged : Lynx.Term.getMapKeys [.atom "__struct__", .atom "fields"]
+          (.map [(a, value)]) = [] := rfl
+      have absent : Lynx.Term.getMapKeys [b] (.map [(a, value)]) = [] := rfl
+      have present : Lynx.Term.getMapKeys [a] (.map [(a, value)]) = [value] := rfl
+      dsimp only [a, b] at untagged absent present
+      unfold «object_access_distinguishes_present_values_from_missing_keys:ensures/1»
+      unfold Elixir.BeamJQ.Path.«access/2»
+      simp [Elixir.Map.«get/2», Elixir.Map.«get/3», untagged, absent, present,
+        Erlang.erlang.«=:=/2», Erlang.erlang.«is_binary/1», Erlang.erlang.«is_map/1»,
+        Erlang.erlang.«is_list/1», Lynx.Except.andAlso, Lynx.Except.orElse]
+      """
+    )
+
     law(
       update_assignment_reaches_the_production_path_writer(root, path, value, deletions, source),
       requires: valid_path?(root, path) and within_path_limit?(path),
