@@ -53,22 +53,22 @@ private theorem match_uint32_field (value : UInt32) (tail : List Bool) :
       some (.integer value.toNat, ofBits tail) :=
   match_unsigned_field value.toNat_lt tail
 
-private theorem match_uint8_field (value : UInt8) (tail : List Bool) :
+theorem match_uint8_field (value : UInt8) (tail : List Bool) :
     matchInteger (ofBits (integerBits value.toNat 8 false ++ tail)) (.integer 8) 1 false false =
       some (.integer value.toNat, ofBits tail) :=
   match_unsigned_field value.toNat_lt tail
 
-private theorem match_magic_field (tail : List Bool) :
+theorem match_magic_field (tail : List Bool) :
     matchInteger (ofBits (integerBits (0x545A6966 : Int) 32 false ++ tail)) (.integer 32) 1 false false =
       some (.integer 0x545A6966, ofBits tail) :=
   match_unsigned_field (by decide) tail
 
-private theorem match_aligned_prefix (bytes : Nat) {head payload : List Bool} (sized : head.length = bytes * 8) :
+theorem match_aligned_prefix (bytes : Nat) {head payload : List Bool} (sized : head.length = bytes * 8) :
     matchBinary (ofBits (head ++ payload)) (.integer bytes) 8 = some (ofBits head, ofBits payload) := by
   simp only [matchBinary, ofBits, pack_toBits]
   simp [← sized]
 
-private theorem match_aligned_suffix {bits : List Bool} (aligned : bits.length % 8 = 0) :
+theorem match_aligned_suffix {bits : List Bool} (aligned : bits.length % 8 = 0) :
     matchTail (ofBits bits) (.atom "all") 8 = true := by
   change (bitSize (pack bits) _ % 8 == 0) = true
   rw [pack_bitSize, aligned]
