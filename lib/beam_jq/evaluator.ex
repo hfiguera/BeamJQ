@@ -841,10 +841,9 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(step, [{:stepped_step, start, stop} | pipeline], state) do
-    case Comparison.compare(step, 0) do
-      :gt -> run_range(start, stop, {:lt, step}, pipeline, state)
-      :lt -> run_range(start, stop, {:gt, step}, pipeline, state)
-      :eq -> advance(state)
+    case Core.range_mode(Comparison.compare(step, 0), step) do
+      :advance -> advance(state)
+      mode -> run_range(start, stop, mode, pipeline, state)
     end
   end
 
@@ -853,18 +852,17 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(count, [{:limit_count, generator, current} | pipeline], state) do
-    case Comparison.compare(count, 0) do
-      :gt ->
+    case Core.limit_action(Comparison.compare(count, 0)) do
+      :start_generator ->
         id = make_ref()
         pending = [{id, {:limit_remaining, count}} | state.pending]
         evaluate(generator, current, [{:limit_item, id} | pipeline], %{state | pending: pending})
 
-      :eq ->
+      :advance ->
         advance(state)
 
-      :lt ->
-        error = RuntimeError.from_value("limit doesn't support negative count")
-        handle_error(error, pipeline, state)
+      {:error, message} ->
+        handle_error(RuntimeError.from_value(message), pipeline, state)
     end
   end
 

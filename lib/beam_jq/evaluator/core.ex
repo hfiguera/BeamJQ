@@ -68,6 +68,14 @@ defmodule BeamJQ.Evaluator.Core do
   def range_successor(current, :unit), do: Operators.binary(:add, current, 1)
   def range_successor(current, {_direction, step}), do: Operators.binary(:add, current, step)
 
+  def range_mode(:gt, step), do: {:lt, step}
+  def range_mode(:lt, step), do: {:gt, step}
+  def range_mode(:eq, _step), do: :advance
+
+  def limit_action(:gt), do: :start_generator
+  def limit_action(:eq), do: :advance
+  def limit_action(:lt), do: {:error, "limit doesn't support negative count"}
+
   def range_action(true, _current, _bound, _mode, _pipeline, _pending, _context), do: :advance
 
   def range_action(false, current, bound, mode, pipeline, pending, context) do
