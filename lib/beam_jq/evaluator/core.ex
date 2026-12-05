@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.Core do
   @moduledoc false
 
+  alias BeamJQ.{Comparison, Number, Operators}
+
   def truthy?(nil), do: false
   def truthy?(false), do: false
   def truthy?(_value), do: true
@@ -46,6 +48,14 @@ defmodule BeamJQ.Evaluator.Core do
 
   def stop(event, %{source: source, pending: _} = state),
     do: {[event], %{state | source: {:stopped, source}, pending: []}}
+
+  def range_finished?(current, bound, :unit), do: Number.double_gte?(current, bound)
+
+  def range_finished?(current, bound, {direction, _step}),
+    do: Comparison.compare(current, bound) != direction
+
+  def range_successor(current, :unit), do: Operators.binary(:add, current, 1)
+  def range_successor(current, {_direction, step}), do: Operators.binary(:add, current, step)
 
   def range_action(true, _current, _bound, _mode, _pipeline, _pending, _context), do: :advance
 

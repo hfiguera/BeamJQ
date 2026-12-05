@@ -68,7 +68,7 @@ private theorem convert_small_integer (value : Int) (converted : Term.FiniteFloa
   unfold «double/1»
   simp [fitsHigh, fitsLow, Term.isMember, «float/1», encoding, Term.false]
 
-private theorem depth_double (current : NumericDepth) :
+theorem depth_double (current : NumericDepth) :
     «double/1» current.encode = .ok (.float current.float) := by
   cases current
   case wrapped value => unfold «double/1»; rfl

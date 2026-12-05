@@ -2490,6 +2490,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp range_cases do
     [
       test(
+        "unit and directional ranges add their binary64 step until the bound",
+        "[[range((2.5+0);-1;(-1.25+0))], [range((0.25+0);2)], [range((0.25+0);2;0.5)]]",
+        [[[2.5, 1.25, 0], [0.25, 1.25], [0.25, 0.75, 1.25, 1.75]]]
+      ),
+      test(
         "range visits its pipeline before resuming and preserves the caller's inputs",
         "limit(3; range(input; input; input) | input), [inputs]",
         [11, 12, 13, [14]],

@@ -289,10 +289,8 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate(:range_next, {current, stop, mode}, pipeline, state) do
-    step = range_step(mode)
-
     emit_operation(
-      Operators.binary(:add, current, step),
+      Core.range_successor(current, mode),
       [{:range_continue, stop, mode} | pipeline],
       state
     )
@@ -961,21 +959,13 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp run_range(current, stop, mode, pipeline, state) do
-    finished = range_finished?(current, stop, mode)
+    finished = Core.range_finished?(current, stop, mode)
 
     case Core.range_action(finished, current, stop, mode, pipeline, state.pending, context(state)) do
       :advance -> advance(state)
       {:emit, value, pending} -> emit(value, pipeline, %{state | pending: pending})
     end
   end
-
-  defp range_finished?(current, stop, :unit), do: Number.double_gte?(current, stop)
-
-  defp range_finished?(current, stop, {direction, _step}),
-    do: Comparison.compare(current, stop) != direction
-
-  defp range_step(:unit), do: 1
-  defp range_step({_direction, step}), do: step
 
   # Replacing the start value does not replace the original input passed to the end filter.
   defp range_stop_path({keys, :replaced, mode}, {keys, expected, mode} = path)

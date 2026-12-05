@@ -3,7 +3,7 @@ defmodule BeamJQ.ArithmeticLawsTest do
   use Lynx.Case
 
   alias BeamJQ.{Comparison, Decimal, Flatten, Number, Object, Operators, RuntimeError, Value}
-  alias BeamJQ.Evaluator.{FlattenWorklist, Limit, Search}
+  alias BeamJQ.Evaluator.{Core, FlattenWorklist, Limit, Search}
 
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
@@ -87,6 +87,30 @@ defmodule BeamJQ.ArithmeticLawsTest do
     law(adding_to_null_preserves_any_value(value),
       expects: Operators.binary(:add, nil, value) === {:ok, value},
       proof: ~LEAN"exact null_addition_law value"
+    )
+
+    law(stepped_range_uses_rounded_binary64_addition(current, step),
+      requires: is_float(current) and is_float(step) and is_float(current + step),
+      expects:
+        Core.range_successor({:number, current}, {:lt, {:number, step}}) ===
+          {:ok, {:number, current + step}},
+      proof: ~LEAN"exact range_step_law current step requires"
+    )
+
+    law(unit_range_adds_one_to_the_current_number(current),
+      requires: is_float(current) and is_float(current + 1.0),
+      expects:
+        Core.range_successor({:number, current}, :unit) === {:ok, {:number, current + 1.0}},
+      proof: ~LEAN"exact unit_range_step_law current requires"
+    )
+
+    law(stepped_range_stops_at_the_directional_boundary(current, bound, step),
+      requires: is_float(current) and is_float(bound),
+      expects:
+        {Core.range_finished?({:number, current}, {:number, bound}, {:lt, step}),
+         Core.range_finished?({:number, current}, {:number, bound}, {:gt, step})} ===
+          {current >= bound, current <= bound},
+      proof: ~LEAN"exact range_boundary_law current bound step requires"
     )
 
     law(addition_concatenates_binary_strings(left, right),
