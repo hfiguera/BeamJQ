@@ -12,37 +12,37 @@ open Elixir.BeamJQ.Comparison
 open Elixir.BeamJQ.ObjectDeletionLawsTest (orderTerm number_order)
 open Erlang.erlang
 
-inductive ArrayScalar where
+inductive ArrayScalar (Numeric : Type) where
   | null
   | no
   | yes
-  | integer (value : Int)
+  | number (value : Numeric)
   | binary (bytes : ByteArray)
-  | array (tagged : Bool) (items : List ArrayScalar)
+  | array (tagged : Bool) (items : List (ArrayScalar Numeric))
 
 def binaryTerm (bytes : ByteArray) : Term :=
   .bitstring bytes 0 (Term.Bitstring.valid_aligned bytes)
 
 mutual
-  def ArrayScalar.encode : ArrayScalar → Term
+  def ArrayScalar.encode (encodeNumber : Numeric → Term) : ArrayScalar Numeric → Term
     | .null => .atom "nil"
     | .no => Term.false
     | .yes => Term.true
-    | .integer value => .integer value
+    | .number value => encodeNumber value
     | .binary bytes => binaryTerm bytes
     | .array tagged items =>
-      if tagged then .tuple #[.atom "array", encodeArrayScalars items] else encodeArrayScalars items
+      if tagged then .tuple #[.atom "array", encodeArrayScalars encodeNumber items] else encodeArrayScalars encodeNumber items
 
-  def encodeArrayScalars : List ArrayScalar → Term
+  def encodeArrayScalars (encodeNumber : Numeric → Term) : List (ArrayScalar Numeric) → Term
     | [] => .nil
-    | item :: rest => .cons item.encode (encodeArrayScalars rest)
+    | item :: rest => .cons (item.encode encodeNumber) (encodeArrayScalars encodeNumber rest)
 end
 
-def ArrayScalar.rank : ArrayScalar → Int
+def ArrayScalar.rank : ArrayScalar Numeric → Int
   | .null => 0
   | .no => 1
   | .yes => 2
-  | .integer _ => 3
+  | .number _ => 3
   | .binary _ => 4
   | .array _ _ => 5
 
@@ -53,34 +53,43 @@ def comparisonTerm : Option Ordering → Term
   | none => .atom "too_deep"
   | some result => orderTerm result
 
+structure NumericOrder (Numeric : Type) where
+  encode : Numeric → Term
+  compare : Numeric → Numeric → Ordering
+  rank : ∀ value, «rank/1» (encode value) = .ok (.integer 3)
+  compares : ∀ left right, Elixir.BeamJQ.Number.«compare/2» (encode left) (encode right) =
+    .ok (orderTerm (compare left right))
+
 mutual
-  def referenceCompare (left right : ArrayScalar) (depth : Nat) : Option Ordering :=
+  def referenceCompare (compareNumber : Numeric → Numeric → Ordering) (left right : ArrayScalar Numeric) (depth : Nat) : Option Ordering :=
     if depth > 10000 then none
     else
       match left, right with
-      | .integer a, .integer b => some (compare a b)
+      | .number a, .number b => some (compareNumber a b)
       | .binary a, .binary b => some (scalarBinaryOrder a b)
-      | .array _ a, .array _ b => referenceArray a b (depth + 1)
+      | .array _ a, .array _ b => referenceArray compareNumber a b (depth + 1)
       | a, b => some (compare a.rank b.rank)
 
-  def referenceArray (left right : List ArrayScalar) (depth : Nat) : Option Ordering :=
+  def referenceArray (compareNumber : Numeric → Numeric → Ordering) (left right : List (ArrayScalar Numeric)) (depth : Nat) : Option Ordering :=
     match left, right with
     | [], [] => some .eq
     | [], _ :: _ => some .lt
     | _ :: _, [] => some .gt
     | a :: tailA, b :: tailB =>
-      match referenceCompare a b depth with
-      | some .eq => referenceArray tailA tailB depth
+      match referenceCompare compareNumber a b depth with
+      | some .eq => referenceArray compareNumber tailA tailB depth
       | result => result
 end
 
-@[simp] theorem scalar_rank (value : ArrayScalar) :
-    «rank/1» value.encode = .ok (.integer value.rank) := by
+@[simp] theorem scalar_rank (model : NumericOrder Numeric) (value : ArrayScalar Numeric) :
+    «rank/1» (value.encode model.encode) = .ok (.integer value.rank) := by
   cases value <;> try rfl
+  case number item => exact model.rank item
   case array tagged items => cases tagged <;> cases items <;> rfl
 
-private theorem items_encode (tagged : Bool) (items : List ArrayScalar) :
-    «items/1» (ArrayScalar.array tagged items).encode = .ok (encodeArrayScalars items) := by
+private theorem items_encode (encodeNumber : Numeric → Term) (tagged : Bool) (items : List (ArrayScalar Numeric)) :
+    «items/1» ((ArrayScalar.array tagged items).encode encodeNumber) =
+      .ok (encodeArrayScalars encodeNumber items) := by
   cases tagged <;> cases items <;> rfl
 
 private theorem ranks_order (a b : Int) :
@@ -112,11 +121,11 @@ private theorem binary_orders (a b : ByteArray) :
           .ok (if (scalarBinaryOrder a b).isLT then Term.true else Term.false) := rfl
       simp [«=:=/2», unequal, ltCall, ordered, Term.true, Term.false, orderTerm]
 
-private theorem bounded_dispatch (left right : ArrayScalar) (depth : Nat) :
-    «compare/4» left.encode right.encode (.integer depth) (.atom "ordering") =
+private theorem bounded_dispatch (model : NumericOrder Numeric) (left right : ArrayScalar Numeric) (depth : Nat) :
+    «compare/4» (left.encode model.encode) (right.encode model.encode) (.integer depth) (.atom "ordering") =
       if depth > 10000 then .ok (.atom "too_deep")
       else if left.rank = right.rank then
-        «same_type/5» (.integer left.rank) left.encode right.encode (.integer depth) (.atom "ordering")
+        «same_type/5» (.integer left.rank) (left.encode model.encode) (right.encode model.encode) (.integer depth) (.atom "ordering")
       else .ok (orderTerm (compare left.rank right.rank)) := by
   unfold «compare/4»
   by_cases deep : depth > 10000
@@ -127,19 +136,19 @@ private theorem bounded_dispatch (left right : ArrayScalar) (depth : Nat) :
       simp [«/=/2», «>/2_integers», «==/2_integers», deep, fits, same, ranks_order, Term.true, Term.false]
 
 mutual
-  theorem nested_comparison_matches (left right : ArrayScalar) (depth : Nat) :
-      «compare/4» left.encode right.encode (.integer depth) (.atom "ordering") =
-        .ok (comparisonTerm (referenceCompare left right depth)) := by
-    rw [bounded_dispatch]
+  theorem nested_comparison_matches (model : NumericOrder Numeric) (left right : ArrayScalar Numeric) (depth : Nat) :
+      «compare/4» (left.encode model.encode) (right.encode model.encode) (.integer depth) (.atom "ordering") =
+        .ok (comparisonTerm (referenceCompare model.compare left right depth)) := by
+    rw [bounded_dispatch model]
     unfold referenceCompare
     by_cases deep : depth > 10000
     · simp [deep, comparisonTerm]
     · simp only [deep, ite_false]
       cases left <;> cases right <;> try rfl
       all_goals try (solve | simp [ArrayScalar.rank, ArrayScalar.encode, «same_type/5», comparisonTerm, orderTerm])
-      case integer.integer a b =>
+      case number.number a b =>
         simp only [ArrayScalar.rank, ite_true, ArrayScalar.encode, comparisonTerm, «same_type/5»]
-        exact number_order a b
+        exact model.compares a b
       case binary.binary a b =>
         simp only [ArrayScalar.rank, ite_true, ArrayScalar.encode, comparisonTerm, «same_type/5»]
         exact binary_orders a b
@@ -147,11 +156,11 @@ mutual
         simp only [ArrayScalar.rank, ite_true]
         unfold «same_type/5»
         simp [«shared_container?/3», items_encode, «+/2_integers»]
-        simpa only [Int.natCast_add, Int.natCast_one] using nested_array_matches leftItems rightItems (depth + 1)
+        simpa only [Int.natCast_add, Int.natCast_one] using nested_array_matches model leftItems rightItems (depth + 1)
 
-  theorem nested_array_matches (left right : List ArrayScalar) (depth : Nat) :
-      «compare_arrays/4» (encodeArrayScalars left) (encodeArrayScalars right) (.integer depth) (.atom "ordering") =
-        .ok (comparisonTerm (referenceArray left right depth)) := by
+  theorem nested_array_matches (model : NumericOrder Numeric) (left right : List (ArrayScalar Numeric)) (depth : Nat) :
+      «compare_arrays/4» (encodeArrayScalars model.encode left) (encodeArrayScalars model.encode right) (.integer depth) (.atom "ordering") =
+        .ok (comparisonTerm (referenceArray model.compare left right depth)) := by
     cases left with
     | nil => cases right <;> unfold «compare_arrays/4» <;> rfl
     | cons first rest =>
@@ -159,13 +168,49 @@ mutual
       | nil => unfold «compare_arrays/4»; rfl
       | cons other remaining =>
         unfold «compare_arrays/4»
-        simp only [encodeArrayScalars, nested_comparison_matches first other depth, Lynx.Except.ok_bind]
+        simp only [encodeArrayScalars, nested_comparison_matches model first other depth, Lynx.Except.ok_bind]
         unfold referenceArray
-        generalize referenceCompare first other depth = outcome
+        generalize referenceCompare model.compare first other depth = outcome
         cases outcome with
         | none => rfl
-        | some order => cases order <;> first | rfl | exact nested_array_matches rest remaining depth
+        | some order => cases order <;> first | rfl | exact nested_array_matches model rest remaining depth
 end
+
+def integerOrder : NumericOrder Int where
+  encode := Term.integer
+  compare := compare
+  rank := fun _ => rfl
+  compares := number_order
+
+def wrappedFloat (value : Term.FiniteFloat) : Term :=
+  .tuple #[.atom "number", .float value]
+
+def floatOrder (left right : Term.FiniteFloat) : Ordering :=
+  compareOfLessAndEq left.toRat right.toRat
+
+private theorem wrapped_float_double (value : Term.FiniteFloat) :
+    Elixir.BeamJQ.Number.«double/1» (wrappedFloat value) = .ok (.float value) := by
+  unfold Elixir.BeamJQ.Number.«double/1» wrappedFloat
+  rfl
+
+theorem wrapped_floats_compare (left right : Term.FiniteFloat) :
+    Elixir.BeamJQ.Number.«compare/2» (wrappedFloat left) (wrappedFloat right) =
+      .ok (orderTerm (floatOrder left right)) := by
+  unfold Elixir.BeamJQ.Number.«compare/2»
+  change (Elixir.BeamJQ.Number.«double/1» (wrappedFloat left) >>= fun a =>
+    Elixir.BeamJQ.Number.«double/1» (wrappedFloat right) >>= fun b =>
+      Elixir.BeamJQ.Number.«order/2» a b) = _
+  rw [wrapped_float_double, Lynx.Except.ok_bind, wrapped_float_double, Lynx.Except.ok_bind]
+  unfold Elixir.BeamJQ.Number.«order/2»
+  cases ordered : floatOrder left right <;>
+    simp [«==/2», «</2», Term.compare_floats, ← show floatOrder left right =
+      compareOfLessAndEq left.toRat right.toRat from rfl, ordered, orderTerm, Term.true, Term.false]
+
+def wrappedFloatOrder : NumericOrder Term.FiniteFloat where
+  encode := wrappedFloat
+  compare := floatOrder
+  rank := fun _ => rfl
+  compares := wrapped_floats_compare
 
 theorem nested_comparison_law (left right : Term)
     (required : «nested_comparison_reaches_first_differing_scalar:requires/2» left right = .ok Term.true) :
@@ -174,17 +219,17 @@ theorem nested_comparison_law (left right : Term)
   cases left <;> cases right <;> simp [«is_integer/1», Term.true, Term.false] at required
   rename_i a b
   let sample (tagged : Bool) (value : Int) :=
-    ArrayScalar.array tagged [.null, .yes, .array (!tagged) [.binary "é".toUTF8, .integer value]]
+    ArrayScalar.array tagged [.null, .yes, .array (!tagged) [.binary "é".toUTF8, .number value]]
   have sameText : scalarBinaryOrder "é".toByteArray "é".toByteArray = .eq :=
     (Term.binary_compare_eq _ _).mpr rfl
-  have expected : referenceCompare (sample true a) (sample false b) 0 = some (compare a b) := by
-    simp [sample, referenceCompare, referenceArray, ArrayScalar.rank, sameText]
+  have expected : referenceCompare integerOrder.compare (sample true a) (sample false b) 0 = some (compare a b) := by
+    simp [sample, referenceCompare, referenceArray, ArrayScalar.rank, sameText, integerOrder]
     cases compare a b <;> rfl
-  have computed := nested_comparison_matches (sample true a) (sample false b) 0
+  have computed := nested_comparison_matches integerOrder (sample true a) (sample false b) 0
   rw [expected] at computed
   simp only [Int.natCast_zero] at computed
   unfold «nested_comparison_reaches_first_differing_scalar:ensures/2» «compare_bounded/2»
-  change («compare/4» (sample true a).encode (sample false b).encode (.integer 0) (.atom "ordering") >>= _) = _
+  change («compare/4» ((sample true a).encode integerOrder.encode) ((sample false b).encode integerOrder.encode) (.integer 0) (.atom "ordering") >>= _) = _
   rw [computed, Lynx.Except.ok_bind]
   by_cases lower : a < b
   · simp [comparisonTerm, orderTerm, Int.compare_eq_lt.mpr lower, «</2_integers», lower, «=:=/2», Term.true]
@@ -194,5 +239,30 @@ theorem nested_comparison_law (left right : Term)
     · have equal : a = b := by omega
       subst b
       simp [comparisonTerm, orderTerm, «</2_integers», «>/2_integers», «=:=/2», Term.true, Term.false]
+
+theorem nested_wrapped_floats_law (left right : Term)
+    (required : «nested_comparison_orders_wrapped_floats:requires/2» left right = .ok Term.true) :
+    «nested_comparison_orders_wrapped_floats:ensures/2» left right = .ok Term.true := by
+  unfold «nested_comparison_orders_wrapped_floats:requires/2» at required
+  cases left <;> cases right <;> simp [«is_float/1», Term.true, Term.false] at required
+  rename_i a b
+  let sample (tagged : Bool) (value : Term.FiniteFloat) :=
+    ArrayScalar.array tagged [.null, .yes, .array (!tagged) [.binary "é".toUTF8, .number value]]
+  have sameText : scalarBinaryOrder "é".toByteArray "é".toByteArray = .eq :=
+    (Term.binary_compare_eq _ _).mpr rfl
+  have expected : referenceCompare wrappedFloatOrder.compare (sample true a) (sample false b) 0 =
+      some (floatOrder a b) := by
+    simp [sample, referenceCompare, referenceArray, ArrayScalar.rank, sameText, wrappedFloatOrder]
+    cases floatOrder a b <;> rfl
+  have computed := nested_comparison_matches wrappedFloatOrder (sample true a) (sample false b) 0
+  rw [expected] at computed
+  simp only [Int.natCast_zero] at computed
+  unfold «nested_comparison_orders_wrapped_floats:ensures/2» «compare_bounded/2»
+  change («compare/4» ((sample true a).encode wrappedFloatOrder.encode)
+    ((sample false b).encode wrappedFloatOrder.encode) (.integer 0) (.atom "ordering") >>= _) = _
+  rw [computed, Lynx.Except.ok_bind]
+  cases ordered : floatOrder a b <;>
+    simp [«</2», «>/2», «=:=/2», Term.compare_floats, ← show floatOrder a b =
+      compareOfLessAndEq a.toRat b.toRat from rfl, ordered, comparisonTerm, orderTerm, Term.true, Term.false]
 
 end Elixir.BeamJQ.IEEEPathOrderLawsTest

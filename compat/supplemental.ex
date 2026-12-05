@@ -5820,6 +5820,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "nested arrays compare computed binary64 numbers, including signed zeros",
+        "[[false,[5/2,100]] < [false,[7/2,0]], [true,[1/2]] < [true,[1/2,0]], [null,[-1/infinite,5/2]] <= [null,[1/infinite,5/2]], [null,[5/2,1,999]] > [null,[5/2,0,1000]]]",
+        [[true, true, true, true]]
+      ),
+      test(
         "nested array comparison stops at the first differing scalar or the end of the shared prefix",
         ~S'[[null,true,["é",1]] < [null,true,["é",2]], [false,["😀"]] > [false,["é",8]], [null,[1]] < [null,[1,2]], [true,["é",1]] == [true,["é",1]]]',
         [[true, true, true, true]]

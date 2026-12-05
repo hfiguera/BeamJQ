@@ -83,6 +83,22 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact nested_comparison_law left right requires"
     )
 
+    law(nested_comparison_orders_wrapped_floats(left, right),
+      requires: is_float(left) and is_float(right),
+      expects:
+        Comparison.compare_bounded({:array, [nil, true, ["é", {:number, left}]]}, [
+          nil,
+          true,
+          {:array, ["é", {:number, right}]}
+        ]) ===
+          cond do
+            left < right -> :lt
+            left > right -> :gt
+            true -> :eq
+          end,
+      proof: ~LEAN"exact nested_wrapped_floats_law left right requires"
+    )
+
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
       expects:
         :lists.sort(&key_before?/2, [{2, first}, {1, second}, {2, third}, {1, fourth}]) ===
