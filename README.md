@@ -361,7 +361,7 @@ The binary operator frame and finite trace laws verify right-first evaluation. E
 
 The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.
 
-The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error.
+The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error. The production router passes an explicit error payload through unchanged, including null, false, arrays, and objects. Errors with only a diagnostic supply the message to the catch handler.
 
 The optional-access dispatch law preserves successful lookups, skips optional lookup errors, and forwards invalid-path errors. The constructor key check runs when a value is emitted. In the finite value trace model, an invalid key fails at the first output, with the source left at that point. An earlier value error retains its payload, and an empty value trace produces no member or key error.
 

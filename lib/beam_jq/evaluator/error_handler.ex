@@ -1,9 +1,21 @@
 defmodule BeamJQ.Evaluator.ErrorHandler do
   @moduledoc false
 
+  alias BeamJQ.RuntimeError
+
   def install(id, handler, pipeline, pending, context) do
     boundary = {:handler_boundary, id}
     {[boundary | pipeline], [{boundary, handler, context} | pending]}
+  end
+
+  def route(error, pipeline, pending) do
+    case unwind(pipeline, pending) do
+      :uncaught ->
+        :uncaught
+
+      {:caught, handler, continuation, context, remaining} ->
+        {:caught, handler, RuntimeError.catch_value(error), continuation, context, remaining}
+    end
   end
 
   def unwind(pipeline, pending) do

@@ -1247,17 +1247,12 @@ defmodule BeamJQ.Evaluator do
   defp fold_input({:foreach, _}, current, state), do: {current, state}
 
   defp handle_error(error, pipeline, state) do
-    case ErrorHandler.unwind(pipeline, state.pending) do
+    case ErrorHandler.route(error, pipeline, state.pending) do
       :uncaught ->
         {[{:error, error}], %{state | pending: []}}
 
-      {:caught, handler, continuation, context, pending} ->
-        evaluate(
-          handler,
-          RuntimeError.catch_value(error),
-          continuation,
-          resume(state, pending, context)
-        )
+      {:caught, handler, value, continuation, context, pending} ->
+        evaluate(handler, value, continuation, resume(state, pending, context))
     end
   end
 

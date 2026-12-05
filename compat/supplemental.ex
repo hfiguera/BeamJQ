@@ -5371,6 +5371,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp error_cases do
     [
       test(
+        "catch preserves structured and falsey error payloads and receives a diagnostic for an access error",
+        ~S'[try error({tag:[null,false]}) catch [type,.], try error([1,2]) catch ., try error(false) catch ., try error(null) catch ., try (false | .a) catch [type,.]]',
+        [
+          [
+            ["object", %{"tag" => [nil, false]}],
+            [1, 2],
+            false,
+            nil,
+            ["string", ~S'Cannot index boolean with string ("a")']
+          ]
+        ]
+      ),
+      test(
         "catch receives the runtime error message and leaves successful values alone",
         "try .a catch .",
         ["Ada", ~s'Cannot index number with string ("a")', nil],
