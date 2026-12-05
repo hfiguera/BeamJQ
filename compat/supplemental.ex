@@ -1089,6 +1089,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["aaaaa", "x.y.z"]
       ),
       test(
+        "literal split takes the leftmost multibyte cut and keeps empty fields",
+        ~S'[("ababaaba" | split("aba")), ("éaéé" | split("é")), ("" | split("é"))]',
+        [[["", "ba", ""], ["", "a", "", ""], []]]
+      ),
+      test(
         "an empty separator splits a string into codepoints and agrees with division",
         ~S'[split(""), . / ""]',
         [

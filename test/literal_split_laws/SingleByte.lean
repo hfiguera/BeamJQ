@@ -17,15 +17,11 @@ def bytesTerm (bytes : List UInt8) : Term :=
 def splitArray (pieces : List (List UInt8)) : Term :=
   .tuple #[.atom "ok", .tuple #[.atom "array", Term.list (pieces.map bytesTerm)]]
 
-private theorem split_uses_global (subject : List UInt8) (separator : UInt8) (nonempty : subject ≠ []) :
-    «split/2» (bytesTerm subject) (bytesTerm [separator]) =
-      (Erlang.binary.«split/3» (bytesTerm subject) (bytesTerm [separator]) (Term.list [.atom "global"]) >>=
+theorem split_uses_global (subject separator : List UInt8) (hasSubject : subject ≠ []) (hasSeparator : separator ≠ []) :
+    «split/2» (bytesTerm subject) (bytesTerm separator) =
+      (Erlang.binary.«split/3» (bytesTerm subject) (bytesTerm separator) (Term.list [.atom "global"]) >>=
         fun pieces => .ok (.tuple #[.atom "ok", .tuple #[.atom "array", pieces]])) := by
-  cases subject with
-  | nil => exact (nonempty rfl).elim
-  | cons head rest =>
-    unfold «split/2» bytesTerm
-    rfl
+  cases subject <;> cases separator <;> first | contradiction | (unfold «split/2» bytesTerm; rfl)
 
 theorem split_empty_subject (separator : UInt8) :
     «split/2» (bytesTerm []) (bytesTerm [separator]) = .ok (splitArray []) := rfl
@@ -35,7 +31,7 @@ theorem split_joined_fields (separator : UInt8) (fields : List (List UInt8))
     (fieldContainsNoSeparator : ∀ field ∈ fields, separator ∉ field) :
     «split/2» (bytesTerm (List.intercalate [separator] fields)) (bytesTerm [separator]) =
       .ok (splitArray fields) := by
-  rw [split_uses_global _ _ subjectExists]
+  rw [split_uses_global _ _ subjectExists (by simp)]
   have recovered := Erlang.binary.split_global_intercalate separator fields fieldsExist fieldContainsNoSeparator
   change Erlang.binary.«split/3» (bytesTerm (List.intercalate [separator] fields)) (bytesTerm [separator])
     (Term.list [.atom "global"]) = .ok (Term.list (fields.map bytesTerm)) at recovered

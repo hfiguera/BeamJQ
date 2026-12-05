@@ -4,7 +4,7 @@ defmodule BeamJQ.LiteralSplitLawsTest do
 
   alias BeamJQ.{RuntimeError, Value}
 
-  laws "literal split with one-byte separators" do
+  laws "literal split with nonempty separators" do
     postlude("literal_split_laws")
     cutoff(&RuntimeError.from_value/1)
     cutoff(&String.codepoints/1)
@@ -14,6 +14,14 @@ defmodule BeamJQ.LiteralSplitLawsTest do
         {Value.split(":é::", ":"), Value.split("", ":")} ===
           {{:ok, {:array, ["", "é", "", ""]}}, {:ok, {:array, []}}},
       proof: ~LEAN"exact literal_split_law"
+    )
+
+    law(multibyte_split_consumes_each_leftmost_separator(),
+      expects:
+        {Value.split("aaaaa", "aa"), Value.split("éaéé", "é"), Value.split("", "é")} ===
+          {{:ok, {:array, ["", "", "a"]}}, {:ok, {:array, ["", "a", "", ""]}},
+           {:ok, {:array, []}}},
+      proof: ~LEAN"exact multibyte_split_law"
     )
   end
 end
