@@ -12,6 +12,18 @@ defmodule BeamJQ.DecimalInputLawsTest do
     postlude("decimal_input_laws")
     termination_suffix(&Decimal.drop_leading_zeros/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.digit_tail/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.ascii_prefix/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.parsed_decimal/1, ~LEAN"partial_fixpoint")
+
+    law(special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads(),
+      expects:
+        {Decimal.parse("-iNfInItY"), Decimal.parse("+INF"), Decimal.parse("-sNaN000"),
+         Decimal.parse("sNaN001"), Decimal.parse("infinite"), Decimal.parse("inf\n")} ===
+          {{:ok, {:decimal, :infinity, 0, true, :negative_infinity}},
+           {:ok, {:decimal, :infinity, 0, false, :positive_infinity}}, {:ok, {:number, :nan}},
+           :error, :error, :error},
+      proof: ~LEAN"exact special_decimal_examples"
+    )
 
     law(decimal_grammar_requires_mantissa_digits_and_complete_exponents(),
       expects:

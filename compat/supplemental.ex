@@ -998,6 +998,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["+InF", "-infinity", "sNaN000", "-NaN"]]
       ),
       test(
+        "tonumber accepts only complete infinity and NaN spellings",
+        "map([tonumber? | tostring])",
+        [[["-1.7976931348623157e+308"], ["null"], [], [], [], []]],
+        inputs: [["-iNfInItY", "-sNaN000", "sNaN001", "infinite", "inf\n", "NaN0x"]]
+      ),
+      test(
         "extreme exponents use jq's decimal limits and rounding",
         "[.[] | tonumber | tostring]",
         [

@@ -3,8 +3,6 @@ defmodule BeamJQ.Decimal do
 
   alias BeamJQ.Number
 
-  @infinity ~r/\A[+-]?inf(?:inity)?\z/i
-  @nan ~r/\A[+-]?s?nan0*\z/i
   @max_adjusted_exponent 999_999_999
   @min_exponent -1_147_483_646
   @exponent_limit 1_999_999_998
@@ -13,14 +11,55 @@ defmodule BeamJQ.Decimal do
   @type infinity :: :negative_infinity | :positive_infinity
   @type t :: {:decimal, String.t() | :infinity, integer(), boolean(), number() | infinity()}
 
-  def parse(source) do
-    cond do
-      decimal_source?(source) -> {:ok, parsed_decimal(parts(source))}
-      Regex.match?(@infinity, source) -> {:ok, infinity(String.starts_with?(source, "-"))}
-      Regex.match?(@nan, source) -> {:ok, {:number, :nan}}
-      true -> :error
+  def parse(source) when is_binary(source) do
+    if decimal_source?(source) do
+      {:ok, parsed_decimal(parts(source))}
+    else
+      parse_special(source)
     end
   end
+
+  defp parse_special(source) do
+    {negative?, unsigned} = sign(source)
+
+    case ascii_prefix(unsigned, "inf") do
+      "" ->
+        {:ok, infinity(negative?)}
+
+      :error ->
+        parse_nan(unsigned)
+
+      rest ->
+        case ascii_prefix(rest, "inity") do
+          "" -> {:ok, infinity(negative?)}
+          _ -> :error
+        end
+    end
+  end
+
+  defp parse_nan(<<marker, rest::binary>>) when marker in [?s, ?S], do: nan_payload(rest)
+  defp parse_nan(source), do: nan_payload(source)
+
+  defp nan_payload(source) do
+    case ascii_prefix(source, "nan") do
+      :error ->
+        :error
+
+      payload ->
+        case drop_leading_zeros(payload) do
+          "" -> {:ok, {:number, :nan}}
+          _ -> :error
+        end
+    end
+  end
+
+  defp ascii_prefix(source, ""), do: source
+
+  defp ascii_prefix(<<byte, rest::binary>>, <<lower, suffix::binary>>)
+       when byte == lower or byte + 32 == lower,
+       do: ascii_prefix(rest, suffix)
+
+  defp ascii_prefix(_source, _pattern), do: :error
 
   defp decimal_source?(source) do
     {_, unsigned} = sign(source)

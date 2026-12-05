@@ -24,11 +24,11 @@ private theorem digit_guard (byte : UInt8) :
   by_cases a : 48 ≤ byte.toNat <;> by_cases b : byte.toNat ≤ 57 <;>
     simp [asciiDigit, a, b, Term.true, Term.false]
 
-private theorem different_byte {a b : UInt8} (h : a ≠ b) :
+theorem different_byte {a b : UInt8} (h : a ≠ b) :
     (a.toNat : Int) ≠ (b.toNat : Int) :=
   fun eq => h (UInt8.toNat_inj.mp (Int.ofNat_inj.mp eq))
 
-private theorem decimal_not_end (byte : UInt8) (rest : List UInt8) :
+theorem decimal_not_end (byte : UInt8) (rest : List UInt8) :
     matchEnd (decimalBinary (byte :: rest)) = false := by
   simp [matchEnd, decimalBinary, bitSize, ByteArray.size]
 
@@ -99,20 +99,24 @@ def unsignedBytes : List UInt8 → List UInt8
   | 43 :: rest | 45 :: rest => rest
   | bytes => bytes
 
-private theorem sign_produces_unsigned_bytes (bytes : List UInt8) :
-    ∃ negative, «sign/1» (decimalBinary bytes) = .ok (.tuple #[negative, decimalBinary (unsignedBytes bytes)]) := by
+def negativeSign (bytes : List UInt8) : Bool := bytes.head? == some 45
+
+theorem sign_produces_unsigned_bytes (bytes : List UInt8) :
+    «sign/1» (decimalBinary bytes) =
+      .ok (.tuple #[if negativeSign bytes then Term.true else Term.false, decimalBinary (unsignedBytes bytes)]) := by
   cases bytes with
-  | nil => exact ⟨Term.false, rfl⟩
+  | nil => rfl
   | cons byte rest =>
     by_cases plus : byte = 43
     · subst byte
-      exact ⟨Term.false, strip_positive_sign rest⟩
+      exact strip_positive_sign rest
     · by_cases minus : byte = 45
       · subst byte
-        exact ⟨Term.true, strip_negative_sign rest⟩
+        exact strip_negative_sign rest
       · have notPlus : (byte.toNat : Int) ≠ 43 := different_byte (b := 43) plus
         have notMinus : (byte.toNat : Int) ≠ 45 := different_byte (b := 45) minus
-        exact ⟨Term.false, by simp [«sign/1», decimal_first_byte, extract, unsignedBytes, notPlus, notMinus, plus, minus, Term.false]⟩
+        simp [«sign/1», decimal_first_byte, extract, unsignedBytes, notPlus, notMinus, plus,
+          minus, negativeSign, Term.false]
 
 def powerSyntax : List UInt8 → Bool
   | [] => true
@@ -124,7 +128,7 @@ theorem exponent_recognizes_only_a_complete_signed_digit_run (bytes : List UInt8
   cases bytes with
   | nil => rfl
   | cons byte rest =>
-    obtain ⟨negative, signed⟩ := sign_produces_unsigned_bytes rest
+    have signed := sign_produces_unsigned_bytes rest
     have e : (byte.toNat : Int) = 101 ↔ byte = 101  := by
       change (byte.toNat : Int) = ((101 : UInt8).toNat : Int) ↔ _
       exact Int.ofNat_inj.trans UInt8.toNat_inj
@@ -145,8 +149,7 @@ def decimalSyntax (bytes : List UInt8) : Bool :=
 
 theorem decimal_grammar_matches_the_byte_scanner (bytes : List UInt8) :
     «decimal_source?/1» (decimalBinary bytes) = .ok (if decimalSyntax bytes then Term.true else Term.false) := by
-  obtain ⟨negative, signed⟩ := sign_produces_unsigned_bytes bytes
-  rw [«decimal_source?/1», signed, Lynx.Except.ok_bind]
+  rw [«decimal_source?/1», sign_produces_unsigned_bytes, Lynx.Except.ok_bind]
   simp only [mantissa_produces_the_suffix_after_its_digits, Lynx.Except.ok_bind, decimalSyntax]
   have result (suffix : Option (List UInt8)) :
       «valid_power?/1» (binaryOrError suffix) =
