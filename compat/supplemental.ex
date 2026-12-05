@@ -3588,6 +3588,26 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp keys_cases do
     [
       test(
+        "object keys are ordered across runs with long shared prefixes",
+        ~S'{"prefix9":null,"prefix6":{},"prefix3":0,"prefix8":[],"prefix0":true,"prefix7":false,"prefix2":1,"prefix5":"","prefix4":0,"prefix1":0,"prefix":0,"prefix\u0000":0} | keys',
+        [
+          [
+            "prefix",
+            "prefix\0",
+            "prefix0",
+            "prefix1",
+            "prefix2",
+            "prefix3",
+            "prefix4",
+            "prefix5",
+            "prefix6",
+            "prefix7",
+            "prefix8",
+            "prefix9"
+          ]
+        ]
+      ),
+      test(
         "keys keeps every field name across several native sort runs",
         ~S'{"😀":0,"z":1,"é":2,"":3,"a":4,"z\u0000":5,"b":6,"e\u0301":7,"A":8,"æ":9,"B":10} | keys',
         [["", "A", "B", "a", "b", "e\u0301", "z", "z\0", "æ", "é", "😀"]]
