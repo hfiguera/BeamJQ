@@ -8,6 +8,20 @@ defmodule BeamJQ.Evaluator.Navigation do
   def subexpression(nil, pipeline), do: pipeline
   def subexpression(path, pipeline), do: [{:restore_path, path} | pipeline]
 
+  def path_intact?(nil, _value), do: true
+  def path_intact?({_keys, expected, _mode}, value), do: expected === value
+
+  def prepare_navigation(%{path: {_, expected, {:binding, _}}} = state, value)
+      when expected !== value,
+      do: %{state | path: nil}
+
+  def prepare_navigation(state, _value), do: state
+
+  def flatten_action(state, value) do
+    %{path: path} = prepared = prepare_navigation(state, value)
+    if path_intact?(path, value), do: {:run, prepared}, else: {:invalid_path, prepared}
+  end
+
   def append(nil, _key, _value), do: nil
   def append({keys, _, mode}, key, value), do: {[key | keys], value, mode}
 

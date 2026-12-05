@@ -636,7 +636,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(value, [{:path_result, outer_path} | pipeline], %{path: {keys, _, _}} = state) do
-    if path_intact?(state.path, value) do
+    if Navigation.path_intact?(state.path, value) do
       emit_changed({:array, :lists.reverse(keys, [])}, pipeline, %{state | path: outer_path})
     else
       handle_error(RuntimeError.invalid_path(value, :result), pipeline, state)
@@ -807,10 +807,9 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(depth, [{:flatten_depth, current} | pipeline], state) do
-    if Flatten.depth_order(depth) == :lt do
-      handle_error(RuntimeError.from_value("flatten depth must not be negative"), pipeline, state)
-    else
-      flatten(current, depth, pipeline, state)
+    case Core.flatten_depth_action(depth) do
+      {:error, message} -> handle_error(RuntimeError.from_value(message), pipeline, state)
+      :run -> flatten(current, depth, pipeline, state)
     end
   end
 
@@ -960,12 +959,12 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp flatten(current, depth, pipeline, state) do
-    state = prepare_navigation(state, current)
+    case Navigation.flatten_action(state, current) do
+      {:run, state} ->
+        emit_operation(Flatten.run(current, depth), pipeline, state)
 
-    if path_intact?(state.path, current) do
-      emit_operation(Flatten.run(current, depth), pipeline, state)
-    else
-      handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)
+      {:invalid_path, state} ->
+        handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)
     end
   end
 
@@ -1056,9 +1055,6 @@ defmodule BeamJQ.Evaluator do
 
   defp emit_changed(value, pipeline, state), do: emit(value, pipeline, state)
 
-  defp path_intact?(nil, _value), do: true
-  defp path_intact?({_keys, expected, _mode}, value), do: expected === value
-
   defp finish_binding(:ordinary, _value, state), do: {nil, state}
 
   defp finish_binding({:capture, path}, value, state),
@@ -1077,12 +1073,6 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
-  defp prepare_navigation(%{path: {_, expected, {:binding, _}}} = state, value)
-       when expected !== value,
-       do: %{state | path: nil}
-
-  defp prepare_navigation(state, _value), do: state
-
   defp indices_key(current, pattern) do
     if Value.type(current) == "array" and Value.type(pattern) != "array",
       do: {:array, [pattern]},
@@ -1090,10 +1080,12 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp access_path(current, key, optional?, pipeline, state) do
-    state = prepare_navigation(state, current)
+    state = Navigation.prepare_navigation(state, current)
 
     result =
-      if path_intact?(state.path, current), do: Path.access(current, key), else: :invalid_path
+      if Navigation.path_intact?(state.path, current),
+        do: Path.access(current, key),
+        else: :invalid_path
 
     case Core.access_action(result, optional?) do
       {:ok, value} ->
@@ -1111,9 +1103,9 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp iterate_path(current, optional?, pipeline, state) do
-    state = prepare_navigation(state, current)
+    state = Navigation.prepare_navigation(state, current)
 
-    if path_intact?(state.path, current) do
+    if Navigation.path_intact?(state.path, current) do
       iterate(current, optional?, pipeline, state)
     else
       handle_error(RuntimeError.invalid_path(current, :iterate), pipeline, state)

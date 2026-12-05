@@ -1,7 +1,7 @@
 defmodule BeamJQ.Evaluator.Core do
   @moduledoc false
 
-  alias BeamJQ.{Comparison, Number, Operators}
+  alias BeamJQ.{Comparison, Flatten, Number, Operators}
 
   def truthy?(nil), do: false
   def truthy?(false), do: false
@@ -71,6 +71,13 @@ defmodule BeamJQ.Evaluator.Core do
   def range_mode(:gt, step), do: {:lt, step}
   def range_mode(:lt, step), do: {:gt, step}
   def range_mode(:eq, _step), do: :advance
+
+  def flatten_depth_action(depth) do
+    case Flatten.depth_order(depth) do
+      :lt -> {:error, "flatten depth must not be negative"}
+      _order -> :run
+    end
+  end
 
   def limit_action(:gt), do: :start_generator
   def limit_action(:eq), do: :advance

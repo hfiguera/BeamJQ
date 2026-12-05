@@ -3072,6 +3072,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [3, nil]
       ),
       test(
+        "flatten validates depth before path and clears a stale binding path",
+        ~S'[try path([1]|flatten(-1)) catch .,try path([1]|flatten(0)) catch .,try path(.a|flatten(0)) catch .,try path(([1]|flatten(0)) as $v | .) catch .]',
+        [
+          [
+            "flatten depth must not be negative",
+            "Invalid path expression near attempt to iterate through [1]",
+            "Invalid path expression with result [1]",
+            []
+          ]
+        ],
+        inputs: [%{"a" => [1]}]
+      ),
+      test(
         "flatten participates in path validation",
         "[try path(flatten(0)) catch ., try path([1] | flatten) catch .]",
         [

@@ -2,43 +2,61 @@ defmodule BeamJQ.EvaluatorPathLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator
-
-  @compile {:no_warn_undefined, {Evaluator, :path_intact?, 2}}
-  @compile {:no_warn_undefined, {Evaluator, :prepare_navigation, 2}}
+  alias BeamJQ.Evaluator.Navigation
 
   laws "evaluator path result validation" do
+    postlude("evaluator_path_laws")
+
     law(untracked_results_pass_path_validation(result),
-      expects: Evaluator.path_intact?(nil, result),
+      expects: Navigation.path_intact?(nil, result),
       proof: ~LEAN"rfl"
     )
 
     law(tracked_results_use_exact_value_equality(keys, expected, mode, result),
-      expects: Evaluator.path_intact?({keys, expected, mode}, result) === (expected === result),
+      expects: Navigation.path_intact?({keys, expected, mode}, result) === (expected === result),
       proof: ~LEAN"""
       simp [«tracked_results_use_exact_value_equality:ensures/4»,
-        Elixir.BeamJQ.Evaluator.«path_intact?/2», Erlang.erlang.«=:=/2»]
+        Elixir.BeamJQ.Evaluator.Navigation.«path_intact?/2», Erlang.erlang.«=:=/2»]
       """
     )
 
     law(mismatched_binding_drops_the_path(keys, expected, identifier, current),
       requires: expected !== current,
       expects:
-        Evaluator.prepare_navigation(%{path: {keys, expected, {:binding, identifier}}}, current) ===
+        Navigation.prepare_navigation(%{path: {keys, expected, {:binding, identifier}}}, current) ===
           %{path: nil},
-      proof: ~LEAN"""
-      unfold «mismatched_binding_drops_the_path:requires/4» at requires
-      unfold «mismatched_binding_drops_the_path:ensures/4»
-      let saved := Lynx.Term.tuple #[keys, expected, Lynx.Term.tuple #[.atom "binding", identifier]]
-      let state := Lynx.Term.map [(.atom "path", saved)]
-      have path : Lynx.Term.getMapKeys [.atom "path"] state = [saved] := rfl
-      simp only [Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind]
-      change (Elixir.BeamJQ.Evaluator.«prepare_navigation/2» state current >>= fun result =>
-        Erlang.erlang.«=:=/2» result (.map [(.atom "path", .atom "nil")])) = _
-      simp only [Elixir.BeamJQ.Evaluator.«prepare_navigation/2», path, saved, requires,
-        Lynx.Except.guard_ok, Lynx.Except.pure_eq_ok]
-      rfl
-      """
+      proof:
+        ~LEAN"exact mismatched_binding_drops_the_path_law keys expected identifier current requires"
+    )
+
+    law(flatten_runs_with_untracked_navigation(current),
+      expects: Navigation.flatten_action(%{path: nil}, current) === {:run, %{path: nil}},
+      proof: ~LEAN"exact flatten_runs_with_untracked_navigation_law current"
+    )
+
+    law(flatten_keeps_a_matching_path(keys, current, mode),
+      expects:
+        Navigation.flatten_action(%{path: {keys, current, mode}}, current) ===
+          {:run, %{path: {keys, current, mode}}},
+      proof: ~LEAN"exact flatten_keeps_a_matching_path_law keys current mode"
+    )
+
+    law(flatten_runs_after_clearing_a_stale_binding(keys, expected, identifier, current),
+      requires: expected !== current,
+      expects:
+        Navigation.flatten_action(%{path: {keys, expected, {:binding, identifier}}}, current) ===
+          {:run, %{path: nil}},
+      proof:
+        ~LEAN"exact flatten_runs_after_clearing_a_stale_binding_law keys expected identifier current requires"
+    )
+
+    law(flatten_rejects_a_mismatched_strict_path(keys, expected, identifier, current),
+      requires: expected !== current,
+      expects:
+        Navigation.flatten_action(%{path: {keys, expected, {:strict, identifier}}}, current) ===
+          {:invalid_path, %{path: {keys, expected, {:strict, identifier}}}},
+      proof:
+        ~LEAN"exact flatten_rejects_a_mismatched_strict_path_law keys expected identifier current requires"
     )
   end
 end

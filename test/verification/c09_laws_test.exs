@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
 
   alias BeamJQ.{Decimal, Flatten, JSON, Number, Object, RuntimeError}
 
-  alias BeamJQ.Evaluator.{ErrorHandler, FlattenWorklist}
+  alias BeamJQ.Evaluator.{Core, ErrorHandler, FlattenWorklist}
 
   @compile {:no_warn_undefined, {FlattenWorklist, :descend, 3}}
   laws "flatten negative depth errors" do
@@ -47,10 +47,22 @@ defmodule BeamJQ.Verification.C09LawsTest do
   end
 
   laws "flatten classifies depths against numeric zero" do
+    postlude("../flatten_validation_laws")
     cutoff(&Decimal.rounded_arithmetic_value/3)
     termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+
+    law(flatten_selects_its_branch_from_depth_order(depth),
+      requires: is_atom(Flatten.depth_order(depth)),
+      expects:
+        Core.flatten_depth_action(depth) ===
+          case Flatten.depth_order(depth) do
+            :lt -> {:error, "flatten depth must not be negative"}
+            _order -> :run
+          end,
+      proof: ~LEAN"exact flatten_selects_its_branch_from_depth_order_law depth requires"
+    )
 
     law(integer_depth_order_uses_the_sign(depth),
       requires: is_integer(depth),
