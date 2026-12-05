@@ -18,11 +18,13 @@ defmodule BeamJQ.Value do
 
   def length(nil), do: {:ok, {:number, 0}}
   def length({:array, items}), do: length(items)
-  def length(items) when is_list(items), do: {:ok, {:number, Kernel.length(items)}}
+  def length(items) when is_list(items), do: array_length(items)
   def length(value) when is_binary(value), do: {:ok, {:number, codepoints(value, 0)}}
   def length(value) when is_map(value), do: {:ok, {:number, map_size(Object.fields(value))}}
   def length(value) when is_numeric(value), do: {:ok, Number.absolute(value)}
   def length(value), do: {:error, RuntimeError.invalid_length(value)}
+
+  def array_length(items), do: {:ok, {:number, Kernel.length(items)}}
 
   def keys({:array, items}), do: keys(items)
 

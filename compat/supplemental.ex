@@ -3246,6 +3246,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp length_cases do
     [
       test(
+        "array length counts each item regardless of its type or internal nesting",
+        "map([type, length])",
+        [[["array", 0], ["array", 4]]],
+        inputs: [[[], [nil, false, [], %{}]]]
+      ),
+      test(
         "length counts array elements and object fields, and returns zero for null",
         "map(length)",
         [[2, 2, 0, 0, 0]],
