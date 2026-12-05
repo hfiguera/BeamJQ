@@ -61,6 +61,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     termination_suffix(&ObjectDeletion.delete/2, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&ObjectDeletion.removes_key?/1, ~LEAN"partial_fixpoint")
     termination_suffix(&ObjectDeletion.keep_keys/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&__MODULE__.planned_relation/2, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.probe/2, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.prefix?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.relation/3, ~LEAN"partial_fixpoint")
@@ -72,6 +73,81 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     termination_suffix(&ArrayDeletion.collect/2, ~LEAN"partial_fixpoint")
     termination_suffix(&ArrayDeletion.mark/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
+
+    law(planner_matches_requested_prefixes(paths, query),
+      requires: match?({:ok, _}, ObjectDeletion.prepare(paths, 10_000)),
+      expects:
+        case ObjectDeletion.prepare(paths, 10_000) do
+          {:ok, plan} -> planned_relation(plan, query) === relation(paths, query)
+          :fallback -> false
+        end,
+      proof: ~LEAN"exact direct_planner_law paths query requires"
+    )
+
+    law(planner_defers_nonempty_paths_when_the_depth_budget_is_zero(key, remaining),
+      expects: ObjectDeletion.prepare([[key] | remaining], 0) === :fallback,
+      proof: ~LEAN"exact direct_depth_fallback_law key remaining"
+    )
+
+    law(traversal_respects_object_field_removals(root, plan, key, rest, observed),
+      requires:
+        case ObjectDeletion.delete(root, plan) do
+          {:ok, _, _} -> probe(root, [key | rest]) === observed
+          _other -> false
+        end,
+      expects:
+        case ObjectDeletion.delete(root, plan) do
+          {:ok, updated, _} ->
+            case planned_relation(plan, [key | rest]) do
+              :keep -> probe(updated, [key | rest]) === observed
+              :remove -> probe(updated, [key | rest]) === :missing
+              _descendant -> true
+            end
+
+          :fallback ->
+            false
+        end,
+      proof: ~LEAN"exact direct_field_law root plan key rest observed requires"
+    )
+
+    law(traversal_preserves_surviving_mixed_paths(root, plan, path, observed),
+      requires:
+        case {ObjectDeletion.delete(root, plan), remap(root, plan, path)} do
+          {{:ok, _, _}, {:ok, _}} -> mixed_probe(root, path) === observed
+          _other -> false
+        end,
+      expects:
+        case ObjectDeletion.delete(root, plan) do
+          {:ok, updated, _} ->
+            case remap(root, plan, path) do
+              {:ok, mapped} -> mixed_probe(updated, mapped) === observed
+              :affected -> false
+            end
+
+          :fallback ->
+            false
+        end,
+      proof: ~LEAN"exact direct_mixed_path_law root plan path observed requires"
+    )
+
+    law(traversal_uses_original_array_slots(items, plan, size),
+      requires:
+        length(items) === size and is_map(plan) and
+          match?({:ok, {:array, _}, _}, ObjectDeletion.delete({:array, items}, plan)),
+      expects:
+        case ObjectDeletion.delete({:array, items}, plan) do
+          {:ok, {:array, updated}, _} -> slots_match?(items, updated, plan, 0, -size)
+          _other -> false
+        end,
+      proof: ~LEAN"exact direct_array_slots_law items plan size requires"
+    )
+
+    law(traversal_defers_conflicting_signed_aliases(item),
+      expects:
+        ObjectDeletion.delete({:array, [item]}, %{0 => :remove, -1 => :remove}) === :fallback,
+      proof: ~LEAN"exact direct_alias_fallback_law item"
+    )
+
     termination_suffix(&__MODULE__.span_list?/1, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.covered?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.slice_survivors/3, ~LEAN"partial_fixpoint")
@@ -304,6 +380,22 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     assert preserves_unrelated(root, paths, "tail", [], {:present, nil})
     assert removes_requested(root, [{:array, []}], "person", ["name"])
 
+    assert planner_matches_requested_prefixes(paths, ["gone", "name"])
+    assert planner_matches_requested_prefixes(Enum.reverse(paths), ["person"])
+    assert planner_matches_requested_prefixes(paths, ["tail"])
+    assert planner_defers_nonempty_paths_when_the_depth_budget_is_zero("gone", paths)
+    assert {:ok, plan} = ObjectDeletion.prepare(paths, 10_000)
+
+    assert traversal_respects_object_field_removals(
+             root,
+             plan,
+             "gone",
+             ["name"],
+             {:present, "Ada"}
+           )
+
+    assert traversal_respects_object_field_removals(root, plan, "tail", [], {:present, nil})
+
     assert {:ok, updated, true} = Path.delete(root, {:array, paths})
     assert Object.keys(updated) == ["person", "tail"]
   end
@@ -320,6 +412,17 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     assert preserves_mixed_path(root, mixed, ["rows", 1, "name"], {:present, "Ada"})
     assert preserves_mixed_path(root, mixed, ["meta"], {:present, 1})
 
+    assert {:ok, array_plan} = ObjectDeletion.prepare(paths, 10_000)
+    assert traversal_uses_original_array_slots(items, array_plan, 4)
+    assert {:ok, mixed_plan} = ObjectDeletion.prepare(mixed, 10_000)
+
+    assert traversal_preserves_surviving_mixed_paths(
+             root,
+             mixed_plan,
+             ["rows", 1, "name"],
+             {:present, "Ada"}
+           )
+
     assert {:ok, {:array, [updated_row, updated_tail]}, true} =
              Path.delete({:array, items}, paths)
 
@@ -328,7 +431,10 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
   end
 
   test "positive and negative aliases preserve jq's separate nested deletion groups" do
-    input = {:array, [{:array, [6, 7, 8]}]}
+    item = {:array, [6, 7, 8]}
+    input = {:array, [item]}
+
+    assert traversal_defers_conflicting_signed_aliases(item)
 
     assert {:ok, {:array, [{:array, [7]}]}, true} =
              Path.delete(input, [[-1, 0], [0, 1]])
@@ -548,6 +654,18 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
   end
 
   defp probe(_value, _path), do: :missing
+
+  defp planned_relation(:remove, _path), do: :remove
+
+  defp planned_relation(plan, [key | rest]) when is_map(plan) do
+    case Map.fetch(plan, key) do
+      {:ok, child} -> planned_relation(child, rest)
+      :error -> :keep
+    end
+  end
+
+  defp planned_relation(plan, []) when map_size(plan) > 0, do: :descendant
+  defp planned_relation(_plan, _path), do: :keep
 
   # Ancestors of a removal are affected too, even though they keep their own keys.
   defp relation(paths, observed), do: relation(paths, observed, :keep)

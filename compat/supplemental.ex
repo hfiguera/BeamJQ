@@ -4687,6 +4687,40 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp delpaths_cases do
     [
       test(
+        "delpaths keeps parent removals and original array slots when a mixed batch is reversed",
+        ~S"""
+        . as $root
+        | [["data","drop","leaf"],["rows",1],["rows",-1,"drop"],
+           ["data","drop"],["rows",2,"drop"],["rows",1]] as $batch
+        | ($batch, ($batch | reverse)) as $paths
+        | $root | delpaths($paths)
+        """,
+        List.duplicate(
+          %{
+            "data" => %{"keep" => nil, "other" => 3},
+            "rows" => [
+              %{"id" => "first", "drop" => 0},
+              %{"id" => "third", "keep" => 2},
+              %{"id" => "last"}
+            ],
+            "side" => true
+          },
+          2
+        ),
+        inputs: [
+          %{
+            "data" => %{"drop" => %{"leaf" => 1}, "keep" => nil, "other" => 3},
+            "rows" => [
+              %{"id" => "first", "drop" => 0},
+              %{"id" => "gone"},
+              %{"id" => "third", "keep" => 2, "drop" => 7},
+              %{"id" => "last", "drop" => 5}
+            ],
+            "side" => true
+          }
+        ]
+      ),
+      test(
         "delpaths removes nested keys while preserving siblings",
         "delpaths([[\"a\",\"b\"]])",
         [%{"a" => %{}, "x" => %{"y" => 2}}],
