@@ -14,10 +14,9 @@ defmodule BeamJQ.TimeZone do
   end
 
   defp period_from_data(data, timestamp) do
-    with {:ok, block, width} <- time_block(data) do
-      read_period(block, width, timestamp)
-    else
-      _unavailable -> @utc
+    case time_block(data) do
+      {:ok, block, width} -> read_period(block, width, timestamp)
+      :error -> @utc
     end
   end
 
