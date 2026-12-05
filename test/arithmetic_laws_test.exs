@@ -9,6 +9,17 @@ defmodule BeamJQ.ArithmeticLawsTest do
     cutoff(&Decimal.rounded_arithmetic_value/3)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
 
+    law(ordinary_finite_arithmetic(operation, left, right),
+      requires:
+        operation in [:add, :subtract, :multiply, :divide] and is_float(left) and
+          is_float(right) and (operation != :divide or right != 0.0) and
+          is_float(rounded_operation(operation, left, right)),
+      expects:
+        Number.binary(operation, {:number, left}, {:number, right}) ===
+          {:ok, {:number, rounded_operation(operation, left, right)}},
+      proof: ~LEAN"exact ordinary_finite_arithmetic_law operation left right requires"
+    )
+
     law(infinity_arithmetic(),
       expects:
         Number.binary(:add, {:number, :positive_infinity}, {:number, :negative_infinity}) ===
@@ -57,4 +68,9 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact remainder_with_nonfinite_values_law"
     )
   end
+
+  defp rounded_operation(:add, left, right), do: left + right
+  defp rounded_operation(:subtract, left, right), do: left + -right
+  defp rounded_operation(:multiply, left, right), do: left * right
+  defp rounded_operation(:divide, left, right), do: left / right
 end

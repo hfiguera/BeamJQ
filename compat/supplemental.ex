@@ -5782,6 +5782,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "[1e308 * 1e308, 1e308 * -1e308, (1e308 * 1e308) > 1.7976931348623157e308, (1e308 * 1e308) * 0]",
         [[1.797_693_134_862_315_7e308, -1.797_693_134_862_315_7e308, true, nil]]
       ),
+      test(
+        "finite arithmetic returns rounded values and preserves the sign of overflow",
+        "[(1.5+2.25), (1.5-2.25), (-1.5*2.25), (7.5/2), ((1e308+1e308)|isinfinite and .>0), ((-1e308-1e308)|isinfinite and .<0), ((1e308 * -2)|isinfinite and .<0), ((1e308 / 1e-10)|isinfinite and .>0)]",
+        [[3.75, -0.75, -3.375, 3.75, true, true, true, true]]
+      ),
       test("division by zero is a runtime error after earlier results", "1, (2 + 3) / .", [1],
         inputs: [0],
         status: 5,

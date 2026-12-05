@@ -38,7 +38,7 @@ theorem infinity_arithmetic_law :
     «=:=/2», Term.true, Term.false, nonzero, positiveNonzero, negativeNonzero]
   simp [«negative?/1», «is_number/1», Term.false] <;> rfl
 
-private theorem finite_float (value : Term) (isFloat : «is_float/1» value = .ok Term.true) :
+theorem finite_float (value : Term) (isFloat : «is_float/1» value = .ok Term.true) :
     ∃ f : Term.FiniteFloat, value = .float f := by
   cases value <;> simp [«is_float/1», Term.true, Term.false] at isFloat
   exact ⟨_, rfl⟩
