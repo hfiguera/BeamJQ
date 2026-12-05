@@ -157,6 +157,9 @@ defmodule BeamJQ.Value do
     end
   end
 
+  defp codepoint({:number, value}) when value in 0..0x10FFFF and value not in 0xD800..0xDFFF,
+    do: value
+
   defp codepoint(value) when is_numeric(value), do: normalize_codepoint(Number.double(value))
   defp codepoint(_value), do: :invalid
 

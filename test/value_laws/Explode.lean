@@ -121,9 +121,9 @@ theorem explode_empty_law : «explode_accepts_the_empty_binary:ensures/0» = .ok
   rw [decoded, Lynx.Except.ok_bind]
   simp [explodeResult, codepointTerms, «=:=/2»]
 
-theorem explode_scalar_law (codepoint : Term)
+theorem scalar_from_explode_requirements (codepoint : Term)
     (required : «explode_decodes_a_utf8_scalar:requires/1» codepoint = .ok Term.true) :
-    «explode_decodes_a_utf8_scalar:ensures/1» codepoint = .ok Term.true := by
+    ∃ value : Nat, codepoint = .integer value ∧ scalar value := by
   unfold «explode_decodes_a_utf8_scalar:requires/1» at required
   cases codepoint <;> simp [«is_integer/1», Term.true, Term.false] at required
   rename_i value
@@ -134,6 +134,12 @@ theorem explode_scalar_law (codepoint : Term)
     by_cases lower : value < 0xd800
     · exact Or.inl lower
     · exact Or.inr (Int.ofNat_lt.mp (outsideSurrogates (Int.ofNat_le.mpr (Nat.le_of_not_lt lower))))
+  exact ⟨value, rfl, inRange, unicode⟩
+
+theorem explode_scalar_law (codepoint : Term)
+    (required : «explode_decodes_a_utf8_scalar:requires/1» codepoint = .ok Term.true) :
+    «explode_decodes_a_utf8_scalar:ensures/1» codepoint = .ok Term.true := by
+  obtain ⟨value, rfl, inRange, unicode⟩ := scalar_from_explode_requirements codepoint required
   obtain ⟨bits, encoded, aligned, matched⟩ := matchUtf8_construct value [] inRange unicode
   have sequence : Utf8Sequence [value] bits := by
     simpa only [List.append_nil] using Utf8Sequence.cons encoded aligned matched Utf8Sequence.empty

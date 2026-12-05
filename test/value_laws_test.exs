@@ -108,6 +108,19 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact explode_scalar_law codepoint requires"
     )
 
+    law(implode_reverses_explode_for_a_utf8_scalar(codepoint),
+      requires:
+        is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
+          (codepoint < 0xD800 or codepoint > 0xDFFF),
+      expects:
+        (
+          bytes = <<codepoint::utf8>>
+          {:ok, codepoints} = Value.explode(bytes)
+          Value.implode(codepoints) === {:ok, bytes}
+        ),
+      proof: ~LEAN"exact implode_explode_scalar_law codepoint requires"
+    )
+
     law(implode_builds_ordered_utf8_chunks(),
       expects:
         Value.implode_chunks([

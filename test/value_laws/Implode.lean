@@ -46,15 +46,16 @@ theorem finite_codepoint_normalizes (value : Term.FiniteFloat) :
     unfold truncatedFloat at start stop <;> simp [lower, upper, start, stop]
 
 private theorem normalizes_wrapped (value : Term)
+    (nonInteger : «is_integer/1» value = .ok Term.false)
     (converted : «double/1» (number value) = .ok value) :
     «codepoint/1» (number value) = «normalize_codepoint/1» value := by
   unfold «codepoint/1» number
   unfold number at converted
-  simp [«is_number/1», «is_tuple/1», «tuple_size/1», «element/2», «==/2», converted, Term.true, Term.false]
+  simp [«is_number/1», «is_tuple/1», «tuple_size/1», «element/2», «==/2», converted, nonInteger, Term.true, Term.false]
 
 private theorem wrapped_float_codepoint (value : Term.FiniteFloat) :
     «codepoint/1» (number (.float value)) = .ok (.integer (normalizedCodepoint value)) := by
-  rw [normalizes_wrapped _ (by unfold «double/1» number; rfl), finite_codepoint_normalizes]
+  rw [normalizes_wrapped _ (by rfl) (by unfold «double/1» number; rfl), finite_codepoint_normalizes]
 
 private theorem truncated_in_codepoint_range (value : Term.FiniteFloat) (h : validCodepointRange value) :
     0 ≤ truncatedFloat value ∧ truncatedFloat value < 0x110000 := by
@@ -107,7 +108,7 @@ private theorem normalizes_to_scalar (value : ImplodeNumber) :
       unfold scalar
       decide
     · cases negative <;> unfold ImplodeNumber.encode ImplodeNumber.scalarValue <;>
-        rw [normalizes_wrapped _ (by unfold «double/1» number; rfl)] <;> rfl
+        rw [normalizes_wrapped _ (by rfl) (by unfold «double/1» number; rfl)] <;> rfl
 
 inductive ScalarInputs : List Term → List Nat → Prop
   | nil : ScalarInputs [] []
@@ -297,7 +298,7 @@ theorem implode_first_invalid_law (later : Term) :
   have encoded : EncodedChunks [65] [binaryKey ⟨#[65]⟩] := .cons rfl .nil
   have invalid : «codepoint/1» nan = .ok (.atom "invalid") := by
     unfold nan
-    rw [normalizes_wrapped _ (by unfold «double/1» number; rfl)]
+    rw [normalizes_wrapped _ (by rfl) (by unfold «double/1» number; rfl)]
     rfl
   unfold «implode_reports_the_first_invalid_value:ensures/1»
   change («implode_chunks/1» (Term.list ([initial.encode] ++ nan :: [later])) >>= _) = _

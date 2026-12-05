@@ -1565,6 +1565,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF]]
       ),
       test(
+        "explode followed by implode preserves scalar boundaries and repeated bytes",
+        "explode | implode",
+        ["\0éé\uD7FF\uE000𐀀\0", "\u200B𐀀\u200B"],
+        inputs: ["\0éé\uD7FF\uE000𐀀\0", "\u200B𐀀\u200B"]
+      ),
+      test(
         "nonstring explode and nonarray implode inputs raise the pinned errors",
         "[try explode catch ., try implode catch .]",
         [
