@@ -1077,6 +1077,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["", "abc", ",a,,b,", ",", "a,,"]
       ),
       test(
+        "literal split preserves empty fields around a one-byte null separator",
+        ~S'map(split("\u0000"))',
+        [[[], ["", ""], ["", "é", "", ""]]],
+        inputs: [["", "\0", "\0é\0\0"]]
+      ),
+      test(
         "literal split consumes each separator once without overlap",
         ~S'[split("aa"), split(".")]',
         [[["", "", "a"], ["aaaaa"]], [["x.y.z"], ["x", "y", "z"]]],
