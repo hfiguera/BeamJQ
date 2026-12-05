@@ -2924,6 +2924,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
           ]
         ]
       ),
+      test(
+        "bounded flatten traverses ordered object values after overwriting a key",
+        ~S'{z:[[[1]],[]],a:{keep:[2]},y:[3,[]],z:[[[5]],[]],last:[[[6]],[[7]]]} | [flatten(0.0+0.0),flatten(2+0),flatten(0.5+0),flatten(("1e-1000"|tonumber)),flatten(("1e1000000000"|tonumber))]',
+        [
+          [
+            [[[[5]], []], %{"keep" => [2]}, [3, []], [[[6]], [[7]]]],
+            [[5], %{"keep" => [2]}, 3, [6], [7]],
+            [5, %{"keep" => [2]}, 3, 6, 7],
+            [5, %{"keep" => [2]}, 3, 6, 7],
+            [5, %{"keep" => [2]}, 3, 6, 7]
+          ]
+        ]
+      ),
       test("flatten yields an empty array for empty containers", "flatten", [[], []],
         inputs: [[], %{}]
       ),

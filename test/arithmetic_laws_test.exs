@@ -9,7 +9,7 @@ defmodule BeamJQ.ArithmeticLawsTest do
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
 
-    # Bounded array flatten uses the numeric subtraction branch.
+    # Ordered flatten maps a proper entry list before using numeric subtraction.
     cutoff(&Comparison.compare_objects/4)
     cutoff(&Decimal.from_float/1)
     cutoff(&:erts_debug.same/2)
@@ -18,8 +18,9 @@ defmodule BeamJQ.ArithmeticLawsTest do
     cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.equality_too_deep/0)
     cutoff(&RuntimeError.comparison_too_deep/0)
-    cutoff(&Object.entries/1)
-    cutoff(&Enum.map/2)
+    cutoff(&Enumerable.reduce/3)
+    cutoff(&Enum.map_range/4)
+    cutoff(&Enum.reduce_range/5)
     cutoff(&Enum.reduce/3)
     cutoff(&Enum.reject/2)
     cutoff(&Enum.any?/2)
@@ -90,6 +91,23 @@ defmodule BeamJQ.ArithmeticLawsTest do
           {:ok, {:array, [{:number, number}]}},
       proof:
         ~LEAN"exact ⟨1, fun fuel enough => production_infinite_forest_law fuel enough number⟩"
+    )
+
+    law(bounded_flatten_matches_ordered_object_values(first, last, depth),
+      requires: is_float(depth),
+      expects:
+        Flatten.run(
+          %Object{
+            fields: %{"a" => [], "b" => {:array, [[{:number, last}]]}, "z" => [{:number, first}]},
+            reverse_keys: ["b", "a", "z"]
+          },
+          depth
+        ) === Flatten.run([[{:number, first}], [], {:array, [[{:number, last}]]}], depth),
+      proof: ~LEAN"""
+      refine ⟨1, fun fuel enough => ?_⟩
+      obtain ⟨previous, rfl⟩ : ∃ previous, fuel = previous + 1 := ⟨fuel - 1, by omega⟩
+      exact ordered_bare_float_law previous first last depth requires
+      """
     )
 
     law(decimal_depth_compares_exactly_before_rounding_for_subtraction(cache),
