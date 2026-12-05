@@ -1171,6 +1171,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp join_cases do
     [
       test(
+        "join and add preserve empty text and resume with the shared unread input",
+        "input | (join(input, input), add(input, input), [inputs])",
+        ["a//b", "a::b", 9, [6]],
+        inputs: [["a", "", "b"], "/", ":", 4, 5, 6],
+        null_input: true
+      ),
+      test(
         "join combines arrays or object values in iteration order",
         ~S'(["a","b"] | join(",")), ({z:"first",a:"second",b:"third"} | join("/"))',
         ["a,b", "first/second/third"]

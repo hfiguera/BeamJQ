@@ -9,6 +9,27 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.zip/3, ~LEAN"partial_fixpoint", recur: true)
 
+    law(add_lowers_to_a_null_seeded_fold(generator, slot),
+      expects:
+        BeamJQ.Resolver.add_filter(generator, slot) ===
+          {:fold, generator, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
+           :reduce},
+      proof: ~LEAN"exact add_lowering_law _ _"
+    )
+
+    law(join_lowers_to_a_separator_bound_fold(separator, separator_slot, item),
+      expects:
+        BeamJQ.Resolver.join_filter(separator, separator_slot, item) ===
+          {:bind, separator_slot, separator,
+           {:alternative,
+            {:fold, :iterate, item, {:literal, nil},
+             {:binary, :add,
+              {:conditional, {:binary, :eq, :identity, {:literal, nil}}, {:literal, ""},
+               {:binary, :add, :identity, {:variable, separator_slot}}},
+              {:pipe, {:variable, item}, :join_value}}, :reduce}, {:literal, ""}}},
+      proof: ~LEAN"exact join_lowering_law _ _ _"
+    )
+
     law(keyed_order_collects_one_array_per_item(mode, key),
       expects:
         BeamJQ.Resolver.order_filter(mode, key) ===

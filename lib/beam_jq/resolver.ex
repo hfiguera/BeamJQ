@@ -8,6 +8,11 @@ defmodule BeamJQ.Resolver do
   def map_values_filter(filter), do: {:assignment, :update, :iterate, filter}
   def order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
 
+  def add_filter(generator, slot) do
+    {:fold, generator, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
+     :reduce}
+  end
+
   def index_filter(pattern, :first), do: {:pipe, {:indices, pattern}, {:access, 0}}
 
   def index_filter(pattern, :last),
@@ -367,8 +372,8 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"min_by", 1}, [key]), do: {:ok, order_filter(:min, key)}
   defp resolve_builtin({"max_by", 1}, [key]), do: {:ok, order_filter(:max, key)}
 
-  defp resolve_builtin({"add", 0}, []), do: {:ok, add_filter(:iterate)}
-  defp resolve_builtin({"add", 1}, [generator]), do: {:ok, add_filter(generator)}
+  defp resolve_builtin({"add", 0}, []), do: {:ok, add_filter(:iterate, make_ref())}
+  defp resolve_builtin({"add", 1}, [generator]), do: {:ok, add_filter(generator, make_ref())}
 
   defp resolve_builtin({name, 1}, [condition]) when name in ["any", "all"],
     do: {:ok, {:quantify, name == "any", :iterate, condition}}
@@ -411,7 +416,9 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"trimstr", 1}, [pattern]), do: {:ok, trim_string(:both, pattern)}
 
   defp resolve_builtin({"split", 1}, [separator]), do: {:ok, {:split, separator}}
-  defp resolve_builtin({"join", 1}, [separator]), do: {:ok, join_filter(separator)}
+
+  defp resolve_builtin({"join", 1}, [separator]),
+    do: {:ok, join_filter(separator, make_ref(), make_ref())}
 
   defp resolve_builtin({"ascii_downcase", 0}, []),
     do: {:ok, ascii_case_filter(?A, ?Z, ?a - ?A)}
@@ -481,9 +488,7 @@ defmodule BeamJQ.Resolver do
   defp trim_bounds(:startswith, size), do: {size, {:literal, nil}}
   defp trim_bounds(:endswith, size), do: {{:literal, nil}, {:binary, :subtract, :length, size}}
 
-  defp join_filter(separator) do
-    separator_slot = make_ref()
-    item = make_ref()
+  def join_filter(separator, separator_slot, item) do
     empty = {:literal, ""}
     initial = {:literal, nil}
     append_separator = {:binary, :add, :identity, {:variable, separator_slot}}
@@ -494,13 +499,6 @@ defmodule BeamJQ.Resolver do
     fold = {:fold, :iterate, item, initial, update, :reduce}
 
     {:bind, separator_slot, separator, {:alternative, fold, empty}}
-  end
-
-  defp add_filter(generator) do
-    slot = make_ref()
-
-    {:fold, generator, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
-     :reduce}
   end
 
   defp resolve_list(items, scope), do: resolve_each(items, &resolve(&1, scope), [])
