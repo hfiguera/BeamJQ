@@ -98,6 +98,12 @@ defmodule BeamJQ.Resolver do
 
   def type_selector_filter(type), do: select_filter({:binary, :eq, :type, {:literal, type}})
 
+  def recurse_filter(step, condition), do: {:recurse, {:pipe, step, select_filter(condition)}}
+
+  def in_filter(container, slot) do
+    {:bind, slot, :identity, {:pipe, container, {:has, {:variable, slot}}}}
+  end
+
   @type_selectors %{
     "arrays" => "array",
     "objects" => "object",
@@ -441,6 +447,11 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"setpath", 2}, [path, value]), do: {:ok, {:setpath, path, value}}
   defp resolve_builtin({"delpaths", 1}, [paths]), do: {:ok, {:delpaths, paths}}
   defp resolve_builtin({"has", 1}, [key]), do: {:ok, {:has, key}}
+
+  defp resolve_builtin({"in", 1}, arguments) do
+    lower_library(arguments, fn [container] -> in_filter(container, make_ref()) end)
+  end
+
   defp resolve_builtin({"select", 1}, [predicate]), do: {:ok, select_filter(predicate)}
   defp resolve_builtin({"map", 1}, [filter]), do: {:ok, map_filter(filter)}
 
@@ -515,7 +526,7 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"recurse", 1}, [step]), do: {:ok, {:recurse, step}}
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
-    {:ok, {:recurse, {:pipe, step, select_filter(condition)}}}
+    {:ok, recurse_filter(step, condition)}
   end
 
   defp resolve_builtin({"to_entries", 0}, []), do: {:ok, to_entries_filter(make_ref())}
