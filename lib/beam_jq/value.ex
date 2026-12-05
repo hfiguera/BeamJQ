@@ -104,15 +104,24 @@ defmodule BeamJQ.Value do
     do: {:error, RuntimeError.from_value("explode input must be a string")}
 
   def implode({:array, items}), do: implode(items)
-  def implode(items) when is_list(items), do: implode(items, [])
+
+  def implode(items) when is_list(items) do
+    case implode_chunks(items) do
+      {:ok, chunks} -> {:ok, IO.iodata_to_binary(chunks)}
+      {:invalid, value} -> {:error, RuntimeError.invalid_codepoint(value)}
+    end
+  end
+
   def implode(_value), do: {:error, RuntimeError.from_value("implode input must be an array")}
 
-  defp implode([], characters), do: {:ok, characters |> Enum.reverse() |> IO.iodata_to_binary()}
+  def implode_chunks(items), do: implode_chunks(items, [])
 
-  defp implode([value | rest], characters) do
+  defp implode_chunks([], characters), do: {:ok, :lists.reverse(characters, [])}
+
+  defp implode_chunks([value | rest], characters) do
     case codepoint(value) do
-      :invalid -> {:error, RuntimeError.invalid_codepoint(value)}
-      codepoint -> implode(rest, [<<codepoint::utf8>> | characters])
+      :invalid -> {:invalid, value}
+      codepoint -> implode_chunks(rest, [<<codepoint::utf8>> | characters])
     end
   end
 

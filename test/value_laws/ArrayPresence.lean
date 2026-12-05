@@ -16,7 +16,7 @@ def flag (value : Bool) : Term := if value then Term.true else Term.false
 
 def present (value : Bool) : Term := .tuple #[.atom "ok", flag value]
 
-def truncatedIndex (value : Term.FiniteFloat) : Int :=
+def truncatedFloat (value : Term.FiniteFloat) : Int :=
   value.toRat.num.tdiv value.toRat.den
 
 abbrev indexWithinBounds (value : Term.FiniteFloat) : Prop :=
@@ -40,19 +40,22 @@ theorem has_index_iff_below_length (items : List Term) (index : Nat) :
       change («-/2» (.integer (index.succ : Int)) (.integer 1) >>= _) = _
       simp [«-/2_integers», Int.natCast_succ, ih]
 
-private theorem nonnegative_truncated_index (f : Term.FiniteFloat) (lower : -1 < f.toRat) :
-    0 ≤ truncatedIndex f := by
-  have positiveDen : 0 ≤ (f.toRat.den : Int) := by omega
-  by_cases positiveNum : 0 ≤ f.toRat.num
-  · exact Int.tdiv_nonneg positiveNum positiveDen
-  · have lowerNum : -(f.toRat.den : Int) < f.toRat.num := by
-      simpa using (Rat.lt_iff (-1) f.toRat).mp lower
-    have fraction : f.toRat.num.natAbs < f.toRat.den := by omega
-    have zero : truncatedIndex f = 0 :=
-      Int.tdiv_eq_zero_iff_natAbs_lt_or_eq_zero.mpr (Or.inl (by simpa using fraction))
-    omega
+theorem negative_fraction_truncates_to_zero (value : Term.FiniteFloat)
+    (lower : -1 < value.toRat) (negative : ¬ 0 ≤ value.toRat.num) :
+    truncatedFloat value = 0 := by
+  have lowerNum : -(value.toRat.den : Int) < value.toRat.num := by
+    simpa using (Rat.lt_iff (-1) value.toRat).mp lower
+  have fraction : value.toRat.num.natAbs < value.toRat.den := by omega
+  exact Int.tdiv_eq_zero_iff_natAbs_lt_or_eq_zero.mpr (Or.inl (by simpa using fraction))
 
-private theorem rat_order_flags (left right : Rat) :
+theorem nonnegative_truncated_float (value : Term.FiniteFloat) (lower : -1 < value.toRat) :
+    0 ≤ truncatedFloat value := by
+  by_cases nonnegative : 0 ≤ value.toRat.num
+  · exact Int.tdiv_nonneg nonnegative (Int.natCast_nonneg _)
+  · rw [negative_fraction_truncates_to_zero value lower nonnegative]
+    decide
+
+theorem rat_order_flags (left right : Rat) :
     (Term.Compare.ratCompare left right).isLT = decide (left < right) ∧
       (Term.Compare.ratCompare left right).isGT = decide (right < left) := by
   by_cases less : left < right
@@ -97,7 +100,7 @@ private theorem has_wrapped_selector (items : List Term) (value : Term)
 
 theorem finite_array_presence (items : List Term) (key : Term.FiniteFloat) :
     «has/2» (array items) (number (.float key)) =
-      .ok (present (decide (indexWithinBounds key ∧ truncatedIndex key < (items.length : Int)))) := by
+      .ok (present (decide (indexWithinBounds key ∧ truncatedFloat key < (items.length : Int)))) := by
   have converted : «double/1» (number (.float key)) = .ok (.float key) := by
     unfold «double/1» number
     rfl
@@ -105,8 +108,8 @@ theorem finite_array_presence (items : List Term) (key : Term.FiniteFloat) :
   by_cases lower : -1 < key.toRat <;> by_cases upper : key.toRat < 2147483648
   · unfold hasConvertedIndex
     simp only [lower_index_bound, upper_index_bound, lower, upper, decide_true, flag]
-    change («has_index?/2» (Term.list items) (.integer (truncatedIndex key)) >>= _) = _
-    obtain ⟨index, isNat⟩ := Int.eq_ofNat_of_zero_le (nonnegative_truncated_index key lower)
+    change («has_index?/2» (Term.list items) (.integer (truncatedFloat key)) >>= _) = _
+    obtain ⟨index, isNat⟩ := Int.eq_ofNat_of_zero_le (nonnegative_truncated_float key lower)
     simp [isNat, has_index_iff_below_length, present, indexWithinBounds, lower, upper]
   all_goals
     simp [hasConvertedIndex, lower_index_bound, upper_index_bound, «is_number/1»,
@@ -147,7 +150,7 @@ theorem array_presence_law (items index : Term)
   rw [finite_array_presence]
   by_cases lower : -1 < value.toRat <;> by_cases upper : value.toRat < 2147483648 <;>
     simp [lower_index_bound, upper_index_bound, lower, upper, flag, present, indexWithinBounds,
-      proper_list_length, «trunc/1», truncatedIndex, «</2_integers», «=:=/2», Term.true, Term.false]
+      proper_list_length, «trunc/1», truncatedFloat, «</2_integers», «=:=/2», Term.true, Term.false]
 
 theorem nonfinite_array_presence_law (items : Term)
     (required : «array_presence_rejects_nonfinite_indices:requires/1» items = .ok Term.true) :

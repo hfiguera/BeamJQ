@@ -1329,6 +1329,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [valid_boundaries]
       ),
       test(
+        "implode preserves chunk order and reports the first invalid codepoint",
+        ~S'[([65,233.9,55296,infinite,-0.5,128512] | implode), (try ([65,nan,"later"] | implode) catch .), ([] | implode)]',
+        [
+          [
+            "Aé��\0😀",
+            "number (null) can't be imploded, unicode codepoint needs to be numeric",
+            ""
+          ]
+        ]
+      ),
+      test(
         "implode truncates toward zero before checking the codepoint range",
         "implode | explode",
         [

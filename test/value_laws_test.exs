@@ -13,6 +13,7 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&Decimal.rounded_arithmetic_value/3)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
 
     law(length_matches_exploded_scalars(codepoint),
       requires:
@@ -45,6 +46,26 @@ defmodule BeamJQ.ValueLawsTest do
           (codepoint < 0xD800 or codepoint > 0xDFFF),
       expects: Value.explode(<<codepoint::utf8>>) === {:ok, {:array, [{:number, codepoint}]}},
       proof: ~LEAN"exact explode_scalar_law codepoint requires"
+    )
+
+    law(implode_builds_ordered_utf8_chunks(),
+      expects:
+        Value.implode_chunks([
+          {:number, 65.0},
+          {:number, 233.9},
+          {:number, 55_296.0},
+          {:number, :positive_infinity},
+          {:number, -0.5},
+          {:number, 128_512.0}
+        ]) === {:ok, ["A", "é", "�", "�", <<0>>, "😀"]},
+      proof: ~LEAN"exact implode_chunks_law"
+    )
+
+    law(implode_reports_the_first_invalid_value(later),
+      expects:
+        Value.implode_chunks([{:number, 65.0}, {:number, :nan}, later]) ===
+          {:invalid, {:number, :nan}},
+      proof: ~LEAN"exact implode_first_invalid_law later"
     )
 
     law(binary_length_counts_bytes(text),
