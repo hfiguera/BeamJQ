@@ -7,6 +7,19 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
   laws "core evaluator transitions" do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&:lists.zip/3, ~LEAN"partial_fixpoint", recur: true)
+
+    law(keyed_order_collects_one_array_per_item(mode, key),
+      expects:
+        BeamJQ.Resolver.order_filter(mode, key) ===
+          {:order_by, mode, {:array, {:pipe, :iterate, {:array, key}}}},
+      proof: ~LEAN"exact keyed_order_lowering_law _ _"
+    )
+
+    law(key_pairing_keeps_positions(first, second, item),
+      expects: :lists.zip([first, second], [item], :trim) === [{first, item}],
+      proof: ~LEAN"exact key_pairing_law _ _ _"
+    )
 
     law(binary_left_uses_original_input(operator, left, right, original, pipeline),
       expects:

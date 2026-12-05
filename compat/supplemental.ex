@@ -3039,6 +3039,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp sort_by_cases do
     [
       test(
+        "keyed ordering collects all key results for each entry before reading the next key",
+        "input | (sort_by(input, input), [inputs])",
+        [["c", "b", "a"], [17]],
+        inputs: [["a", "b", "c"], 2, 0, 1, 9, 1, 8, 17],
+        null_input: true
+      ),
+      test(
         "sort_by preserves input order for tied keys",
         "[sort_by(.rank)[] | .id]",
         [["low", "first", "second"]],

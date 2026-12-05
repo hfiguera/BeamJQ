@@ -26,7 +26,7 @@ defmodule BeamJQ.Ordering do
     do: extremum(mode, items, keys)
 
   def order_by(mode, items, {:array, keys}) when is_list(items) do
-    sort_entries(mode, Enum.zip(keys, items))
+    sort_entries(mode, :lists.zip(keys, items, :trim))
   end
 
   def order_by(mode, value, keys) when mode in @extrema,

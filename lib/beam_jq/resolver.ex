@@ -6,6 +6,7 @@ defmodule BeamJQ.Resolver do
   def select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   def map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
   def map_values_filter(filter), do: {:assignment, :update, :iterate, filter}
+  def order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
 
   def index_filter(pattern, :first), do: {:pipe, {:indices, pattern}, {:access, 0}}
 
@@ -446,8 +447,6 @@ defmodule BeamJQ.Resolver do
       {:error, _reason} = error -> error
     end
   end
-
-  defp order_filter(mode, key), do: {:order_by, mode, map_filter({:array, key})}
 
   defp ascii_case_filter(first, last, offset) do
     at_least_first = {:binary, :gte, :identity, {:literal, first}}
