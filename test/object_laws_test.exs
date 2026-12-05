@@ -2,7 +2,7 @@ defmodule BeamJQ.ObjectLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Object
+  alias BeamJQ.{Object, Value}
 
   # Object.keys/1 reverses this list, so prepending here appends to the exposed order.
   laws "ordered object writes" do
@@ -39,6 +39,23 @@ defmodule BeamJQ.ObjectLawsTest do
         Lynx.Term.isMember, Erlang.erlang.«is_map/1», Erlang.maps.«put/3»,
         Erlang.maps.«update/3», check, missing]
       """
+    )
+  end
+
+  laws "ordered object enumeration" do
+    postlude("object_entry_laws")
+    cutoff(&Value.keys/1)
+    cutoff(&Enumerable.reduce/3)
+    cutoff(&Enum.map_range/4)
+    cutoff(&Enum.reduce_range/5)
+
+    law(keys_unsorted_follows_insertion_order(first, second),
+      expects:
+        Value.keys_unsorted(%Object{
+          fields: %{"z" => first, "a" => second},
+          reverse_keys: ["a", "z"]
+        }) === {:ok, {:array, ["z", "a"]}},
+      proof: ~LEAN"exact ordered_key_law first second"
     )
   end
 
