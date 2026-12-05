@@ -1,6 +1,7 @@
 module
 
 public import ArrayPaths
+public import Erlang.program
 
 @[expose] public section
 
@@ -366,6 +367,30 @@ theorem read_back_law (root path value : Term)
   have validated := validate_path_limit depth
   unfold arrayTerm at validated
   simp [«reads_back:ensures/3», «read_back/3», «get/2», «set/3», okTerm, validated, replaced, read]
+
+theorem actual_update_write_law (root path value deletions source : Term)
+    (required : «update_assignment_reaches_the_production_path_writer:requires/5»
+      root path value deletions source = .ok Term.true) :
+    ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
+      Lynx.apply «update_assignment_reaches_the_production_path_writer:ensures/5»
+        Erlang.program.fun_table depth root path value deletions source = .ok Term.true := by
+  simp only [«update_assignment_reaches_the_production_path_writer:requires/5», Term.true,
+    Lynx.Except.andAlso_eq_true] at required
+  obtain ⟨valid, depthBound⟩ := required
+  obtain ⟨updated, replaced, read⟩ := replace_and_walk root path value valid
+  have validated := validate_path_limit depthBound
+  refine ⟨0, fun depth _ => ?_⟩
+  unfold Lynx.apply «update_assignment_reaches_the_production_path_writer:ensures/5» «updated_path/5»
+    Elixir.BeamJQ.Evaluator.Assignment.«update/6» Elixir.BeamJQ.Evaluator.Search.«first/2»
+  simp only [Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind,
+    Erlang.program.«Elixir.BeamJQ.PathLawsTest:observation/1».pure, «observation/1»]
+  unfold Elixir.BeamJQ.Evaluator.Assignment.«finish_update/5»
+  simp only [Term.list, Term.getMapKeys, List.find?_cons, Term.equalExact_eq_decide]
+  unfold Elixir.BeamJQ.Evaluator.Assignment.«write/6»
+  rw [Erlang.program.«Elixir.BeamJQ.Path:set/3».pure]
+  unfold «Elixir.BeamJQ.Path:set/3» «set/3»
+  unfold arrayTerm at validated
+  simp [validated, replaced, «get/2», read, okTerm, «=:=/2»]
 
 -- Traverse the shared prefix before comparing two sibling slots at the same parent.
 private theorem sibling_after_replace (root commonPath key rest sibling value writePath siblingPath : Term)

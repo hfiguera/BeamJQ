@@ -4,6 +4,7 @@ defmodule BeamJQ.PathLawsTest do
 
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{Decimal, Number, Object, Path, RuntimeError}
+  alias BeamJQ.Evaluator.Assignment
 
   laws "object and array paths" do
     postlude("path_laws")
@@ -41,6 +42,15 @@ defmodule BeamJQ.PathLawsTest do
       """
     )
 
+    law(
+      update_assignment_reaches_the_production_path_writer(root, path, value, deletions, source),
+      requires: valid_path?(root, path) and within_path_limit?(path),
+      expects:
+        updated_path(root, {:array, path}, value, deletions, source) ===
+          {{:ok, value}, deletions, source},
+      proof: ~LEAN"exact actual_update_write_law root path value deletions source requires"
+    )
+
     law(preserves_sibling(root, common_path, key, rest, sibling, value),
       requires:
         valid_sibling_paths?(root, common_path ++ [key | rest], common_path ++ [sibling]) and
@@ -52,6 +62,22 @@ defmodule BeamJQ.PathLawsTest do
       """
     )
   end
+
+  defp updated_path(root, path, value, deletions, source) do
+    case Assignment.update(
+           {[{:value, value}], %{source: source}},
+           root,
+           path,
+           deletions,
+           &observation/1,
+           &Path.set/3
+         ) do
+      {{:ok, updated, deferred}, unread} -> {Path.get(updated, path), deferred, unread}
+      other -> other
+    end
+  end
+
+  defp observation(result), do: result
 
   test "mixed path laws admit array growth and negative indices" do
     row = %Object{fields: %{"id" => 1, "name" => "old"}, reverse_keys: ["name", "id"]}

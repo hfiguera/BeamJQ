@@ -4963,6 +4963,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp update_assignment_cases do
     [
       test(
+        "a mixed-path update writes the first input and leaves the next value unread",
+        "(.rows[-1].status |= (input,input)), [inputs]",
+        [%{"rows" => [%{"status" => "keep"}, %{"status" => "new"}]}, ["unread"]],
+        inputs: [%{"rows" => [%{"status" => "keep"}, %{"status" => "old"}]}, "new", "unread"]
+      ),
+      test(
         "updates thread the shared cursor across earlier writes and a deferred deletion",
         "((.a, .b, .c) |= if . == 0 then empty else input end), [inputs]",
         [%{"a" => 100, "c" => 200}, [300]],
