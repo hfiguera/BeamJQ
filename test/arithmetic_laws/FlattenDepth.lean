@@ -133,30 +133,48 @@ theorem compare_wrapped_to_zero (value : Term.FiniteFloat) :
   by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
     simp [«==/2», «</2», Term.compare_floats, zeroDepth, compareOfLessAndEq, less, equal, Term.true, Term.false]
 
+private theorem decrement_depth (depth : Nat) (current : NumericDepth) :
+    Elixir.BeamJQ.Flatten.«decrement/1» (flattenDispatch depth) current.encode =
+      .ok (numericResult (decreaseByOne current.float)) := by
+  have arithmetic := subtract_number depth current
+  cases current <;> exact arithmetic
+
+private theorem depth_order_uses_number_compare (current : NumericDepth) :
+    Elixir.BeamJQ.Flatten.«depth_order/1» current.encode =
+      «compare/2» current.encode (.integer 0) := by
+  cases current <;> rfl
+
+private theorem flatten_wrapped_order (value : Term.FiniteFloat) :
+    Elixir.BeamJQ.Flatten.«depth_order/1» (number (.float value)) =
+      .ok (.atom (if value.toRat < 0 then "lt" else if value.toRat = 0 then "eq" else "gt")) := by
+  rw [show number (.float value) = (NumericDepth.wrapped value).encode from rfl,
+    depth_order_uses_number_compare, ← compare_depth_to_zero]
+  exact compare_wrapped_to_zero value
+
 private theorem decrease_depth (depth : Nat) (current : NumericDepth) :
     Elixir.BeamJQ.Flatten.«decrease/1» (flattenDispatch depth) current.encode =
       .ok (if current.float.toRat = 0 then .atom "leaf" else numericResult (decreaseByOne current.float)) := by
   unfold Elixir.BeamJQ.Flatten.«decrease/1»
   cases current with
   | zero =>
-    rw [compare_depth_to_zero]
+    rw [depth_order_uses_number_compare]
     unfold «compare/2» «order/2»
     rfl
   | one =>
-    rw [compare_depth_to_zero]
+    rw [depth_order_uses_number_compare]
     have result : «compare/2» (.integer 1) (.integer 0) = .ok (.atom "gt") := by
       unfold «compare/2» «order/2»
       rfl
     change («compare/2» (.integer 1) (.integer 0) >>= _) = _
     rw [result, Lynx.Except.ok_bind]
     have nonzero : oneDepth.toRat ≠ 0 := by decide +kernel
-    simpa [«==/2», NumericDepth.float, nonzero] using subtract_depth depth .one
+    simpa [«==/2», NumericDepth.float, nonzero] using decrement_depth depth .one
   | wrapped value =>
     rw [show (NumericDepth.wrapped value).encode = number (.float value) from rfl,
-      compare_wrapped_to_zero value, Lynx.Except.ok_bind]
+      flatten_wrapped_order value, Lynx.Except.ok_bind]
     by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
       simp [«==/2», less, equal, NumericDepth.float, Term.true, Term.false] <;>
-        exact subtract_depth depth (.wrapped value)
+        exact decrement_depth depth (.wrapped value)
 
 theorem bounded_depth_callback (depth : Nat) (current : NumericDepth) :
     (flattenDispatch (depth + 1)).pure depthCallback #[current.encode] =
@@ -208,6 +226,106 @@ theorem production_unbounded_forest_law (fuel : Nat) (number : Term) :
       .ok (flattenResult forest.leaves) := by
     conv => lhs; unfold Elixir.BeamJQ.Flatten.«run/2»
     exact result
+  rw [tagged, Lynx.Except.ok_bind]
+  simp [forest, Forest.leaves, Leaf.encode, flattenResult, arrayTerm, «=:=/2»]
+
+private theorem special_depth_double (name : String) :
+    «double/1» (number (.atom name)) = .ok (.atom name) := by
+  unfold «double/1»
+  rfl
+
+private theorem special_depth_order (name : String)
+    (known : name = "nan" ∨ name = "negative_infinity" ∨ name = "positive_infinity") :
+    Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom name)) =
+      .ok (.atom (if name = "positive_infinity" then "gt" else "lt")) := by
+  change «compare/2» (number (.atom name)) (.integer 0) = _
+  change («double/1» (number (.atom name)) >>= fun left =>
+    «double/1» (.integer 0) >>= fun right => «order/2» left right) = _
+  rw [special_depth_double, Lynx.Except.ok_bind,
+    show «double/1» (.integer 0) = .ok (.float zeroDepth) from depth_double .zero,
+    Lynx.Except.ok_bind]
+  unfold «order/2»
+  rcases known with h | h | h <;> subst name <;> rfl
+
+theorem special_depth_order_law :
+    «depth_order_places_nan_and_negative_infinity_below_zero:ensures/0» = .ok Term.true := by
+  change (do
+    let nan ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "nan"))
+    let negative ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "negative_infinity"))
+    let positive ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "positive_infinity"))
+    «=:=/2» (.tuple #[nan, negative, positive]) (.tuple #[.atom "lt", .atom "lt", .atom "gt"])) = _
+  rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "nan")) = .ok (.atom "lt") from
+      special_depth_order _ (Or.inl rfl), Lynx.Except.ok_bind,
+    show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "negative_infinity")) = .ok (.atom "lt") from
+      special_depth_order _ (Or.inr (Or.inl rfl)), Lynx.Except.ok_bind,
+    show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "positive_infinity")) = .ok (.atom "gt") from
+      special_depth_order _ (Or.inr (Or.inr rfl)), Lynx.Except.ok_bind]
+  rfl
+
+def infiniteDepth : Term := number (.atom "positive_infinity")
+
+private theorem infinite_depth_callback (fuel : Nat) :
+    (flattenDispatch (fuel + 1)).pure depthCallback #[infiniteDepth] =
+      .ok (numericResult (.atom "positive_infinity")) := by
+  unfold flattenDispatch depthCallback
+  rw [Erlang.program.«Elixir.BeamJQ.Flatten:decrease/1».pure]
+  have converted : «double/1» infiniteDepth = .ok (.atom "positive_infinity") :=
+    special_depth_double _
+  have positive : Elixir.BeamJQ.Flatten.«depth_order/1» infiniteDepth = .ok (.atom "gt") :=
+    special_depth_order _ (Or.inr (Or.inr rfl))
+  unfold Elixir.BeamJQ.Flatten.«decrease/1»
+  rw [positive, Lynx.Except.ok_bind]
+  change «binary/3» _ (.atom "subtract") infiniteDepth (.integer 1) = _
+  unfold «binary/3»
+  rw [converted, Lynx.Except.ok_bind,
+    show «double/1» (.integer 1) = .ok (.float oneDepth) from depth_double .one,
+    Lynx.Except.ok_bind]
+  unfold «calculate/3»
+  rfl
+
+private theorem infinite_opens_lists (fuel : Nat) (children : List Term) :
+    «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) infiniteDepth depthCallback =
+      .ok (branchResult children infiniteDepth) := by
+  cases children <;> unfold «descend/3» <;>
+    simp only [Term.list, «is_list/1», Term.true, Lynx.Except.guard_ok, Lynx.Except.pure_eq_ok,
+      infinite_depth_callback] <;> rfl
+
+private theorem infinite_walk (fuel : Nat) (forest : Forest) :
+    FlattenItems (flattenDispatch (fuel + 1)) depthCallback infiniteDepth forest.encode forest.leaves := by
+  induction forest with
+  | empty => exact .empty
+  | leaf value later walk =>
+    have observed : «descend/3» (flattenDispatch (fuel + 1)) value.encode infiniteDepth depthCallback =
+        .ok (.atom "leaf") := by
+      cases value <;> unfold Leaf.encode «descend/3» <;> rfl
+    exact .leaf observed walk
+  | array tagged children later childWalk siblingWalk =>
+    cases tagged
+    · exact .branch (infinite_opens_lists fuel children.encode) childWalk siblingWalk
+    · have observed : «descend/3» (flattenDispatch (fuel + 1)) (arrayTerm children.encode)
+          infiniteDepth depthCallback = .ok (branchResult children.encode infiniteDepth) := by
+        conv => lhs; unfold «descend/3»
+        exact infinite_opens_lists fuel children.encode
+      exact .branch observed childWalk siblingWalk
+
+theorem production_infinite_forest (fuel : Nat) (forest : Forest) :
+    Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch (fuel + 1)) (Term.list forest.encode) infiniteDepth =
+      .ok (flattenResult forest.leaves) :=
+  production_flatten_visits_leaves _ _ _ _ (infinite_walk fuel forest)
+
+theorem production_infinite_forest_law (fuel : Nat) (enough : 1 ≤ fuel) (value : Term) :
+    Lynx.apply «production_flatten_keeps_the_same_positive_infinite_depth:ensures/1»
+      Erlang.program.fun_table fuel value = .ok Term.true := by
+  obtain ⟨previous, rfl⟩ : ∃ previous, fuel = previous + 1 := ⟨fuel - 1, by omega⟩
+  let forest : Forest := .array false .empty
+    (.array false (.array false (.leaf (.number value) .empty) .empty) .empty)
+  unfold Lynx.apply «production_flatten_keeps_the_same_positive_infinite_depth:ensures/1»
+  change (Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch (previous + 1)) (arrayTerm forest.encode)
+    infiniteDepth >>= _) = _
+  have tagged : Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch (previous + 1)) (arrayTerm forest.encode)
+      infiniteDepth = .ok (flattenResult forest.leaves) := by
+    conv => lhs; unfold Elixir.BeamJQ.Flatten.«run/2»
+    exact production_infinite_forest previous forest
   rw [tagged, Lynx.Except.ok_bind]
   simp [forest, Forest.leaves, Leaf.encode, flattenResult, arrayTerm, «=:=/2»]
 

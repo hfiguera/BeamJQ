@@ -2863,6 +2863,23 @@ defmodule BeamJQ.Compatibility.Supplemental do
       ),
       test("flatten skips the input when the depth emits no results", "flatten(empty)", []),
       test(
+        "flatten orders IEEE specials and exact decimals against zero",
+        ~S'[flatten(infinite), flatten(1e-1000), flatten(-0.0), (try flatten(nan) catch .), (try flatten(-infinite) catch .), (try flatten(true) catch .), (try flatten(null) catch .), (try flatten(-1e-1000) catch .)]',
+        [
+          [
+            [1, 2],
+            [1, 2],
+            [[1, [2]]],
+            "flatten depth must not be negative",
+            "flatten depth must not be negative",
+            "flatten depth must not be negative",
+            "flatten depth must not be negative",
+            "flatten depth must not be negative"
+          ]
+        ],
+        inputs: [[[1, [2]]]]
+      ),
+      test(
         "flatten rejects negative depths and fails subtraction only at a nested array",
         ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
         [
@@ -2871,6 +2888,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
             "flatten depth must not be negative",
             ~S'string ("x") and number (1) cannot be subtracted',
             [1]
+          ]
+        ]
+      ),
+      test(
+        "flatten subtracts array and object depths only when descending",
+        ~S'[([1] | flatten([])), ([2] | flatten({})), (try ([[3]] | flatten([])) catch .), (try ([[4]] | flatten({})) catch .)]',
+        [
+          [
+            [1],
+            [2],
+            "array ([]) and number (1) cannot be subtracted",
+            "object ({}) and number (1) cannot be subtracted"
           ]
         ]
       ),

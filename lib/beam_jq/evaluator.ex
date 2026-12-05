@@ -807,7 +807,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(depth, [{:flatten_depth, current} | pipeline], state) do
-    if Comparison.compare(depth, 0) == :lt do
+    if Flatten.depth_order(depth) == :lt do
       handle_error(RuntimeError.from_value("flatten depth must not be negative"), pipeline, state)
     else
       flatten(current, depth, pipeline, state)

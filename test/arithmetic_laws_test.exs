@@ -52,6 +52,21 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact ⟨0, fun depth _ => production_unbounded_forest_law depth number⟩"
     )
 
+    law(depth_order_places_nan_and_negative_infinity_below_zero(),
+      expects:
+        {Flatten.depth_order({:number, :nan}), Flatten.depth_order({:number, :negative_infinity}),
+         Flatten.depth_order({:number, :positive_infinity})} === {:lt, :lt, :gt},
+      proof: ~LEAN"exact special_depth_order_law"
+    )
+
+    law(production_flatten_keeps_the_same_positive_infinite_depth(number),
+      expects:
+        Flatten.run({:array, [[], [[{:number, number}]]]}, {:number, :positive_infinity}) ===
+          {:ok, {:array, [{:number, number}]}},
+      proof:
+        ~LEAN"exact ⟨1, fun fuel enough => production_infinite_forest_law fuel enough number⟩"
+    )
+
     law(ordinary_finite_arithmetic(operation, left, right),
       requires:
         operation in [:add, :subtract, :multiply, :divide] and is_float(left) and
