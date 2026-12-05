@@ -1240,6 +1240,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp join_cases do
     [
       test(
+        "join preserves UTF-8 text, renders null empty, and passes arrays to addition",
+        ~S'[(["a",null,"β",""] | join("|")), (try ([["a"], "b"] | join("|")) catch .)]',
+        [["a||β|", ~S'string ("") and array (["a"]) cannot be added']]
+      ),
+      test(
         "join and add preserve empty text and resume with the shared unread input",
         "input | (join(input, input), add(input, input), [inputs])",
         ["a//b", "a::b", 9, [6]],

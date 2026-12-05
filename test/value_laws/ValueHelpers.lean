@@ -39,6 +39,14 @@ private theorem binary_shape (term : Term) (binary : «is_binary/1» term = .ok 
     | zero => exact ⟨bytes, valid, rfl⟩
     | succ bits => simp [«is_binary/1», Term.true, Term.false] at binary
 
+theorem join_converts_string_law (text : Term)
+    (required : «join_text_leaves_strings_as_they_are:requires/1» text = .ok Term.true) :
+    «join_text_leaves_strings_as_they_are:ensures/1» text = .ok Term.true := by
+  obtain ⟨bytes, valid, rfl⟩ := binary_shape text required
+  unfold «join_text_leaves_strings_as_they_are:ensures/1»
+  change «=:=/2» (.bitstring bytes 0 valid) (.bitstring bytes 0 valid) = _
+  simp [«=:=/2»]
+
 theorem utf8_byte_count (bytes : ByteArray) (valid : Term.Bitstring.Valid bytes 0) :
     «utf8bytelength/1» (.bitstring bytes 0 valid) =
       .ok (.tuple #[.atom "ok", .tuple #[.atom "number", .integer bytes.size]]) := rfl

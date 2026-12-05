@@ -2,7 +2,7 @@ defmodule BeamJQ.ValueLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Decimal, Number, Object, RuntimeError, Value}
+  alias BeamJQ.{Decimal, JSON, Number, Object, RuntimeError, Value}
 
   laws "value classification, length, and presence" do
     postlude("value_laws")
@@ -11,6 +11,7 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.invalid_has/2)
     cutoff(&RuntimeError.invalid_length/1)
     cutoff(&Decimal.rounded_arithmetic_value/3)
+    cutoff(&JSON.encode/1)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
@@ -32,6 +33,26 @@ defmodule BeamJQ.ValueLawsTest do
     law(null_has_no_fields_or_indices(key),
       expects: Value.has(nil, key) === {:ok, false},
       proof: ~LEAN"simp [«null_has_no_fields_or_indices:ensures/1», Elixir.BeamJQ.Value.«has/2»]"
+    )
+
+    law(join_text_leaves_strings_as_they_are(text),
+      requires: is_binary(text),
+      expects: Value.join_value(text) === text,
+      proof: ~LEAN"exact join_converts_string_law text requires"
+    )
+
+    law(join_text_uses_empty_text_for_null(),
+      expects: Value.join_value(nil) === ""
+    )
+
+    law(join_text_keeps_tagged_arrays_for_addition(items),
+      expects: Value.join_value({:array, items}) === {:array, items},
+      proof: ~LEAN"""
+      unfold «join_text_keeps_tagged_arrays_for_addition:ensures/1»
+      let tagged := Lynx.Term.tuple #[.atom "array", items]
+      change Erlang.erlang.«=:=/2» tagged tagged = _
+      simp [Erlang.erlang.«=:=/2»]
+      """
     )
 
     law(length_matches_exploded_scalars(codepoint),
