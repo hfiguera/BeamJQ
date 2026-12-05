@@ -2924,6 +2924,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[[1], [2]]]]
       ),
       test(
+        "flatten reads the exact sign of parsed decimals that underflow",
+        ~S'("1e-1000"|tonumber) as $positive | ("-1e-1000"|tonumber) as $negative | ("4e-1147483647"|tonumber) as $zero | [flatten($positive), (try flatten($negative) catch .), flatten($zero)]',
+        [[[1, 2], "flatten depth must not be negative", [[[1], [2]]]]],
+        inputs: [[[[1], [2]]]]
+      ),
+      test(
         "flatten rejects negative depths and fails subtraction only at a nested array",
         ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
         [

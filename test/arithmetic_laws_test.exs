@@ -30,6 +30,9 @@ defmodule BeamJQ.ArithmeticLawsTest do
     termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.drop_leading_zeros/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.digit_tail/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.ascii_prefix/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.parsed_decimal/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&Flatten.run/2, ~LEAN"partial_fixpoint")
@@ -78,6 +81,17 @@ defmodule BeamJQ.ArithmeticLawsTest do
          Flatten.decrease({:decimal, "123456789123456789", 1000, false, cache})} ===
           {:lt, :leaf, {:ok, {:number, -1.0}}, {:ok, {:number, :positive_infinity}}},
       proof: ~LEAN"exact ⟨0, fun fuel _ => exact_decimal_depth_law fuel cache⟩"
+    )
+
+    law(parsed_depth_orders_underflows_before_subtracting(),
+      expects:
+        case {Decimal.parse("1e-1000"), Decimal.parse("-1e-1000")} do
+          {{:ok, positive}, {:ok, negative}} ->
+            {Flatten.depth_order(positive), Flatten.depth_order(negative),
+             Flatten.decrease(positive)} ===
+              {:gt, :lt, {:ok, {:number, -1.0}}}
+        end,
+      proof: ~LEAN"exact ⟨0, fun fuel _ => parsed_underflowed_depth_law fuel⟩"
     )
 
     law(ordinary_finite_arithmetic(operation, left, right),

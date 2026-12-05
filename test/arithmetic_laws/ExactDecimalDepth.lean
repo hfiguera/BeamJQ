@@ -3,6 +3,7 @@ module
 public import FlattenDepth
 public import DecimalDouble
 public import DecimalOrdering
+public import SourceCache
 import all Lynx.Modules.Erlang.binary
 import all Lynx.Term.FiniteFloat
 
@@ -13,6 +14,7 @@ namespace Elixir.BeamJQ.ArithmeticLawsTest
 open Lynx (Term)
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.DecimalComparisonLawsTest
+open Elixir.BeamJQ.DecimalInputLawsTest (decimalInfinity)
 open Elixir.BeamJQ.Flatten Elixir.BeamJQ.Number Erlang.erlang Erlang.binary
 open Elixir.BeamJQ.Evaluator.FlattenWorklist
 open Elixir.BeamJQ.FlattenLawsTest
@@ -102,6 +104,23 @@ theorem exact_decimal_depth_order (bytes : List UInt8) (exponent : Int) (negativ
   rw [converted, compare_stored_coefficients]
   by_cases zero : bytes = [48] <;> cases negative <;> simp [decimalOrder, coefficientSign, zero] <;> rfl
 
+theorem exact_infinite_decimal_depth_order (negative : Bool) :
+    «depth_order/1» (decimalInfinity negative) =
+      .ok (if negative then .atom "lt" else .atom "gt") := by
+  change Elixir.BeamJQ.Decimal.«compare/2» (decimalInfinity negative) (.integer 0) = _
+  unfold Elixir.BeamJQ.Decimal.«compare/2»
+  rw [decimal_zero_key]
+  have zero : Elixir.BeamJQ.Decimal.«ordering_key/1» (cachedDecimal [48] 0 false (.float zeroDepth)) =
+      .ok (.tuple #[.integer 0, .atom "nil"]) := by
+    rw [Elixir.BeamJQ.Decimal.«ordering_key/1».eq_def]
+    rfl
+  have infinite : Elixir.BeamJQ.Decimal.«ordering_key/1» (decimalInfinity negative) =
+      .ok (.tuple #[.integer (if negative then -1 else 1), .tuple #[.integer 1000000001, coefficient []]]) := by
+    rw [Elixir.BeamJQ.Decimal.«ordering_key/1».eq_def]
+    cases negative <;> cbv
+  rw [zero, infinite, Lynx.Except.ok_bind]
+  cases negative <;> rfl
+
 theorem exact_decimal_zero_is_leaf (fuel : Nat) (exponent : Int) (negative : Bool) (cache : Term) :
     «decrease/1» (flattenDispatch fuel) (cachedDecimal [48] exponent negative cache) = .ok (.atom "leaf") := by
   unfold «decrease/1»
@@ -161,20 +180,30 @@ theorem long_decimal_decrement_uses_shared_rounding (fuel : Nat) (depth : LongDe
   decimal_decrement_uses_rounded_binary64 _ _ _ _ _ _ (long_decimal_nonzero depth)
     (depth.double_eq_model.trans decode)
 
-theorem long_decimal_depth_descends_into_the_first_array (fuel : Nat) (depth : LongDecimal)
-    (children : List Term) (converted : Term.FiniteFloat) (decoded : depth.binary64 = .ok (.float converted)) :
-    «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) depth.encode depthCallback =
+theorem finite_decimal_depth_descends_into_the_first_array (fuel : Nat) (digits : List UInt8)
+    (exponent : Int) (negative : Bool) (cache : Term) (children : List Term)
+    (converted : Term.FiniteFloat) (nonzero : digits ≠ [48])
+    (decoded : «double/1» (cachedDecimal digits exponent negative cache) = .ok (.float converted)) :
+    «descend/3» (flattenDispatch (fuel + 1)) (Term.list children)
+      (cachedDecimal digits exponent negative cache) depthCallback =
       .ok (branchResult children (number (decreaseByOne converted))) := by
-  have callback : (flattenDispatch (fuel + 1)).pure depthCallback #[depth.encode] =
-      .ok (numericResult (decreaseByOne converted)) := by
+  have callback : (flattenDispatch (fuel + 1)).pure depthCallback
+      #[cachedDecimal digits exponent negative cache] = .ok (numericResult (decreaseByOne converted)) := by
     unfold flattenDispatch depthCallback
     rw [Erlang.program.«Elixir.BeamJQ.Flatten:decrease/1».pure]
-    exact long_decimal_decrement_uses_shared_rounding _ _ _ decoded
+    exact decimal_decrement_uses_rounded_binary64 _ _ _ _ _ _ nonzero decoded
   cases children <;> unfold «descend/3»
   all_goals
     simp only [Term.list, «is_list/1», Term.true, Lynx.Except.guard_ok,
       Lynx.Except.pure_eq_ok, callback]
     rfl
+
+theorem long_decimal_depth_descends_into_the_first_array (fuel : Nat) (depth : LongDecimal)
+    (children : List Term) (converted : Term.FiniteFloat) (decoded : depth.binary64 = .ok (.float converted)) :
+    «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) depth.encode depthCallback =
+      .ok (branchResult children (number (decreaseByOne converted))) :=
+  finite_decimal_depth_descends_into_the_first_array _ _ _ _ _ _ _ (long_decimal_nonzero depth)
+    (depth.double_eq_model.trans decoded)
 
 def infinity (negative : Bool) : Term :=
   .atom (if negative then "negative_infinity" else "positive_infinity")
@@ -195,6 +224,16 @@ theorem long_decimal_decrement_keeps_infinity (fuel : Nat) (depth : LongDecimal)
 private def hugeDecimal (cache : Term) : LongDecimal :=
   ⟨[49, 50, 51, 52, 53, 54, 55, 56, 57, 49, 50, 51, 52, 53, 54, 55, 56], 57, [],
     1000, false, cache, rfl, by decide⟩
+
+theorem zero_depth_minus_one : decreaseByOne zeroDepth = .float ⟨true, 1023, 0⟩ := by
+  have arithmetic : zeroDepth.add {oneDepth with negative := true} = some ⟨true, 1023, 0⟩ := by
+    unfold zeroDepth oneDepth Term.FiniteFloat.add
+    decide +kernel
+  unfold decreaseByOne arithmeticValue FiniteOperation.round
+  change (match zeroDepth.add {oneDepth with negative := true} with
+    | some converted => Term.float converted
+    | none => overflowValue (FiniteOperation.subtract.overflowNegative zeroDepth oneDepth)) = _
+  rw [arithmetic]
 
 theorem exact_decimal_depth_law (fuel : Nat) (cache : Term) :
     Lynx.apply «decimal_depth_compares_exactly_before_rounding_for_subtraction:ensures/1»
@@ -220,15 +259,6 @@ theorem exact_decimal_depth_law (fuel : Nat) (cache : Term) :
     rw [stored_number_overflows_at_large_exponents _ _ _ exponent]
     rfl
   have huge := long_decimal_decrement_keeps_infinity fuel (hugeDecimal cache) false decodedHuge
-  have minusOne : decreaseByOne zeroDepth = .float ⟨true, 1023, 0⟩ := by
-    have arithmetic : zeroDepth.add {oneDepth with negative := true} = some ⟨true, 1023, 0⟩ := by
-      unfold zeroDepth oneDepth Term.FiniteFloat.add
-      decide +kernel
-    unfold decreaseByOne arithmeticValue FiniteOperation.round
-    change (match zeroDepth.add {oneDepth with negative := true} with
-      | some converted => Term.float converted
-      | none => overflowValue (FiniteOperation.subtract.overflowNegative zeroDepth oneDepth)) = _
-    rw [arithmetic]
   unfold Lynx.apply «decimal_depth_compares_exactly_before_rounding_for_subtraction:ensures/1»
   change (do
     let order ← «depth_order/1» negative
@@ -240,7 +270,7 @@ theorem exact_decimal_depth_law (fuel : Nat) (cache : Term) :
   change («decrease/1» (flattenDispatch fuel) (cachedDecimal [48] (-1000) true cache) >>= _) = _
   rw [keeps, Lynx.Except.ok_bind]
   change («decrease/1» (flattenDispatch fuel) (cachedDecimal [49] (-1000) false (.float zeroDepth)) >>= _) = _
-  rw [decremented, Lynx.Except.ok_bind, minusOne, huge, Lynx.Except.ok_bind]
+  rw [decremented, Lynx.Except.ok_bind, zero_depth_minus_one, huge, Lynx.Except.ok_bind]
   exact «=:=/2_self» _
 
 end Elixir.BeamJQ.ArithmeticLawsTest
