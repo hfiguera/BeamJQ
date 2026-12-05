@@ -2,6 +2,7 @@ module
 
 public import Block
 public import Period
+public import Transition
 public import Erlang.program
 
 @[expose] public section
@@ -14,7 +15,7 @@ open Elixir.BeamJQ.TimeZone
 
 theorem period_from_raw_data_selects_the_record
     (dispatch : Lynx.Dispatcher) (data : Term) (counts : HeaderCounts) (width : Nat)
-    (timestamp : Term) (record : Nat) {times indices records names unused : List Bool}
+    (timestamp : Term) (record : Int) {times indices records names unused : List Bool}
     (block : «time_block/1» dispatch data =
       .ok (.tuple #[.atom "ok", decodedBlock counts (times ++ (indices ++ (records ++ (names ++ unused)))),
         .integer width]))
@@ -26,10 +27,27 @@ theorem period_from_raw_data_selects_the_record
     (selected : «find_index/5» (ofBits times) (ofBits indices) (.integer (width * 8 : Nat)) timestamp
       (.integer 0) = .ok (.integer record)) :
     «period_from_data/2» dispatch data timestamp =
-      «period_record/3» (ofBits records) (ofBits names) (.integer (record * 6 : Nat)) := by
+      «period_record/3» (ofBits records) (ofBits names) (.integer (record * 6)) := by
   simp only [«period_from_data/2», Lynx.Except.pure_eq_ok, block, Lynx.Except.ok_bind]
   exact read_period_splits_the_data_sections counts width timestamp record
     timeWidth indexWidth recordWidth nameWidth aligned selected
+
+theorem period_from_raw_data_follows_the_transition_table
+    (dispatch : Lynx.Dispatcher) (data : Term) (counts : HeaderCounts) (width : Nat) (timestamp : Int)
+    {times indices records names unused : List Bool} {entries : List (Int × Int)}
+    (block : «time_block/1» dispatch data =
+      .ok (.tuple #[.atom "ok", decodedBlock counts (times ++ (indices ++ (records ++ (names ++ unused)))),
+        .integer width]))
+    (timeWidth : times.length = counts.transitions.toNat * width * 8)
+    (indexWidth : indices.length = counts.transitions.toNat * 8)
+    (recordWidth : records.length = counts.types.toNat * 6 * 8)
+    (nameWidth : names.length = counts.abbreviations.toNat * 8)
+    (aligned : unused.length % 8 = 0)
+    (table : DecodedTransitions (.integer (width * 8 : Nat)) entries (ofBits times) (ofBits indices)) :
+    «period_from_data/2» dispatch data (.integer timestamp) =
+      «period_record/3» (ofBits records) (ofBits names) (.integer (selectIndex timestamp 0 entries * 6)) :=
+  period_from_raw_data_selects_the_record dispatch data counts width (.integer timestamp) _
+    block timeWidth indexWidth recordWidth nameWidth aligned (transition_scan_follows_decoded_entries _ _ _ table)
 
 theorem transitionless_tzif_reads_the_first_record
     (dispatch : Lynx.Dispatcher) (timestamp : Term) (version : UInt8) (counts : HeaderCounts)

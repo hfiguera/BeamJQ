@@ -23,8 +23,8 @@ defmodule BeamJQ.TimeZoneLawsTest do
     )
   end
 
-  laws "timezone transition index" do
-    postlude("time_zone_laws")
+  laws "TZif decoding and period selection" do
+    postlude("time_zone_header_laws")
     termination_suffix(&TimeZone.find_index/5, ~LEAN"partial_fixpoint")
 
     law(offset_switches_at_the_transition(timestamp),
@@ -36,11 +36,6 @@ defmodule BeamJQ.TimeZoneLawsTest do
         ),
       proof: ~LEAN"exact transition_law timestamp requires"
     )
-  end
-
-  laws "TZif header and data block" do
-    postlude("time_zone_header_laws")
-    termination_suffix(&TimeZone.find_index/5, ~LEAN"partial_fixpoint")
 
     law(empty_tzif_data_has_no_header(),
       expects: TimeZone.time_block("") === :error,

@@ -85,7 +85,7 @@ theorem period_record_decodes_offset_and_name
   rfl
 
 theorem read_period_splits_the_data_sections
-    (counts : HeaderCounts) (width : Nat) (timestamp : Term) (record : Nat)
+    (counts : HeaderCounts) (width : Nat) (timestamp : Term) (record : Int)
     {times indices records names unused : List Bool}
     (timeWidth : times.length = (counts.transitions.toNat * width) * 8)
     (indexWidth : indices.length = counts.transitions.toNat * 8)
@@ -97,7 +97,7 @@ theorem read_period_splits_the_data_sections
     «read_period/3»
       (decodedBlock counts (times ++ (indices ++ (records ++ (names ++ unused)))))
       (.integer width) timestamp =
-      «period_record/3» (ofBits records) (ofBits names) (.integer (record * 6 : Nat)) := by
+      «period_record/3» (ofBits records) (ofBits names) (.integer (record * 6)) := by
   have recordMatch :
       matchBinary (ofBits (records ++ (names ++ unused))) (.integer ((counts.types.toNat : Int) * 6)) 8 =
         some (ofBits records, ofBits (names ++ unused)) := by
@@ -109,7 +109,6 @@ theorem read_period_splits_the_data_sections
   simp only [«read_period/3», decodedBlock, countsTerm, «*/2_integers», Lynx.Except.ok_bind,
     ← Int.natCast_mul, match_aligned_prefix _ timeWidth, match_aligned_prefix _ indexWidth,
     recordMatch, match_aligned_prefix _ nameWidth, extract, match_aligned_suffix aligned, selected']
-  rfl
 
 theorem short_data_block_law (timestamp : Term) :
     «tzif_block_with_a_missing_record_falls_back_to_utc:ensures/1» timestamp = .ok Term.true := by
