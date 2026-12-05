@@ -119,6 +119,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
         env: [{"TZ", "America/New_York"}]
       ),
       test(
+        "local time reads historical timestamps from a TZif wide data block",
+        ~S'[-2208988800,-1633280401,-1633280400] | map(strflocaltime("%F %T %z %Z"))',
+        [
+          [
+            "1899-12-31 19:00:00 -0500 EST",
+            "1918-03-31 01:59:59 -0500 EST",
+            "1918-03-31 03:00:00 -0400 EDT"
+          ]
+        ],
+        env: [{"TZ", "America/New_York"}]
+      ),
+      test(
         "date parsing and formatting round trip UTC timestamps",
         ~S'[fromdate, (fromdate | todate), (fromdate | gmtime)]',
         [[1_425_599_507, "2015-03-05T23:51:47Z", [2015, 2, 5, 23, 51, 47, 4, 63]]],

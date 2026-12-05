@@ -4,6 +4,8 @@ defmodule BeamJQ.TimeZoneLawsTest do
 
   alias BeamJQ.TimeZone
 
+  @compile {:no_warn_undefined, {TimeZone, :time_block, 1}}
+
   laws "fixed UTC zone" do
     cutoff(&File.read/1)
     cutoff(&TimeZone.zone_path/1)
@@ -32,6 +34,19 @@ defmodule BeamJQ.TimeZoneLawsTest do
           TimeZone.find_index(<<1_710_054_000::signed-32>>, <<1>>, 32, timestamp, 0) === expected
         ),
       proof: ~LEAN"exact transition_law timestamp requires"
+    )
+  end
+
+  laws "TZif header and data block" do
+    postlude("time_zone_header_laws")
+
+    law(empty_tzif_data_has_no_header(),
+      expects: TimeZone.time_block("") === :error,
+      proof: ~LEAN"""
+      refine ⟨0, ?_⟩
+      intro depth bounded
+      exact empty_header_law _
+      """
     )
   end
 end
