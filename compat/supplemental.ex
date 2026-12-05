@@ -3066,6 +3066,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
         stderr: "jq: error (at <stdin>:1): flatten depth must not be negative\n"
       ),
       test(
+        "flatten assembles iteration, subtraction, and path diagnostics",
+        ~S'[ (false | try flatten catch .), (true | try flatten catch .), ("é" | try flatten catch .), ([[]] | try flatten("é") catch .), (try path(["é"] | flatten(0)) catch .), (["é"] | try path(flatten(0)) catch .)]',
+        [
+          [
+            "Cannot iterate over boolean (false)",
+            "Cannot iterate over boolean (true)",
+            ~s'Cannot iterate over string ("é")',
+            ~s'string ("é") and number (1) cannot be subtracted',
+            ~s'Invalid path expression near attempt to iterate through ["é"]',
+            ~s'Invalid path expression with result ["é"]'
+          ]
+        ]
+      ),
+      test(
         "flatten rejects scalar inputs with the iteration error",
         "try flatten catch .",
         ["Cannot iterate over number (3)", "Cannot iterate over null (null)"],

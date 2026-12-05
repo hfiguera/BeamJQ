@@ -29,18 +29,16 @@ defmodule BeamJQ.RuntimeError do
   @doc false
   def invalid_iteration(value) do
     display = display(value)
-    %__MODULE__{message: "Cannot iterate over #{Value.type(value)} (#{display})"}
+    %__MODULE__{message: iteration_message(Value.type(value), display)}
   end
 
   @doc false
   def invalid_path(value, :result) do
-    %__MODULE__{message: "Invalid path expression with result #{display(value)}"}
+    %__MODULE__{message: path_message(:result, display(value))}
   end
 
   def invalid_path(value, :iterate) do
-    %__MODULE__{
-      message: "Invalid path expression near attempt to iterate through #{display(value)}"
-    }
+    %__MODULE__{message: path_message(:iterate, display(value))}
   end
 
   def invalid_path(value, {:index, key}) do
@@ -147,7 +145,40 @@ defmodule BeamJQ.RuntimeError do
   end
 
   defp invalid_operands(left, right, description) do
-    %__MODULE__{message: "#{describe(left)} and #{describe(right)} #{description}"}
+    message =
+      operands_message(
+        Value.type(left),
+        display(left),
+        Value.type(right),
+        display(right),
+        description
+      )
+
+    %__MODULE__{message: message}
+  end
+
+  defp iteration_message(type, rendered),
+    do: IO.iodata_to_binary(["Cannot iterate over ", type, " (", rendered, ")"])
+
+  defp path_message(:result, rendered),
+    do: IO.iodata_to_binary(["Invalid path expression with result ", rendered])
+
+  defp path_message(:iterate, rendered),
+    do:
+      IO.iodata_to_binary(["Invalid path expression near attempt to iterate through ", rendered])
+
+  defp operands_message(left_type, left, right_type, right, description) do
+    IO.iodata_to_binary([
+      left_type,
+      " (",
+      left,
+      ") and ",
+      right_type,
+      " (",
+      right,
+      ") ",
+      description
+    ])
   end
 
   defp describe(value), do: "#{Value.type(value)} (#{display(value)})"
