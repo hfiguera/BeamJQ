@@ -58,4 +58,20 @@ theorem depth_stop_law (depth : Nat) (value : Term) :
   rw [result, Lynx.Except.ok_bind]
   simp [flattenResult, arrayTerm, item, Erlang.erlang.«=:=/2»]
 
+theorem unbounded_forest_law (fuel : Nat) (number fields : Term)
+    (required : «unbounded_preserves_leaf_payloads_in_mixed_arrays:requires/2» number fields =
+      .ok Term.true) :
+    Lynx.apply «unbounded_preserves_leaf_payloads_in_mixed_arrays:ensures/2»
+      Erlang.program.fun_table fuel number fields = .ok Term.true := by
+  change Erlang.erlang.«is_map/1» fields = .ok Term.true at required
+  cases fields <;> simp [Erlang.erlang.«is_map/1», Term.true] at required
+  rename_i fields
+  let forest : Forest := .array true
+    (.array false .empty (.leaf (.object fields) .empty))
+    (.array false (.array false (.leaf (.number number) .empty) .empty) .empty)
+  unfold Lynx.apply «unbounded_preserves_leaf_payloads_in_mixed_arrays:ensures/2»
+  change («run/3» (stopDispatch fuel) (Term.list forest.encode) unbounded stopFunction >>= _) = _
+  rw [unbounded_flattens_any_finite_forest, Lynx.Except.ok_bind]
+  simp [forest, Forest.leaves, Leaf.encode, flattenResult, arrayTerm, Erlang.erlang.«=:=/2»]
+
 end Elixir.BeamJQ.FlattenLawsTest

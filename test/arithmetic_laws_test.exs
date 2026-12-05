@@ -45,6 +45,13 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact ⟨1, fun depth enough => bounded_flatten_law depth enough _ _⟩"
     )
 
+    law(production_flatten_visits_unbounded_array_forests(number),
+      expects:
+        Flatten.run({:array, [[], [[{:number, number}]]]}, :unbounded) ===
+          {:ok, {:array, [{:number, number}]}},
+      proof: ~LEAN"exact ⟨0, fun depth _ => production_unbounded_forest_law depth number⟩"
+    )
+
     law(ordinary_finite_arithmetic(operation, left, right),
       requires:
         operation in [:add, :subtract, :multiply, :divide] and is_float(left) and

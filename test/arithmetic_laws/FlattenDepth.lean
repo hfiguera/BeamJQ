@@ -190,6 +190,27 @@ theorem production_flatten_visits_leaves (depth : Nat) (current : Term) (items l
   have observed := flatten_visits_leaves_in_order (flattenDispatch depth) depthCallback current items leaves walk
   cases items <;> unfold Elixir.BeamJQ.Flatten.«run/2» <;> exact observed
 
+theorem production_unbounded_forest (fuel : Nat) (forest : Forest) :
+    Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch fuel) (Term.list forest.encode) unbounded =
+      .ok (flattenResult forest.leaves) :=
+  production_flatten_visits_leaves fuel unbounded forest.encode forest.leaves
+    (unbounded_walk (flattenDispatch fuel) depthCallback forest)
+
+theorem production_unbounded_forest_law (fuel : Nat) (number : Term) :
+    Lynx.apply «production_flatten_visits_unbounded_array_forests:ensures/1»
+      Erlang.program.fun_table fuel number = .ok Term.true := by
+  let forest : Forest := .array false .empty
+    (.array false (.array false (.leaf (.number number) .empty) .empty) .empty)
+  have result := production_unbounded_forest fuel forest
+  unfold Lynx.apply «production_flatten_visits_unbounded_array_forests:ensures/1»
+  change (Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch fuel) (arrayTerm forest.encode) unbounded >>= _) = _
+  have tagged : Elixir.BeamJQ.Flatten.«run/2» (flattenDispatch fuel) (arrayTerm forest.encode) unbounded =
+      .ok (flattenResult forest.leaves) := by
+    conv => lhs; unfold Elixir.BeamJQ.Flatten.«run/2»
+    exact result
+  rw [tagged, Lynx.Except.ok_bind]
+  simp [forest, Forest.leaves, Leaf.encode, flattenResult, arrayTerm, «=:=/2»]
+
 theorem bounded_flatten_law (depth : Nat) (enough : 1 ≤ depth) (value sibling : Term) :
     Lynx.apply «flatten_applies_zero_and_one_depth:ensures/2» Erlang.program.fun_table depth value sibling =
       .ok Term.true := by

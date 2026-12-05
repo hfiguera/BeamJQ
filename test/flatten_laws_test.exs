@@ -26,6 +26,16 @@ defmodule BeamJQ.FlattenLawsTest do
       exact ⟨0, fun depth _ => depth_stop_law depth value⟩
       """
     )
+
+    law(unbounded_preserves_leaf_payloads_in_mixed_arrays(number, fields),
+      requires: is_map(fields),
+      expects:
+        FlattenWorklist.run([{:array, [[], fields]}, [[{:number, number}]]], :unbounded, &stop/1) ===
+          {:ok, {:array, [fields, {:number, number}]}},
+      proof: ~LEAN"""
+      exact ⟨0, fun fuel _ => unbounded_forest_law fuel number fields requires⟩
+      """
+    )
   end
 
   defp stop(_depth), do: :leaf

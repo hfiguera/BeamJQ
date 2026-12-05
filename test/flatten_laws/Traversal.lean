@@ -123,4 +123,59 @@ theorem unbounded_opens_tagged_arrays (dispatch : Dispatcher) (decrease : Term) 
   conv => lhs; unfold «descend/3»
   exact unbounded_opens_lists _ _ _
 
+/-- Non-array JSON values are leaves even if their own contents include arrays. -/
+inductive Leaf where
+  | atom (name : String)
+  | integer (value : Int)
+  | float (value : Term.FiniteFloat)
+  | utf8 (bytes : ByteArray) (valid : Term.Bitstring.Valid bytes 0)
+  | object (fields : List (Term × Term))
+  | number (value : Term)
+  | decimal (coefficient exponent sign cache : Term)
+
+def Leaf.encode : Leaf → Term
+  | .atom name => .atom name
+  | .integer value => .integer value
+  | .float value => .float value
+  | .utf8 bytes valid => .bitstring bytes 0 valid
+  | .object fields => .map fields
+  | .number value => .tuple #[.atom "number", value]
+  | .decimal coefficient exponent sign cache =>
+    .tuple #[.atom "decimal", coefficient, exponent, sign, cache]
+
+inductive Forest where
+  | empty
+  | leaf (value : Leaf) (later : Forest)
+  | array (tagged : Bool) (children later : Forest)
+
+def Forest.encode : Forest → List Term
+  | .empty => []
+  | .leaf value later => value.encode :: later.encode
+  | .array tagged children later =>
+    (if tagged then arrayTerm children.encode else Term.list children.encode) :: later.encode
+
+def Forest.leaves : Forest → List Term
+  | .empty => []
+  | .leaf value later => value.encode :: later.leaves
+  | .array _ children later => children.leaves ++ later.leaves
+
+private theorem unbounded_keeps_leaf (dispatch : Dispatcher) (decrease : Term) (leaf : Leaf) :
+    «descend/3» dispatch leaf.encode unbounded decrease = .ok (.atom "leaf") := by
+  cases leaf <;> unfold Leaf.encode «descend/3» <;> rfl
+
+theorem unbounded_walk (dispatch : Dispatcher) (decrease : Term) (forest : Forest) :
+    FlattenItems dispatch decrease unbounded forest.encode forest.leaves := by
+  induction forest with
+  | empty => exact .empty
+  | leaf value later walk => exact .leaf (unbounded_keeps_leaf dispatch decrease value) walk
+  | array tagged children later childWalk siblingWalk =>
+    cases tagged
+    · exact .branch (unbounded_opens_lists dispatch decrease children.encode) childWalk siblingWalk
+    · exact .branch (unbounded_opens_tagged_arrays dispatch decrease children.encode) childWalk siblingWalk
+
+theorem unbounded_flattens_any_finite_forest (dispatch : Dispatcher) (decrease : Term) (forest : Forest) :
+    «run/3» dispatch (Term.list forest.encode) unbounded decrease = .ok (flattenResult forest.leaves) :=
+  flatten_visits_leaves_in_order dispatch decrease unbounded forest.encode forest.leaves
+    (unbounded_walk dispatch decrease forest)
+
 end Elixir.BeamJQ.FlattenLawsTest
