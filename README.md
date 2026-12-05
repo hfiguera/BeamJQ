@@ -357,6 +357,8 @@ The builtin registry laws check the date aliases and both `paths` signatures. Th
 
 The pattern capture law checks any capture map and name. It lowers a present capture to the variable for its slot and an absent capture to a null literal. Pinned jq checks destructuring alternatives that fill absent variables with null. The full pattern compiler still reaches the `Enum.reduce/3` translation cycle in Lynx 0.2.0.
 
+The regex laws verify that a global match advances by its byte length or by one byte for an empty match. A single match advances past the end of the subject. A separate law checks the rewrites for `\p{Word}` and `\P{Word}`. Pinned jq checks these rules with actual matches. The complete matcher depends on OTP's native regex engine and its diagnostic paths.
+
 The boolean conversion laws verify that the string helper recognizes exactly `"true"` and `"false"` and sends each other value to the invalid-type diagnostic. Pinned jq also checks boolean passthrough in the evaluator and the diagnostic text. The presence laws verify that `has` on null returns false for every key.
 
 The value laws verify `type` for supported representations and count the elements of any finite array. For valid UTF-8, `length` counts the same Unicode scalars as `explode`. Plain and insertion-ordered objects count distinct binary keys, including fields with null values. Overwriting a field preserves the count. The proof cuts off the `invalid_length` diagnostic, whose translation reaches a cycle through `RuntimeError` and `Value.type/1` in Lynx 0.2.0.

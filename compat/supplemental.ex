@@ -278,6 +278,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp regex_cases do
     [
       test(
+        "regex word properties and global match advancement match pinned jq",
+        ~S'[(["_","é","-"] | map([test("\\p{Word}"),test("\\P{Word}")])),(["ab" | match("(?=.)";"g") | .offset]),(["ab" | match("..|.";"g") | .offset]),(["ab" | match(".") | .offset])]',
+        [[[[true, false], [true, false], [false, true]], [0, 1], [0], [0]]]
+      ),
+      test(
         "regex positions are codepoint offsets and absent captures retain their names",
         ~S'[match("(?<head>[a-z]+)(?<last>[0-9])?";"ig") | [.offset,.length,.string,.captures | if type=="array" then map([.name,.offset,.string]) else . end]]',
         [
