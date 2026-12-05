@@ -1026,6 +1026,22 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "the decimal storage limit rounds up exactly at the first discarded five",
+        "map(tonumber | tostring)",
+        [
+          [
+            "-0E+999999999",
+            "1.7976931348623157e+308",
+            "-0E-1147483646",
+            "1E-1147483646",
+            "0E-1147483646"
+          ]
+        ],
+        inputs: [
+          ["-0e1000000000", "1e1000000000", "-4e-1147483647", "5e-1147483647", "999e-1147483650"]
+        ]
+      ),
+      test(
         "tonumber distinguishes literal infinity from finite decimals beyond binary64",
         ~S'("Inf" | tonumber) as $inf | ("1e800" | tonumber) as $big | [$big < $inf, $big == $inf, $inf == (1e308*1e308)]',
         [[true, false, true]]

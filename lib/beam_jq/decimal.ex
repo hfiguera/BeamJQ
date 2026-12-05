@@ -134,11 +134,8 @@ defmodule BeamJQ.Decimal do
     end
   end
 
-  defp parsed_decimal({"0", 0, false}), do: {:decimal, "0", 0, false, 0}
-
   defp parsed_decimal({"0", exponent, negative?}) do
-    exponent = max(@min_exponent, min(exponent, @max_adjusted_exponent))
-    {:decimal, "0", exponent, negative?, signed_zero(negative?)}
+    store_zero(exponent, negative?)
   end
 
   defp parsed_decimal({digits, exponent, negative?})
@@ -152,6 +149,13 @@ defmodule BeamJQ.Decimal do
 
   defp parsed_decimal({digits, exponent, negative?}) do
     {:decimal, digits, exponent, negative?, storage_value(digits, exponent, negative?)}
+  end
+
+  defp store_zero(0, false), do: {:decimal, "0", 0, false, 0}
+
+  defp store_zero(exponent, negative?) do
+    exponent = max(@min_exponent, min(exponent, @max_adjusted_exponent))
+    {:decimal, "0", exponent, negative?, signed_zero(negative?)}
   end
 
   defp round_coefficient(_digits, keep) when keep < 0, do: "0"

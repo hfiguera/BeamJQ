@@ -7,6 +7,7 @@ defmodule BeamJQ.DecimalInputLawsTest do
   @compile {:no_warn_undefined, {Decimal, :parse_exponent, 1}}
   @compile {:no_warn_undefined, {Decimal, :coefficient, 1}}
   @compile {:no_warn_undefined, {Decimal, :decimal_source?, 1}}
+  @compile {:no_warn_undefined, {Decimal, :parsed_decimal, 1}}
 
   laws "decimal source normalization" do
     postlude("decimal_input_laws")
@@ -53,6 +54,19 @@ defmodule BeamJQ.DecimalInputLawsTest do
           {{:decimal, "12300", -5, true, cache}, {:decimal, "1", 2, false, cache},
            {:decimal, "0", -2, false, cache}},
       proof: ~LEAN"exact decimal_component_examples cache"
+    )
+
+    law(decimal_storage_clamps_exponents_and_rounds_at_the_minimum(),
+      expects:
+        {Decimal.parsed_decimal({"0", 1_000_000_000, true}),
+         Decimal.parsed_decimal({"1", 1_000_000_000, false}),
+         Decimal.parsed_decimal({"4", -1_147_483_647, true}),
+         Decimal.parsed_decimal({"5", -1_147_483_647, false})} ===
+          {{:decimal, "0", 999_999_999, true, -0.0},
+           {:decimal, :infinity, 0, false, :positive_infinity},
+           {:decimal, "0", -1_147_483_646, true, -0.0},
+           {:decimal, "1", -1_147_483_646, false, 0.0}},
+      proof: ~LEAN"exact decimal_storage_examples"
     )
   end
 end
