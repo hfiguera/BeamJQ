@@ -6005,6 +6005,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "decimal order uses exact digits when cached floating-point values tie or underflow",
+        ~S'[("9007199254740993.000" | tonumber) > ("9007199254740992.0" | tonumber), ("1234.500" | tonumber) > ("1234.4999" | tonumber), ("-0.000" | tonumber) == ("0e10" | tonumber), ("-0.000" | tonumber) > ("-1e-400" | tonumber)]',
+        [[true, true, true, true]]
+      ),
+      test(
         "stored decimal coefficients compare by sign and scale after trailing zeros",
         ~S'[("1.200" | tonumber) == ("12e-1" | tonumber), ("-20.00" | tonumber) < ("-19.000" | tonumber), ("9.90" | tonumber) < ("1e1" | tonumber), ("-0.000" | tonumber) == 0]',
         [[true, true, true, true]]

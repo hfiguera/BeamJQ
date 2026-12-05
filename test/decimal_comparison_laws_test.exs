@@ -15,8 +15,9 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
       expects:
         {Decimal.compare({:decimal, "1200", -2, false, left}, {:decimal, "12", 0, false, right}),
          Decimal.compare({:decimal, "20", 0, true, left}, {:decimal, "190", -1, true, right}),
-         Decimal.compare({:decimal, "99", -1, false, left}, {:decimal, "1", 1, false, right})} ===
-          {:eq, :lt, :lt},
+         Decimal.compare({:decimal, "99", -1, false, left}, {:decimal, "1", 1, false, right}),
+         Decimal.compare({:decimal, "0", -3, true, left}, {:decimal, "0", 10, false, right})} ===
+          {:eq, :lt, :lt, :eq},
       proof: ~LEAN"exact normalized_order_law left right"
     )
   end
