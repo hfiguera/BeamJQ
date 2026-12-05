@@ -2943,6 +2943,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [["lower", "lower"]]
       ),
       test(
+        "nested NaN keys select the later minimum while equal infinities compare trailing keys",
+        ~S'[{id:"first NaN",k:[null,[nan,false]]}, {id:"low",k:[null,[-infinite,false]]}, {id:"first high",k:[null,[infinite,false]]}, {id:"finite",k:[null,[0,false]]}, {id:"last NaN",k:[null,[nan,true]]}, {id:"last high",k:[null,[infinite,true]]}] | [(min_by(.k)|.id), (max_by(.k)|.id)]',
+        [["last NaN", "last high"]]
+      ),
+      test(
         "min_by and max_by use subsequent results to break key ties",
         "[(min_by(.rank,.score) | .id), (max_by(.rank,.score) | .id)]",
         [["low", "high"]],

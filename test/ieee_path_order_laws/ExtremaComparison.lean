@@ -114,4 +114,27 @@ theorem production_extrema_ties_law (depth : Nat) (first last : Term) :
   rw [maximum]
   simp [selected, «=:=/2»]
 
+theorem nonfinite_extrema_law (depth : Nat) (firstNaN low high finite lastNaN : Term) :
+    Lynx.apply «production_extrema_scan_nonfinite_keys:ensures/5» Erlang.program.fun_table depth
+      firstNaN low high finite lastNaN = .ok Term.true := by
+  let entries : List (Candidate MixedNumber) :=
+    [⟨nonfiniteKey .nan false, firstNaN⟩, ⟨nonfiniteKey .negativeInfinity false, low⟩,
+      ⟨nonfiniteKey .positiveInfinity false, high⟩, ⟨nonfiniteKey wrappedZero false, finite⟩,
+      ⟨nonfiniteKey .nan true, lastNaN⟩]
+  let values := Term.list (entries.map Candidate.value)
+  let keys := Term.list (entries.map fun entry => entry.key.encode mixedOrder.encode)
+  have minimum : «select/4» (comparisonDispatch depth) Mode.minimum.encode values keys comparisonCallback =
+      .ok (selected lastNaN) :=
+    production_extrema_match_scan depth mixedOrder .minimum entries
+  have maximum : «select/4» (comparisonDispatch depth) Mode.maximum.encode values keys comparisonCallback =
+      .ok (selected high) :=
+    production_extrema_match_scan depth mixedOrder .maximum entries
+  unfold Lynx.apply «production_extrema_scan_nonfinite_keys:ensures/5»
+  change («select/4» (comparisonDispatch depth) Mode.minimum.encode values keys comparisonCallback >>= _) = _
+  rw [minimum, Lynx.Except.ok_bind]
+  simp [selected]
+  change («select/4» (comparisonDispatch depth) Mode.maximum.encode values keys comparisonCallback >>= _) = _
+  rw [maximum]
+  simp [selected, «=:=/2»]
+
 end Elixir.BeamJQ.IEEEPathOrderLawsTest

@@ -115,6 +115,39 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact mixed_numeric_ties_law"
     )
 
+    law(nested_nonfinite_order_uses_the_numeric_then_trailing_key(),
+      expects:
+        {Comparison.compare_bounded(nonfinite_key(:nan, true), nonfinite_key(:nan, false)),
+         Comparison.compare_bounded(
+           nonfinite_key(:positive_infinity, false),
+           nonfinite_key(:positive_infinity, true)
+         ),
+         Comparison.compare_bounded(
+           nonfinite_key(:negative_infinity, true),
+           nonfinite_key(0.0, false)
+         )} === {:lt, :lt, :lt},
+      proof: ~LEAN"exact nested_nonfinite_order_law"
+    )
+
+    law(production_extrema_scan_nonfinite_keys(first_nan, low, high, finite, last_nan),
+      expects:
+        (
+          keys = [
+            nonfinite_key(:nan, false),
+            nonfinite_key(:negative_infinity, false),
+            nonfinite_key(:positive_infinity, false),
+            nonfinite_key(0.0, false),
+            nonfinite_key(:nan, true)
+          ]
+
+          values = [first_nan, low, high, finite, last_nan]
+
+          Extrema.select(:min, values, keys, &Comparison.compare_bounded/2) === {:ok, last_nan} and
+            Extrema.select(:max, values, keys, &Comparison.compare_bounded/2) === {:ok, high}
+        ),
+      proof: ~LEAN"exact ⟨0, fun depth _ => nonfinite_extrema_law depth _ _ _ _ _⟩"
+    )
+
     law(production_extrema_keep_original_tied_values(first, last),
       expects:
         Extrema.select(
@@ -262,6 +295,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       """
     )
   end
+
+  defp nonfinite_key(value, trailing), do: [nil, [{:number, value}, trailing]]
 
   defp without_at([], _index), do: []
   defp without_at([_ | tail], 0), do: tail

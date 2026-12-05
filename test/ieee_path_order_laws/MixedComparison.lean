@@ -23,28 +23,55 @@ inductive RoundedInteger (value : Int) where
       (conversion : Term.FiniteFloat.ofInt value = some rounded)
   | above (bound : largestFloat.toRat < (value : Rat))
 
+inductive DoubleKey where
+  | finite (value : Term.FiniteFloat)
+  | negativeInfinity
+  | positiveInfinity
+  | nan
+
+def DoubleKey.encode : DoubleKey → Term
+  | .finite value => .float value
+  | .negativeInfinity => .atom "negative_infinity"
+  | .positiveInfinity => .atom "positive_infinity"
+  | .nan => .atom "nan"
+
+def DoubleKey.ofRounding {value : Int} : RoundedInteger value → DoubleKey
+  | .below _ => .negativeInfinity
+  | .finite rounded _ _ _ => .finite rounded
+  | .above _ => .positiveInfinity
+
+def doubleOrder : DoubleKey → DoubleKey → Ordering
+  | .nan, _ => .lt
+  | _, .nan => .gt
+  | .negativeInfinity, .negativeInfinity | .positiveInfinity, .positiveInfinity => .eq
+  | .negativeInfinity, _ | _, .positiveInfinity => .lt
+  | .positiveInfinity, _ | _, .negativeInfinity => .gt
+  | .finite left, .finite right => floatOrder left right
+
 inductive MixedNumber where
   | bare (value : Int) (rounding : RoundedInteger value)
   | wrapped (value : Term.FiniteFloat)
+  | negativeInfinity
+  | positiveInfinity
+  | nan
+
+def MixedNumber.double : MixedNumber → DoubleKey
+  | .bare _ rounded => DoubleKey.ofRounding rounded
+  | .wrapped value => .finite value
+  | .negativeInfinity => .negativeInfinity
+  | .positiveInfinity => .positiveInfinity
+  | .nan => .nan
 
 def MixedNumber.encode : MixedNumber → Term
   | .bare value _ => .integer value
-  | .wrapped value => wrappedFloat value
+  | number => .tuple #[.atom "number", number.double.encode]
 
-def roundedValue {value : Int} : RoundedInteger value → Term
-  | .below _ => .atom "negative_infinity"
-  | .finite rounded _ _ _ => .float rounded
-  | .above _ => .atom "positive_infinity"
+def roundedValue {value : Int} (rounding : RoundedInteger value) : Term :=
+  (DoubleKey.ofRounding rounding).encode
 
 def mixedNumericOrder : MixedNumber → MixedNumber → Ordering
   | .bare left _, .bare right _ => compare left right
-  | .wrapped left, .wrapped right => floatOrder left right
-  | .bare _ (.below _), .wrapped _ => .lt
-  | .bare _ (.finite left _ _ _), .wrapped right => floatOrder left right
-  | .bare _ (.above _), .wrapped _ => .gt
-  | .wrapped _, .bare _ (.below _) => .gt
-  | .wrapped left, .bare _ (.finite right _ _ _) => floatOrder left right
-  | .wrapped _, .bare _ (.above _) => .lt
+  | left, right => doubleOrder left.double right.double
 
 private theorem rat_order_flags (left right : Rat) :
     (Term.Compare.ratCompare left right).isLT = decide (left < right) ∧
@@ -78,44 +105,41 @@ theorem integer_double_matches_rounding (value : Int) (rounding : RoundedInteger
     have notAbove : ¬largestFloat.toRat < (value : Rat) :=
       Rat.not_lt.mpr (Rat.le_trans (Rat.le_of_lt bound) (Rat.le_of_lt extremes_ordered))
     simp only [smallestFloat, largestFloat] at bound notAbove
-    simp [Term.isMember, below, above, notAbove, bound, roundedValue, Term.true, Term.false]
+    simp [Term.isMember, below, above, notAbove, bound, roundedValue, DoubleKey.ofRounding, DoubleKey.encode, Term.true, Term.false]
   | finite rounded lower upper converted =>
     simp only [smallestFloat, largestFloat] at lower upper
     simp [Term.isMember, below, above, Rat.not_lt.mpr lower, Rat.not_lt.mpr upper,
-      «float/1», converted, roundedValue, Term.false]
+      «float/1», converted, roundedValue, DoubleKey.ofRounding, DoubleKey.encode, Term.false]
   | above bound =>
     simp only [largestFloat] at bound
-    simp [Term.isMember, above, bound, roundedValue, Term.true]
+    simp [Term.isMember, above, bound, roundedValue, DoubleKey.ofRounding, DoubleKey.encode, Term.true]
+
+private theorem double_keys_match_order (left right : DoubleKey) :
+    Elixir.BeamJQ.Number.«order/2» left.encode right.encode = .ok (orderTerm (doubleOrder left right)) := by
+  cases left <;> cases right
+  case finite.finite left right => exact finite_float_values_order left right
+  all_goals unfold Elixir.BeamJQ.Number.«order/2»; rfl
+
+private theorem mixed_number_double (number : MixedNumber) :
+    «double/1» number.encode = .ok number.double.encode := by
+  cases number with
+  | bare value rounding => exact integer_double_matches_rounding value rounding
+  | wrapped value => exact wrapped_float_double value
+  | negativeInfinity | positiveInfinity | nan => unfold «double/1»; rfl
 
 theorem mixed_numbers_match_order (left right : MixedNumber) :
     Elixir.BeamJQ.Number.«compare/2» left.encode right.encode = .ok (orderTerm (mixedNumericOrder left right)) := by
-  cases left with
-  | bare left leftRound =>
-    cases right with
-    | bare right _ => exact number_order left right
-    | wrapped right =>
-      unfold MixedNumber.encode Elixir.BeamJQ.Number.«compare/2»
-      change («double/1» (.integer left) >>= fun a =>
-        «double/1» (wrappedFloat right) >>= fun b => Elixir.BeamJQ.Number.«order/2» a b) = _
-      rw [integer_double_matches_rounding left leftRound, Lynx.Except.ok_bind,
-        wrapped_float_double, Lynx.Except.ok_bind]
-      cases leftRound with
-      | below _ => unfold Elixir.BeamJQ.Number.«order/2»; rfl
-      | finite rounded _ _ _ => exact finite_float_values_order rounded right
-      | above _ => unfold Elixir.BeamJQ.Number.«order/2»; rfl
-  | wrapped left =>
-    cases right with
-    | wrapped right => exact wrapped_floats_compare left right
-    | bare right rightRound =>
-      unfold MixedNumber.encode Elixir.BeamJQ.Number.«compare/2»
-      change («double/1» (wrappedFloat left) >>= fun a =>
-        «double/1» (.integer right) >>= fun b => Elixir.BeamJQ.Number.«order/2» a b) = _
-      rw [wrapped_float_double, Lynx.Except.ok_bind,
-        integer_double_matches_rounding right rightRound, Lynx.Except.ok_bind]
-      cases rightRound with
-      | below _ => unfold Elixir.BeamJQ.Number.«order/2»; rfl
-      | finite rounded _ _ _ => exact finite_float_values_order left rounded
-      | above _ => unfold Elixir.BeamJQ.Number.«order/2»; rfl
+  have compareAsDoubles (left right : MixedNumber)
+      (branch : Elixir.BeamJQ.Number.«compare/2» left.encode right.encode =
+        («double/1» left.encode >>= fun a =>
+          «double/1» right.encode >>= fun b => Elixir.BeamJQ.Number.«order/2» a b))
+      (model : mixedNumericOrder left right = doubleOrder left.double right.double) :
+      Elixir.BeamJQ.Number.«compare/2» left.encode right.encode = .ok (orderTerm (mixedNumericOrder left right)) := by
+    rw [branch, mixed_number_double, Lynx.Except.ok_bind, mixed_number_double, Lynx.Except.ok_bind, model]
+    exact double_keys_match_order left.double right.double
+  cases left <;> cases right
+  case bare.bare left _ right _ => exact number_order left right
+  all_goals apply compareAsDoubles <;> first | rfl | (unfold Elixir.BeamJQ.Number.«compare/2»; rfl)
 
 def mixedOrder : NumericOrder MixedNumber where
   encode := MixedNumber.encode
@@ -154,11 +178,11 @@ theorem mixed_numeric_ties_law :
   let left := ArrayScalar.array true [.null, .array false [.number bareFixture, .number zeroFixture]]
   let right := ArrayScalar.array false [.null, .array true [.number (.wrapped roundedFixture), .number oneFixture]]
   have forward : referenceCompare mixedOrder.compare left right 0 = some .lt := by
-    simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder,
-      floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
+    simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder, MixedNumber.double,
+      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
   have backward : referenceCompare mixedOrder.compare right left 0 = some .gt := by
-    simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder,
-      floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
+    simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder, MixedNumber.double,
+      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
   have first := nested_comparison_matches mixedOrder left right 0
   have second := nested_comparison_matches mixedOrder right left 0
   rw [forward] at first
@@ -169,6 +193,32 @@ theorem mixed_numeric_ties_law :
   simp only [first, Lynx.Except.ok_bind, comparisonTerm, orderTerm, «=:=/2»]
   change («compare/4» (right.encode mixedOrder.encode) (left.encode mixedOrder.encode) (.integer 0) (.atom "ordering") >>= _) = _
   rw [second]
+  rfl
+
+def nonfiniteKey (value : MixedNumber) (trailing : Bool) : ArrayScalar MixedNumber :=
+  .array false [.null, .array false [.number value, if trailing then .yes else .no]]
+
+def wrappedZero : MixedNumber := .wrapped ⟨false, 0, 0⟩
+
+theorem nested_nonfinite_order_law :
+    «nested_nonfinite_order_uses_the_numeric_then_trailing_key:ensures/0» = .ok Term.true := by
+  have comparison (left right : ArrayScalar MixedNumber)
+      (less : referenceCompare mixedOrder.compare left right 0 = some .lt) :
+      «compare_bounded/2» (left.encode mixedOrder.encode) (right.encode mixedOrder.encode) = .ok (.atom "lt") := by
+    unfold «compare_bounded/2»
+    have result := nested_comparison_matches mixedOrder left right 0
+    rw [less] at result
+    exact result
+  unfold «nested_nonfinite_order_uses_the_numeric_then_trailing_key:ensures/0»
+  change («compare_bounded/2» ((nonfiniteKey .nan true).encode mixedOrder.encode)
+    ((nonfiniteKey .nan false).encode mixedOrder.encode) >>= _) = _
+  rw [comparison _ _ rfl, Lynx.Except.ok_bind]
+  change («compare_bounded/2» ((nonfiniteKey .positiveInfinity false).encode mixedOrder.encode)
+    ((nonfiniteKey .positiveInfinity true).encode mixedOrder.encode) >>= _) = _
+  rw [comparison _ _ rfl, Lynx.Except.ok_bind]
+  change («compare_bounded/2» ((nonfiniteKey .negativeInfinity true).encode mixedOrder.encode)
+    ((nonfiniteKey wrappedZero false).encode mixedOrder.encode) >>= _) = _
+  rw [comparison _ _ rfl]
   rfl
 
 end Elixir.BeamJQ.IEEEPathOrderLawsTest
