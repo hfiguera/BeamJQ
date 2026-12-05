@@ -7011,6 +7011,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ],
         inputs: [%{"array" => [0, 1, 2, 3, 4], "text" => "Aé\u0301🙂Z"}]
       ),
+      test(
+        "parsed decimal slice bounds select Unicode scalars and array elements",
+        ~s/("0.5"|tonumber) as $half | ("1e-1000"|tonumber) as $tiny | [.text[$half:$half], .array[$half:$half], .text[$tiny:$tiny], .array[$tiny:$tiny]]/,
+        [["é", [1], "", []]],
+        inputs: [%{"array" => [1, 2, 3], "text" => "é🙂A"}]
+      ),
       test("slicing an object reports a runtime error", ".[:2]", [],
         inputs: [%{}],
         status: 5,
