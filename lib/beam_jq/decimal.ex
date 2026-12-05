@@ -3,7 +3,6 @@ defmodule BeamJQ.Decimal do
 
   alias BeamJQ.Number
 
-  @decimal ~r/\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/
   @infinity ~r/\A[+-]?inf(?:inity)?\z/i
   @nan ~r/\A[+-]?s?nan0*\z/i
   @max_adjusted_exponent 999_999_999
@@ -16,12 +15,47 @@ defmodule BeamJQ.Decimal do
 
   def parse(source) do
     cond do
-      Regex.match?(@decimal, source) -> {:ok, parsed_decimal(parts(source))}
+      decimal_source?(source) -> {:ok, parsed_decimal(parts(source))}
       Regex.match?(@infinity, source) -> {:ok, infinity(String.starts_with?(source, "-"))}
       Regex.match?(@nan, source) -> {:ok, {:number, :nan}}
       true -> :error
     end
   end
+
+  defp decimal_source?(source) do
+    {_, unsigned} = sign(source)
+    unsigned |> mantissa_tail() |> valid_power?()
+  end
+
+  defp mantissa_tail(<<?., rest::binary>>), do: required_digit_tail(rest)
+
+  defp mantissa_tail(<<digit, rest::binary>>) when digit in ?0..?9 do
+    case digit_tail(rest) do
+      <<?., fraction::binary>> -> digit_tail(fraction)
+      power -> power
+    end
+  end
+
+  defp mantissa_tail(_source), do: :error
+
+  defp valid_power?(""), do: true
+
+  defp valid_power?(<<marker, rest::binary>>) when marker in [?e, ?E] do
+    {_, unsigned} = sign(rest)
+
+    case required_digit_tail(unsigned) do
+      "" -> true
+      _ -> false
+    end
+  end
+
+  defp valid_power?(_source), do: false
+
+  defp required_digit_tail(<<digit, rest::binary>>) when digit in ?0..?9, do: digit_tail(rest)
+  defp required_digit_tail(_source), do: :error
+
+  defp digit_tail(<<digit, rest::binary>>) when digit in ?0..?9, do: digit_tail(rest)
+  defp digit_tail(source), do: source
 
   def new(source, value) do
     {digits, exponent, negative?} = parts(source)

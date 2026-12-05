@@ -6,10 +6,21 @@ defmodule BeamJQ.DecimalInputLawsTest do
 
   @compile {:no_warn_undefined, {Decimal, :parse_exponent, 1}}
   @compile {:no_warn_undefined, {Decimal, :coefficient, 1}}
+  @compile {:no_warn_undefined, {Decimal, :decimal_source?, 1}}
 
   laws "decimal source normalization" do
     postlude("decimal_input_laws")
     termination_suffix(&Decimal.drop_leading_zeros/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.digit_tail/1, ~LEAN"partial_fixpoint")
+
+    law(decimal_grammar_requires_mantissa_digits_and_complete_exponents(),
+      expects:
+        {Decimal.decimal_source?("+.5E-01"), Decimal.decimal_source?("12.e+2"),
+         Decimal.decimal_source?("1e+"), Decimal.decimal_source?(".e2"),
+         Decimal.decimal_source?("01\n"), Decimal.decimal_source?("١")} ===
+          {true, true, false, false, false, false},
+      proof: ~LEAN"exact decimal_syntax_examples"
+    )
 
     law(exponent_drops_leading_zeros_before_saturating(),
       expects:

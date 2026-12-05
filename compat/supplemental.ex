@@ -864,6 +864,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[42, 3.15, "-001", "+.5", "-.5", "12.", "12.e+2", "1.25E-1", "9007199254740993"]]
       ),
       test(
+        "tonumber requires ASCII mantissa digits and a complete exponent",
+        "map([tonumber?])",
+        [[[0.05], [1200], [], [], [], [], [], [0], [2]]],
+        inputs: [["+.5E-01", "12.e+2", "1e+", ".e2", "01\n", "١", "--2", "0.e0", "2.E-00"]]
+      ),
+      test(
         "tonumber normalizes exponent padding before applying decimal limits",
         "[.[] | tonumber | tostring]",
         [["-123450.0", "1.7976931348623157e+308", "0E-1147483646", "-0.00"]],
