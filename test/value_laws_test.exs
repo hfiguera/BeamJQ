@@ -7,9 +7,23 @@ defmodule BeamJQ.ValueLawsTest do
   laws "value classification, length, and presence" do
     postlude("value_laws")
     cutoff(&RuntimeError.invalid_type/2)
+    cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.invalid_has/2)
     cutoff(&Number.double/1)
     cutoff(&Enum.fetch/2)
+
+    law(explode_accepts_the_empty_binary(),
+      expects: Value.explode("") === {:ok, {:array, []}},
+      proof: ~LEAN"exact explode_empty_law"
+    )
+
+    law(explode_decodes_a_utf8_scalar(codepoint),
+      requires:
+        is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
+          (codepoint < 0xD800 or codepoint > 0xDFFF),
+      expects: Value.explode(<<codepoint::utf8>>) === {:ok, {:array, [{:number, codepoint}]}},
+      proof: ~LEAN"exact explode_scalar_law codepoint requires"
+    )
 
     law(binary_length_counts_bytes(text),
       requires: is_binary(text),

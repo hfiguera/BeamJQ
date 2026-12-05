@@ -1288,6 +1288,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
     [
       test(
+        "explode decodes UTF-8 width boundaries and Unicode noncharacters",
+        "explode",
+        [valid_boundaries],
+        inputs: [List.to_string(valid_boundaries)]
+      ),
+      test(
         "explode returns an array of codepoints for each input string",
         "explode",
         [[102, 111, 111, 98, 97, 114], [233, 128_161], []],
