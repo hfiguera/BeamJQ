@@ -696,6 +696,23 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["", "=", "Zm9v===junk?", "+/8=", "Z", "???==", "é=", "AA==later"]]
       ),
       test(
+        "base64 decoding validates every byte across complete blocks and a short tail",
+        ~S'map(try @base64d catch endswith("is not valid base64 data"))',
+        [["foobarfoo", "foobar", "fooba", "foob", true, true, true, true]],
+        inputs: [
+          [
+            "Zm9vYmFyZm9v",
+            "Zm9vYmFy",
+            "Zm9vYmE",
+            "Zm9vYg",
+            "?m9vYmFy",
+            "Zm9vYmF?",
+            "Zm9vYmFy?m9v",
+            "Zm9vYmFy?g"
+          ]
+        ]
+      ),
+      test(
         "formatter names can come from a filter and unknown names raise at runtime",
         ~S'[try @abc catch ., @abc "text", format(("text","json")), try format(10) catch .]',
         [

@@ -20,13 +20,22 @@ def alphabet (byte : UInt8) : Bool :=
   let i : Int := byte.toNat
   decide ((65 ≤ i ∧ i ≤ 90) ∨ (97 ≤ i ∧ i ≤ 122) ∨ (48 ≤ i ∧ i ≤ 57) ∨ i = 43 ∨ i = 47)
 
-private theorem range_matches (value low high : Int) :
-    Lynx.Except.andAlso («is_integer/1» (.integer value))
-      (Lynx.Except.andAlso («>=/2» (.integer value) (.integer low))
-        («=</2» (.integer value) (.integer high))) =
-      .ok (truth (decide (low ≤ value ∧ value ≤ high))) := by
-  by_cases a : low ≤ value <;> by_cases b : value ≤ high <;>
-    simp [«is_integer/1», a, b, truth, Term.true, Term.false]
+set_option maxRecDepth 8192 in
+private theorem table_is_the_alphabet :
+    lynx_literal_d3dx5aex =
+      .tuple (((List.range 256).map fun index => truth (alphabet (UInt8.ofNat index))).toArray) := by
+  rfl
+
+private theorem table_lookup (byte : UInt8) :
+    «element/2» (.integer ((byte.toNat : Int) + 1)) lynx_literal_d3dx5aex =
+      .ok (truth (alphabet byte)) := by
+  have positive : (1 : Int) ≤ (byte.toNat : Int) + 1 := by omega
+  have inBounds := byte.toNat_lt
+  simp [table_is_the_alphabet, «element/2», positive, inBounds]
+
+private theorem and_truth (left right : Bool) :
+    Lynx.Except.andAlso (.ok (truth left)) (.ok (truth right)) true = .ok (truth (left && right)) := by
+  cases left <;> cases right <;> rfl
 
 private theorem next_byte (byte : UInt8) (rest : List UInt8) :
     matchInteger (binary (byte :: rest)) (.integer 8) 1 false false =
@@ -36,31 +45,42 @@ private theorem full_tail (bytes : List UInt8) : matchTail (binary bytes) (.atom
   simp [matchTail, binary, bitSize]
   split <;> simp
 
-private theorem nonempty_has_more_bytes (byte : UInt8) (rest : List UInt8) :
-    matchEnd (binary (byte :: rest)) = false := by
-  simp [matchEnd, binary, bitSize, ByteArray.size]
+private theorem empty_has_no_byte :
+    matchInteger (binary []) (.integer 8) 1 false false = none := rfl
+
+private theorem scan_short_tail (byte : UInt8) (rest : List UInt8) (short : rest.length < 7) :
+    «valid_base64_digits?/1» (binary (byte :: rest)) =
+      Lynx.Except.andAlso (.ok (truth (alphabet byte))) («valid_base64_digits?/1» (binary rest)) true := by
+  rw [«valid_base64_digits?/1».eq_def]
+  rcases rest with _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, _ | ⟨g, _ | ⟨h, rest⟩⟩⟩⟩⟩⟩⟩
+  all_goals first | (simp at short; omega) | skip
+  all_goals
+    simp only [next_byte, empty_has_no_byte, extract, full_tail, «+/2_integers», Lynx.Except.ok_bind,
+      table_lookup]
+
+private theorem scan_eight_bytes (a b c d e f g h : UInt8) (rest : List UInt8) :
+    «valid_base64_digits?/1» (binary (a :: b :: c :: d :: e :: f :: g :: h :: rest)) =
+      Lynx.Except.andAlso (.ok (truth ([a, b, c, d, e, f, g, h].all alphabet)))
+        («valid_base64_digits?/1» (binary rest)) true := by
+  rw [«valid_base64_digits?/1».eq_def]
+  simp only [next_byte, extract, full_tail, «+/2_integers», Lynx.Except.ok_bind, table_lookup, and_truth,
+    List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
 theorem validator_accepts_exactly_the_alphabet (bytes : List UInt8) :
     «valid_base64_digits?/1» (binary bytes) = .ok (truth (bytes.all alphabet)) := by
-  induction bytes with
+  cases bytes with
   | nil =>
     rw [«valid_base64_digits?/1».eq_def]
     rfl
-  | cons byte rest ih =>
-    rw [«valid_base64_digits?/1».eq_def]
-    simp only [nonempty_has_more_bytes, next_byte, extract, full_tail, range_matches, ih, List.all_cons,
-      alphabet]
-    by_cases upper : (65 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 90 <;>
-      by_cases lower : (97 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 122 <;>
-      by_cases digit : (48 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 57 <;>
-      by_cases plus : (byte.toNat : Int) = 43 <;>
-      by_cases slash : (byte.toNat : Int) = 47 <;>
-      cases good : rest.all alphabet <;>
-      simp_all [truth, Term.true, Term.false]
-    have notUpper : ¬ ((65 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 90) := by omega
-    have notLower : ¬ ((97 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 122) := by omega
-    have notDigit : ¬ ((48 : Int) ≤ byte.toNat ∧ (byte.toNat : Int) ≤ 57) := by omega
-    simp [notUpper, notLower, notDigit]
+  | cons byte rest =>
+    by_cases short : rest.length < 7
+    · rw [scan_short_tail byte rest short, validator_accepts_exactly_the_alphabet rest, and_truth]
+      rfl
+    · rcases rest with _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, _ | ⟨g, _ | ⟨h, rest⟩⟩⟩⟩⟩⟩⟩
+      all_goals simp at short
+      rw [scan_eight_bytes, validator_accepts_exactly_the_alphabet rest, and_truth]
+      simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
+termination_by bytes.length
 
 def validation (digits : List UInt8) : Term :=
   if !(digits.all alphabet) then

@@ -8,6 +8,11 @@ defmodule BeamJQ.Format do
   @tsv %{?\t => "\\t", ?\r => "\\r", ?\n => "\\n", ?\\ => "\\\\"}
   @csv %{?" => "\"\""}
   @shell %{?' => "'\\''"}
+  @base64_alphabet 0..255
+                   |> Enum.map(&(&1 in ?A..?Z or &1 in ?a..?z or &1 in ?0..?9 or &1 in [?+, ?/]))
+                   |> List.to_tuple()
+
+  @compile {:inline, base64_digit?: 1}
 
   def run("json", value), do: {:ok, JSON.encode(value)}
   def run("html", value), do: {:ok, escape(as_text(value), @html)}
@@ -99,12 +104,19 @@ defmodule BeamJQ.Format do
     end
   end
 
-  defp valid_base64_digits?(""), do: true
-
-  defp valid_base64_digits?(<<byte, rest::binary>>) do
-    (byte in ?A..?Z or byte in ?a..?z or byte in ?0..?9 or byte in [?+, ?/]) and
+  defp valid_base64_digits?(<<a, b, c, d, e, f, g, h, rest::binary>>) do
+    base64_digit?(a) and base64_digit?(b) and base64_digit?(c) and base64_digit?(d) and
+      base64_digit?(e) and base64_digit?(f) and base64_digit?(g) and base64_digit?(h) and
       valid_base64_digits?(rest)
   end
+
+  defp valid_base64_digits?(<<byte, rest::binary>>) do
+    base64_digit?(byte) and valid_base64_digits?(rest)
+  end
+
+  defp valid_base64_digits?(""), do: true
+
+  defp base64_digit?(byte), do: elem(@base64_alphabet, byte)
 
   defp row(items, format), do: row(items, format, [])
 
