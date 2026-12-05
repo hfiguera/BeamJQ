@@ -50,7 +50,7 @@ theorem match_binary_tail {values : List Nat} {bits : List Bool} (encoding : Utf
   rw [pack_bitSize, utf8_sequence_aligned encoding]
   rfl
 
-private theorem leading_trim_sequence {values : List Nat} {bits : List Bool}
+theorem leading_trim_sequence {values : List Nat} {bits : List Bool}
     (encoding : Utf8Sequence values bits) :
     ∃ trimmed, «trim_left/1» (ofBits bits) = .ok (ofBits trimmed) ∧
       Utf8Sequence (values.dropWhile jqWhitespace) trimmed := by

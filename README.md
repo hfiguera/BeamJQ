@@ -468,9 +468,9 @@ These checks establish whether Lynx can translate each entry point. The full fil
 
 The time-zone laws verify that fixed UTC zones return a zero offset for every timestamp and that the transition scan selects the last reached record index for a decoded sequence of ordered transitions. At an exact transition timestamp, the scan selects the new period. A raw TZif header-to-period proof exceeded the default verification timeout in Lynx 0.2.0. The proof starts at the transition table, and pinned jq checks the full conversion at a daylight-saving boundary.
 
-Component translation probes exposed these additional boundaries in Lynx 0.2.0.
+The `ltrim`, `rtrim`, and `trim` proofs follow the production UTF-8 scanners for any finite sequence of Unicode scalars. They remove the maximal runs at the requested ends using jq's whitespace set. The trailing scan finds the boundary immediately after the last non-whitespace scalar, and the binary slice preserves the original bytes before that boundary. Pinned jq checks include combining marks, zero-width characters, and all-whitespace strings.
 
-- The `ltrim` proof follows the production UTF-8 scanner for any finite sequence of Unicode scalars. It removes the maximal leading run from jq's whitespace set and preserves the remaining bytes. Trailing trim still reaches recursive `String.Break` helpers whose termination annotations exceeded Lean's simplification budget.
+Component translation probes exposed these additional boundaries in Lynx 0.2.0.
 - Constructing decimal coefficients during bare-number comparison and number parsing still reaches native regex. The decimal comparison and arithmetic proofs start from stored coefficients. The arithmetic conversion uses `:erlang.binary_to_float/1`, which Lynx models.
 - The JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The encoder also uses the opaque binary join described in the `implode` proof.
 

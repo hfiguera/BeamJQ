@@ -93,10 +93,10 @@ defmodule BeamJQ.Value do
     do: {:error, RuntimeError.from_value("#{name}() requires string inputs")}
 
   def trim(:both, string) when is_binary(string),
-    do: {:ok, String.trim_trailing(trim_left(string))}
+    do: {:ok, trim_right(trim_left(string))}
 
   def trim(:left, string) when is_binary(string), do: {:ok, trim_left(string)}
-  def trim(:right, string) when is_binary(string), do: {:ok, String.trim_trailing(string)}
+  def trim(:right, string) when is_binary(string), do: {:ok, trim_right(string)}
 
   def trim(_direction, _value),
     do: {:error, RuntimeError.from_value("trim input must be a string")}
@@ -106,6 +106,21 @@ defmodule BeamJQ.Value do
   end
 
   defp trim_left(string), do: string
+
+  defp trim_right(string) do
+    suffix = trailing_whitespace(string, string)
+    binary_part(string, 0, byte_size(string) - byte_size(suffix))
+  end
+
+  defp trailing_whitespace(<<codepoint::utf8, rest::binary>>, suffix) do
+    suffix = if whitespace?(codepoint), do: suffix, else: rest
+    trailing_whitespace(rest, suffix)
+  end
+
+  defp trailing_whitespace(<<_byte, rest::binary>>, _suffix),
+    do: trailing_whitespace(rest, rest)
+
+  defp trailing_whitespace(<<>>, suffix), do: suffix
 
   defp whitespace?(codepoint) do
     codepoint in 0x09..0x0D or codepoint in 0x2000..0x200A or
