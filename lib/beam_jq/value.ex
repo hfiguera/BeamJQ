@@ -26,6 +26,9 @@ defmodule BeamJQ.Value do
 
   def array_length(items), do: {:ok, {:number, Kernel.length(items)}}
 
+  def reverse_array({:array, items}), do: {:ok, {:array, :lists.reverse(items, [])}}
+  def reverse_array(_value), do: :fallback
+
   def keys({:array, items}), do: keys(items)
 
   def keys(items) when is_list(items) do

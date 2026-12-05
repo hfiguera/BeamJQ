@@ -509,6 +509,22 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[0, 1, 2, 3]]
       ),
       test(
+        "reverse handles nested and empty arrays and preserves fallback behavior",
+        ~S'[([{"x":1},null,[3],"z"] | reverse), ([] | reverse), (null | reverse), ("text" | try reverse catch .)]',
+        [[["z", [3], nil, %{"x" => 1}], [], [], "Cannot index string with number (3)"]]
+      ),
+      test(
+        "to_entries preserves array indices and null values and rejects null input",
+        ~S'[([null,{"nested":true}] | to_entries), ({} | to_entries), (null | try to_entries catch .)]',
+        [
+          [
+            [%{"key" => 0, "value" => nil}, %{"key" => 1, "value" => %{"nested" => true}}],
+            [],
+            "null (null) has no keys"
+          ]
+        ]
+      ),
+      test(
         "recursive library generators work with closures and bounded consumers",
         ~S'[([while(.<8;.*2)]), until(.>=8;.*2), [limit(3;repeat("r"))]]',
         [[[1, 2, 4], 8, ["r", "r", "r"]]],

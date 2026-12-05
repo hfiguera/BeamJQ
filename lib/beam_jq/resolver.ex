@@ -30,6 +30,16 @@ defmodule BeamJQ.Resolver do
 
   def break_filter(name), do: {:pipe, {:variable, {:label, name}}, {:invoke, "error", []}}
 
+  def to_entries_filter(slot) do
+    key = {:variable, slot}
+
+    entry =
+      {:object,
+       [{{:literal, "key"}, key}, {{:literal, "value"}, {:index, :identity, key, false}}]}
+
+    {:array, {:bind, slot, {:pipe, :keys_unsorted, :iterate}, entry}}
+  end
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -434,6 +444,12 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"recurse", 2}, [step, condition]) do
     {:ok, {:recurse, {:pipe, step, select_filter(condition)}}}
+  end
+
+  defp resolve_builtin({"to_entries", 0}, []), do: {:ok, to_entries_filter(make_ref())}
+
+  defp resolve_builtin({"reverse", 0} = signature, []) do
+    with {:ok, fallback} <- resolve_library(signature, []), do: {:ok, {:reverse_array, fallback}}
   end
 
   defp resolve_builtin(signature, arguments) do

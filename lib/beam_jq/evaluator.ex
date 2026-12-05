@@ -475,6 +475,13 @@ defmodule BeamJQ.Evaluator do
     emit(value, pipeline, %{state | pending: pending})
   end
 
+  defp evaluate({:reverse_array, fallback}, current, pipeline, state) do
+    case Value.reverse_array(current) do
+      {:ok, reversed} -> emit_changed(reversed, pipeline, state)
+      :fallback -> evaluate(fallback, current, pipeline, state)
+    end
+  end
+
   defp evaluate({:array, filter}, current, pipeline, state) do
     collection = isolate(filter, current, [], state, context(state))
     {result, collected} = ArrayCollector.collect(&advance/1, collection)

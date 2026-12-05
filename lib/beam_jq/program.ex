@@ -72,6 +72,7 @@ defmodule BeamJQ.Program do
           | :utf8bytelength
           | {:literal, literal()}
           | {:array, filter()}
+          | {:reverse_array, filter()}
           | {:object, [{filter(), filter() | :shorthand}]}
           | {:negate, filter()}
           | {:binary, operator(), filter(), filter()}
