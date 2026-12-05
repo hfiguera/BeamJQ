@@ -1,6 +1,6 @@
 module
 
-public import Map
+public import TraceVisit
 
 @[expose] public section
 
@@ -30,31 +30,6 @@ theorem object_shorthand_frame_law (key object members original pipeline : Term)
       .ok Term.true := by
   simp [«object_shorthand_reads_computed_key:ensures/5», «object_value_step/6», «=:=/2», Term.true]
 
--- For each yielded key or value, finish its continuation with the current
--- source before resuming backtracking. Only a read changes the source.
-def visitConstructor (next : Term → List Term → List Term × List Term) :
-    Trace → List Term → List Term × List Term
-  | .done, source => ([], source)
-  | .yield value rest, source =>
-    let (outputs, remaining) := next value source
-    let (later, unread) := visitConstructor next rest remaining
-    (outputs ++ later, unread)
-  | .read _ onEOF, [] => visitConstructor next onEOF []
-  | .read onValue _, value :: remaining => visitConstructor next (onValue value) remaining
-
-theorem constructor_threads_source (trace : Trace) (next : Term → Trace) (source : List Term) :
-    (trace.bind next).consume source =
-      visitConstructor (fun value input => (next value).consume input) trace source := by
-  induction trace generalizing source with
-  | done => rfl
-  | yield value rest ih =>
-    rw [Trace.bind, append_threads_source, visitConstructor]
-    simp [ih]
-  | read onValue onEOF ihValue ihEOF =>
-    cases source with
-    | nil => exact ihEOF []
-    | cons value rest => exact ihValue value rest
-
 structure ConstructorMember where
   keys : Term → Trace
   values : Term → Term → Trace
@@ -70,8 +45,8 @@ def constructorResults (write : Term → Term → Term → Term) (original : Ter
     List ConstructorMember → Term → List Term → List Term × List Term
   | [], object, source => ([object], source)
   | member :: rest, object, source =>
-    visitConstructor (fun key =>
-      visitConstructor (fun value => constructorResults write original rest (write object key value))
+    visitTrace (fun key =>
+      visitTrace (fun value => constructorResults write original rest (write object key value))
         (member.values original key)) (member.keys original) source
 
 theorem constructor_ordered_outputs (members : List ConstructorMember)
@@ -81,14 +56,7 @@ theorem constructor_ordered_outputs (members : List ConstructorMember)
   induction members generalizing object source with
   | nil => rfl
   | cons member rest ih =>
-    simp only [constructorTrace, constructorResults, constructor_threads_source, ih]
-
-theorem visit_results (values : List Term) (source : List Term) (outputs : Term → List Term) :
-    visitConstructor (fun value input => (outputs value, input)) (elementTrace values) source =
-      (values.flatMap outputs, source) := by
-  induction values with
-  | nil => rfl
-  | cons value rest ih => simp [elementTrace, visitConstructor, ih]
+    simp only [constructorTrace, constructorResults, bind_threads_source, ih]
 
 theorem constructor_cross_product (keys : List Term) (values : Term → List Term)
     (write : Term → Term → Term → Term) (original object : Term) (source : List Term) :
@@ -97,7 +65,7 @@ theorem constructor_cross_product (keys : List Term) (values : Term → List Ter
       (keys.flatMap (fun key => (values key).map (write object key)), source) := by
   rw [constructor_ordered_outputs]
   have memberValues : (fun key =>
-      visitConstructor (fun value input => ([write object key value], input)) (elementTrace (values key))) =
+      visitTrace (fun value input => ([write object key value], input)) (elementTrace (values key))) =
         (fun key input => ((values key).map (write object key), input)) := by
     funext key input
     rw [visit_results, ← List.map_eq_flatMap]

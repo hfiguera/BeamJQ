@@ -3,6 +3,10 @@ defmodule BeamJQ.Evaluator.Assignment do
 
   alias BeamJQ.Evaluator.Search
 
+  def compound_update(:alternative, value), do: {:alternative, :identity, {:literal, value}}
+
+  def compound_update(operator, value), do: {:binary, operator, :identity, {:literal, value}}
+
   def apply_paths(scan, root, operation, deletions, advance, edit) do
     case advance.(scan) do
       {:halt, %{source: source}} ->

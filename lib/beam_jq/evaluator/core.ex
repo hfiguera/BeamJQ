@@ -51,6 +51,9 @@ defmodule BeamJQ.Evaluator.Core do
     {:emit, current, [continuation | pending]}
   end
 
+  def compound_frame(operator, target, original),
+    do: {:compound_value, operator, target, original}
+
   def array_item([], _index, _pipeline, _pending, _context), do: :advance
 
   def array_item([value], _index, _pipeline, pending, _context),

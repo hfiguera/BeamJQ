@@ -504,7 +504,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate({:assignment, {:compound, operator}, target, right}, current, pipeline, state) do
-    continuation = {:compound_value, operator, target, current}
+    continuation = Core.compound_frame(operator, target, current)
     evaluate(right, current, [continuation | pipeline], state)
   end
 
@@ -705,7 +705,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(value, [{:compound_value, operator, target, current} | pipeline], state) do
-    update = compound_update(operator, {:literal, value})
+    update = Assignment.compound_update(operator, value)
     run_assignment(target, current, {:update, update, context(state)}, pipeline, state)
   end
 
@@ -1175,9 +1175,6 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp track_getpath(state, _current, _path, _value), do: state
-
-  defp compound_update(:alternative, right), do: {:alternative, :identity, right}
-  defp compound_update(operator, right), do: {:binary, operator, :identity, right}
 
   defp run_assignment(target, current, operation, pipeline, state) do
     paths = isolate({:path, target}, current, [], state)

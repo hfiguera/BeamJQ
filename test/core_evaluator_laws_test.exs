@@ -2,11 +2,28 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator.Core
+  alias BeamJQ.Evaluator.{Assignment, Core}
 
   laws "core evaluator transitions" do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
+
+    law(compound_remembers_original_root(operator, target, root),
+      expects:
+        Core.compound_frame(operator, target, root) === {:compound_value, operator, target, root},
+      proof: ~LEAN"exact compound_frame_law _ _ _"
+    )
+
+    law(compound_binds_one_rhs(operator, value),
+      expects:
+        Assignment.compound_update(operator, value) ===
+          if operator === :alternative do
+            {:alternative, :identity, {:literal, value}}
+          else
+            {:binary, operator, :identity, {:literal, value}}
+          end,
+      proof: ~LEAN"exact compound_binds_one_rhs_law _ _"
+    )
 
     law(range_resumes_only_when_unfinished(current, bound, mode, pipeline, pending, context),
       expects:

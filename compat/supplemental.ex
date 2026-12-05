@@ -4446,6 +4446,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp compound_assignment_cases do
     [
       test(
+        "compound right-hand branches share input and each starts at the original root",
+        "input | (((.a,.b,.b) += (input,input)), [inputs])",
+        [%{"a" => 3, "b" => 14}, %{"a" => 4, "b" => 16}, [9]],
+        inputs: [%{"a" => 1, "b" => 10}, 2, 3, 9],
+        null_input: true
+      ),
+      test(
         "addition assignment can create and increment fields",
         "(.count, .missing)+=2",
         [%{"count" => 6, "missing" => 2}],

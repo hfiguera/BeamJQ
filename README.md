@@ -393,6 +393,8 @@ The `flatten` proof verifies the worklist's depth-first traversal. It collects t
 
 The update assignment proof covers the per-path step used by `|=` and `map_values`. It calls the update once, writes its first value through the path writer, or queues the original path for deletion if the update emits nothing. The assignment loop processes finite path traces in order, threads each changed root, deferred deletion list, and source state into the next step, and stops at the first path or edit error. Translating the unrestricted production path writer reaches the `Enum.reduce/3` cycle in Lynx 0.2.0. These proofs use callbacks for path generation and editing, alongside the path laws for the supported read and write cases.
 
+The compound assignment laws verify that each right-hand result starts a path pass from the saved root. The update filter uses the path's current value and a literal right operand. The `//=` model keeps truthy values and otherwise uses that literal. A pinned jq case exercises shared input reads, multiple right-hand results, and repeated targets in the same pass.
+
 The `map_values` lowering uses update assignment over the iteration cursor. Across any finite run of empty updates, queued deletions leave the original root available to the next path and are retained in reverse visit order. A cursor law checks the next element and index after an empty array update, and the deletion laws verify removal by original indices when the batch is applied.
 
 #### Lynx translation limit
