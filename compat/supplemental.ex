@@ -5741,6 +5741,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[2.5, -1, 1, 1, 0]]
       ),
       test(
+        "arithmetic handles signed zeros, infinities, NaN, and truncated divisors",
+        "[(infinite + -infinite | isnan), (infinite - infinite | isnan), (infinite * -0.0 | isnan), (-infinite / infinite | isnan), (-3 / infinite | tostring), (try (. / -0.0) catch .), (-5.9 % 3.1), (5.9 % -3.1), (try (. % -0.9) catch .), (infinite % 3), (-infinite % 3), (5 % infinite), (nan % 0 | isnan)]",
+        [
+          [
+            true,
+            true,
+            true,
+            true,
+            "-0",
+            "number (2) and number (0.0) cannot be divided because the divisor is zero",
+            -2,
+            2,
+            "number (2) and number (-0.9) cannot be divided (remainder) because the divisor is zero",
+            1,
+            -2,
+            5,
+            true
+          ]
+        ],
+        inputs: [2]
+      ),
+      test(
         "arithmetic rounds to binary64 while literal integer comparison stays exact",
         "[9007199254740993 + 0, 9007199254740993 > 9007199254740992, (0.1 + 0.2) == 0.3]",
         [[9_007_199_254_740_992, true, false]]
