@@ -1776,6 +1776,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["FOOBAR", "foobar"]
       ),
       test(
+        "multibyte patterns must fit at the requested edge",
+        ~S'[startswith("é"), endswith("λ"), startswith("λ"), endswith("éλx"), startswith("éλ"), endswith("éλ")]',
+        [[true, true, false, false, true, true]],
+        inputs: ["éλ"]
+      ),
+      test(
         "string end checks match exact Unicode sequences including parts of a grapheme",
         ~S'[startswith("é"), endswith("é"), startswith("é"), endswith("é"), startswith("👩"), endswith("💻")]',
         [
