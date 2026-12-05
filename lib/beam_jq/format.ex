@@ -4,8 +4,8 @@ defmodule BeamJQ.Format do
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{JSON, RuntimeError}
 
-  @html %{"&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "'" => "&apos;", "\"" => "&quot;"}
-  @tsv %{"\t" => "\\t", "\r" => "\\r", "\n" => "\\n", "\\" => "\\\\"}
+  @html %{?& => "&amp;", ?< => "&lt;", ?> => "&gt;", ?' => "&apos;", ?" => "&quot;"}
+  @tsv %{?\t => "\\t", ?\r => "\\r", ?\n => "\\n", ?\\ => "\\\\"}
   @invalid_uri ~r/%(?![0-9A-Fa-f]{2})/
   @base64_digits ~r/\A[A-Za-z0-9+\/]*\z/
 
@@ -30,8 +30,23 @@ defmodule BeamJQ.Format do
   defp as_text(value) when is_binary(value), do: value
   defp as_text(value), do: JSON.encode(value)
 
-  defp escape(string, replacements),
-    do: String.replace(string, Map.keys(replacements), &Map.fetch!(replacements, &1))
+  defp escape(string, replacements), do: escape(string, replacements, "")
+
+  defp escape("", _replacements, output), do: output
+
+  defp escape(<<byte, rest::binary>>, replacements, output) do
+    escaped = escape_byte(byte, replacements)
+    escape(rest, replacements, output <> escaped)
+  end
+
+  defp escape_byte(0, _replacements), do: "\\0"
+
+  defp escape_byte(byte, replacements) do
+    case replacements do
+      %{^byte => escaped} -> escaped
+      _ -> <<byte>>
+    end
+  end
 
   defp decode_uri(text) do
     with false <- Regex.match?(@invalid_uri, text),

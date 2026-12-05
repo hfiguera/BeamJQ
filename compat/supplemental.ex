@@ -625,6 +625,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [%{"html" => "<>&'\"", "shell" => "a'b"}]
       ),
       test(
+        "HTML and TSV substitute input bytes once and preserve other UTF-8 bytes",
+        "[.[0] | @html] + [.[1:] | @tsv]",
+        [["é&lt;&amp;&gt;&quot;&apos;&amp;amp;\\0", "😀\\t\\n\\r\\\\x\\0"]],
+        inputs: [["é<&>\"'&amp;\0", "😀\t\n\r\\x\0"]]
+      ),
+      test(
         "URI and base64 encoding round trip UTF-8 text",
         "[@uri,(@uri|@urid),@base64,(@base64|@base64d)]",
         [["a%20b%2F%26%C3%A9%F0%9F%92%A1", "a b/&é💡", "YSBiLybDqfCfkqE=", "a b/&é💡"]],
