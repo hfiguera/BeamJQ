@@ -112,6 +112,18 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact sort_by_binary_keys_law first second third"
     )
 
+    law(rounded_numeric_keys_can_form_a_strict_comparison_cycle(),
+      expects: cyclic_keys_compare_forward?(),
+      proof: ~LEAN"exact strict_key_cycle_law"
+    )
+
+    law(sort_by_with_cyclic_keys_follows_the_otp_sort(first, second, third),
+      expects:
+        Ordering.order_by(:sort, [first, second, third], {:array, cyclic_keys()}) ===
+          {:ok, {:array, [third, second, first]}},
+      proof: ~LEAN"exact cyclic_sort_law first second third"
+    )
+
     law(nested_comparison_orders_wrapped_floats(left, right),
       requires: is_float(left) and is_float(right),
       expects:
@@ -363,6 +375,22 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       exact ⟨0, fun depth _ => deletes_full_ieee_slice depth _ _ requires⟩
       """
     )
+  end
+
+  defp cyclic_keys do
+    [
+      {:array, [{:number, 9_007_199_254_740_992.0}, 1]},
+      {:array, [9_007_199_254_740_993, 0]},
+      {:array, [9_007_199_254_740_992, 2]}
+    ]
+  end
+
+  defp cyclic_keys_compare_forward? do
+    [rounded, higher, lower] = cyclic_keys()
+
+    Comparison.compare_bounded(lower, higher) == :lt and
+      Comparison.compare_bounded(higher, rounded) == :lt and
+      Comparison.compare_bounded(rounded, lower) == :lt
   end
 
   defp nonfinite_key(value, trailing), do: [nil, [{:number, value}, trailing]]
