@@ -54,6 +54,9 @@ defmodule BeamJQ.Evaluator.Core do
   def compound_frame(operator, target, original),
     do: {:compound_value, operator, target, original}
 
+  def access_action({:error, _error}, true), do: :advance
+  def access_action(result, _optional?), do: result
+
   def array_item([], _index, _pipeline, _pending, _context), do: :advance
 
   def array_item([value], _index, _pipeline, pending, _context),
@@ -80,6 +83,9 @@ defmodule BeamJQ.Evaluator.Core do
     value_filter = if value_filter === :shorthand, do: {:access, key}, else: value_filter
     {value_filter, original, [frame | pipeline]}
   end
+
+  def object_member_action(key) when is_binary(key), do: :write
+  def object_member_action(_key), do: :invalid_key
 
   def schedule_recursion(step, current, pipeline, pending, context) do
     explore = {step, current, [{:recurse, step} | pipeline], context}

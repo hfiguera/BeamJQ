@@ -922,13 +922,11 @@ defmodule BeamJQ.Evaluator do
     subexpression(filter, original, continuation, state)
   end
 
-  defp emit(value, [{:object_value, key, object, members, current} | pipeline], state)
-       when is_binary(key) do
-    build_object(members, Object.put(object, key, value), current, pipeline, state)
-  end
-
-  defp emit(_value, [{:object_value, key, _object, _members, _current} | pipeline], state) do
-    handle_error(RuntimeError.invalid_object_key(key), pipeline, state)
+  defp emit(value, [{:object_value, key, object, members, current} | pipeline], state) do
+    case Core.object_member_action(key) do
+      :write -> build_object(members, Object.put(object, key, value), current, pipeline, state)
+      :invalid_key -> handle_error(RuntimeError.invalid_object_key(key), pipeline, state)
+    end
   end
 
   defp emit(value, [filter | pipeline], state) do
@@ -1116,14 +1114,21 @@ defmodule BeamJQ.Evaluator do
   defp access_path(current, key, optional?, pipeline, state) do
     state = prepare_navigation(state, current)
 
-    if path_intact?(state.path, current) do
-      case Path.access(current, key) do
-        {:ok, value} -> emit(value, pipeline, append_path(state, key, value))
-        {:error, _} when optional? -> advance(state)
-        {:error, error} -> handle_error(error, pipeline, state)
-      end
-    else
-      handle_error(RuntimeError.invalid_path(current, {:index, key}), pipeline, state)
+    result =
+      if path_intact?(state.path, current), do: Path.access(current, key), else: :invalid_path
+
+    case Core.access_action(result, optional?) do
+      {:ok, value} ->
+        emit(value, pipeline, append_path(state, key, value))
+
+      :advance ->
+        advance(state)
+
+      {:error, error} ->
+        handle_error(error, pipeline, state)
+
+      :invalid_path ->
+        handle_error(RuntimeError.invalid_path(current, {:index, key}), pipeline, state)
     end
   end
 

@@ -8,6 +8,21 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(optional_lookup_only_suppresses_lookup_errors(value, error),
+      expects:
+        Core.access_action({:ok, value}, true) === {:ok, value} and
+          Core.access_action({:error, error}, true) === :advance and
+          Core.access_action({:error, error}, false) === {:error, error} and
+          Core.access_action(:invalid_path, true) === :invalid_path,
+      proof: ~LEAN"exact optional_lookup_law _ _"
+    )
+
+    law(object_member_requires_a_binary_key(key),
+      expects:
+        Core.object_member_action(key) === if(is_binary(key), do: :write, else: :invalid_key),
+      proof: ~LEAN"exact object_member_key_law _"
+    )
+
     law(compound_remembers_original_root(operator, target, root),
       expects:
         Core.compound_frame(operator, target, root) === {:compound_value, operator, target, root},

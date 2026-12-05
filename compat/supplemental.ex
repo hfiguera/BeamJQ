@@ -5805,6 +5805,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp object_constructor_cases do
     [
+      test(
+        "invalid computed keys are checked after the value's first output",
+        ~s'input | ((try {(.): (input, error("late"))} catch .), [inputs])',
+        ["Cannot use number (7) as object key", [5, 6]],
+        inputs: [7, 4, 5, 6],
+        null_input: true
+      ),
+      test(
+        "a constructor value error wins when the value has emitted nothing",
+        ~s'input | ((try {(.): error("value")} catch .), [inputs])',
+        ["value", [4, 5, 6]],
+        inputs: [7, 4, 5, 6],
+        null_input: true
+      ),
       test("constructs an empty object", "{}", [%{}]),
       test("object literals support bare and quoted keys", ~S'{ok: true, "a-b": "value",}', [
         %{"ok" => true, "a-b" => "value"}
@@ -5947,6 +5961,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
     mixed = [[%{"name" => 1}, false, %{"name" => 2}]]
 
     [
+      test(
+        "optional lookup propagates an invalid-path error before lookup",
+        "try path((1 + 1).x?) catch .",
+        [~S'Invalid path expression near attempt to access element "x" of 2']
+      ),
       test(
         "optional fields emit null for missing keys and skip wrong types",
         ".name?",

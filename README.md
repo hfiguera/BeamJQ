@@ -355,6 +355,8 @@ The array collector proof covers any finite sequence of events returned by its e
 
 The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error.
 
+The optional-access dispatch law preserves successful lookups, skips optional lookup errors, and forwards invalid-path errors. The constructor key check runs when a value is emitted. In the finite value trace model, an invalid key fails at the first output, with the source left at that point. An earlier value error retains its payload, and an empty value trace produces no member or key error.
+
 The `//` proof covers scheduling the fallback and processing any finite sequence of left-hand results. It preserves truthy results in order, cancels only the matching fallback after a truthy result, and retains that fallback when the left side emits only falsey values or emits nothing.
 
 The resolved variable-binding laws verify that writes retain the value and its origin, subsequent reads at other slots are preserved, and ordinary binding bodies receive their original input. A nested tail scope preserves the continuation's existing restoration to the caller's scope.
