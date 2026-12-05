@@ -44,12 +44,6 @@ theorem whitespace_matches_jq (value : Nat) :
     by_cases lo' : 8192 ≤ value <;> by_cases hi' : value ≤ 8202 <;>
     simp [jqWhitespace, lo, hi, lo', hi', Term.true, Term.false]
 
-theorem match_binary_tail {values : List Nat} {bits : List Bool} (encoding : Utf8Sequence values bits) :
-    matchTail (ofBits bits) (.atom "all") 8 = true := by
-  change (bitSize (pack bits) _ % 8 == 0) = true
-  rw [pack_bitSize, utf8_sequence_aligned encoding]
-  rfl
-
 theorem leading_trim_sequence {values : List Nat} {bits : List Bool}
     (encoding : Utf8Sequence values bits) :
     ∃ trimmed, «trim_left/1» (ofBits bits) = .ok (ofBits trimmed) ∧

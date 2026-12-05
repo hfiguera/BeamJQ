@@ -15,27 +15,6 @@ open Erlang.erlang
 def jqLength (count : Nat) : Term :=
   .tuple #[.atom "ok", .tuple #[.atom "number", .integer count]]
 
-theorem count_utf8_scalars {values : List Nat} {bits : List Bool}
-    (encoding : Utf8Sequence values bits) (count : Int) :
-    «codepoints/2» (ofBits bits) (.integer count) = .ok (.integer (count + values.length)) := by
-  induction encoding generalizing count with
-  | empty =>
-    rw [«codepoints/2»]
-    simp [matchEnd_bits]
-  | @cons value values character rest _ _ matched suffix ih =>
-    have nonempty : character ++ rest ≠ [] := by
-      intro empty
-      rw [empty, empty_utf8] at matched
-      contradiction
-    have continuing : matchEnd (ofBits (character ++ rest)) = false := by
-      rw [matchEnd_bits]
-      exact Bool.eq_false_iff.mpr (fun same => nonempty (List.eq_nil_of_length_eq_zero (beq_iff_eq.mp same)))
-    have tailAligned : matchTail (ofBits rest) (.atom "all") 8 = true := by
-      simp only [matchTail, ofBits, pack_bitSize]
-      simp [utf8_sequence_aligned suffix]
-    rw [«codepoints/2»]
-    simp [continuing, matched, extract, tailAligned, «+/2_integers», ih, Int.natCast_succ] <;> omega
-
 theorem string_length_counts_utf8_scalars {values : List Nat} {bits : List Bool}
     (encoding : Utf8Sequence values bits) :
     Elixir.BeamJQ.Value.«length/1» (ofBits bits) = .ok (jqLength values.length) := by

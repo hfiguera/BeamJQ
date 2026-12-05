@@ -6931,6 +6931,31 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [["é\u0301\0", "🙂z", "", "", "aé\u0301\0🙂z", "aé\u0301"]],
         inputs: ["aé\u0301\0🙂z"]
       ),
+      test(
+        "array and UTF-8 slices normalize finite, omitted, and special endpoints",
+        "[.array, .text] | map([.[(1.5+0):(3.5+0)], .[(-3.5+0):(3.5+0)], .[(infinite):(-infinite)], .[(nan):null], .[(-infinite):], try getpath([{start:false,end:null}]) catch .])",
+        [
+          [
+            [
+              [1, 2, 3],
+              [1, 2, 3],
+              [],
+              [0, 1, 2, 3, 4],
+              [0, 1, 2, 3, 4],
+              "Array/string slice indices must be integers"
+            ],
+            [
+              "é\u0301🙂",
+              "é\u0301🙂",
+              "",
+              "Aé\u0301🙂Z",
+              "Aé\u0301🙂Z",
+              "Array/string slice indices must be integers"
+            ]
+          ]
+        ],
+        inputs: [%{"array" => [0, 1, 2, 3, 4], "text" => "Aé\u0301🙂Z"}]
+      ),
       test("slicing an object reports a runtime error", ".[:2]", [],
         inputs: [%{}],
         status: 5,
