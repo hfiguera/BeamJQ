@@ -2054,6 +2054,23 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp string_trim_cases do
     [
       test(
+        "two-sided trim and ASCII casing preserve their distinct Unicode behavior",
+        ~S'[trimstr("É"), ascii_upcase, try trimstr(0) catch .]',
+        [
+          ["aba", "ÉABAÉ", "startswith() requires string inputs"],
+          ["", "ÉÉ", "startswith() requires string inputs"],
+          ["", "", "startswith() requires string inputs"]
+        ],
+        inputs: ["ÉabaÉ", "ÉÉ", ""]
+      ),
+      test(
+        "formatted interpolation preserves text order while consuming its inputs right first",
+        ~S'[(@json "x=\(input); y=\(input)"), input]',
+        [["x=2; y=1", 3]],
+        null_input: true,
+        inputs: [1, 2, 3]
+      ),
+      test(
         "ltrimstr and rtrimstr remove a match only at the requested end",
         ~S'[.[] | ltrimstr("foo")], [.[] | rtrimstr("foo")]',
         [["fo", "", "barfoo", "bar", "afoo"], ["fo", "", "bar", "foobar", "a"]],

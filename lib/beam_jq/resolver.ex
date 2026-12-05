@@ -491,9 +491,14 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"endswith", 1}, [suffix]),
     do: {:ok, {:string_predicate, :endswith, suffix}}
 
-  defp resolve_builtin({"ltrimstr", 1}, [prefix]), do: {:ok, trim_string(:startswith, prefix)}
-  defp resolve_builtin({"rtrimstr", 1}, [suffix]), do: {:ok, trim_string(:endswith, suffix)}
-  defp resolve_builtin({"trimstr", 1}, [pattern]), do: {:ok, trim_string(:both, pattern)}
+  defp resolve_builtin({"ltrimstr", 1}, [prefix]),
+    do: {:ok, trim_string(:startswith, prefix, make_ref())}
+
+  defp resolve_builtin({"rtrimstr", 1}, [suffix]),
+    do: {:ok, trim_string(:endswith, suffix, make_ref())}
+
+  defp resolve_builtin({"trimstr", 1}, [pattern]),
+    do: {:ok, trim_string(:both, pattern, make_ref())}
 
   defp resolve_builtin({"split", 1}, [separator]), do: {:ok, {:split, separator}}
 
@@ -599,7 +604,7 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp ascii_case_filter(first, last, offset) do
+  def ascii_case_filter(first, last, offset) do
     at_least_first = {:binary, :gte, :identity, {:literal, first}}
     at_most_last = {:binary, :lte, :identity, {:literal, last}}
     shift = {:binary, :add, :identity, {:literal, offset}}
@@ -610,14 +615,14 @@ defmodule BeamJQ.Resolver do
     {:pipe, :explode, {:pipe, map_filter(convert), :implode}}
   end
 
-  defp trim_string(predicate, pattern) do
-    slot = make_ref()
-    {:bind, slot, pattern, trim_match(predicate, {:variable, slot})}
+  def trim_string(:both, pattern, slot) do
+    variable = {:variable, slot}
+    trim = {:pipe, trim_match(:startswith, variable), trim_match(:endswith, variable)}
+    {:bind, slot, pattern, trim}
   end
 
-  defp trim_match(:both, pattern_value) do
-    {:pipe, trim_match(:startswith, pattern_value), trim_match(:endswith, pattern_value)}
-  end
+  def trim_string(predicate, pattern, slot),
+    do: {:bind, slot, pattern, trim_match(predicate, {:variable, slot})}
 
   defp trim_match(predicate, pattern_value) do
     pattern_length = {:pipe, pattern_value, :length}

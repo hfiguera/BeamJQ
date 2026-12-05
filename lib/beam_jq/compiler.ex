@@ -43,6 +43,9 @@ defmodule BeamJQ.Compiler do
   }
   @keywords ~w(as import include module def if then else elif and or end reduce foreach try catch label break)
 
+  def interpolate_string(prefix, expression, formatter),
+    do: {:binary, :add, prefix, {:pipe, expression, {:format, formatter}}}
+
   def compile(source, options) do
     with {:ok, unit} <- parse_unit(source, :program) do
       unit
@@ -734,8 +737,8 @@ defmodule BeamJQ.Compiler do
 
   defp read_template(<<"\\(", rest::binary>>, name, prefix, text) do
     with {:ok, expression, rest} <- read_group(rest) do
-      piece = {:pipe, expression, {:format, name}}
-      read_template(rest, name, {:binary, :add, append_string_text(prefix, text), piece}, [])
+      prefix = interpolate_string(append_string_text(prefix, text), expression, name)
+      read_template(rest, name, prefix, [])
     end
   end
 
