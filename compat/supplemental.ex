@@ -3080,6 +3080,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "flatten diagnostic previews truncate on UTF-8 scalar boundaries",
+        ~S'[(("a"*23 + "é🙂tail") | try flatten catch .), (("a"*22 + "é🙂tail") | try flatten catch .), ([[]] | try flatten([("a"*22 + "é🙂tail")]) catch .), ([[]] | try flatten({key: ("a"*16 + "🙂étail")}) catch .), (try path([("a"*22 + "é🙂tail")]|flatten(0)) catch .), (12345678901234567890123456789012345 | try flatten catch .)]',
+        [
+          [
+            ~s'Cannot iterate over string ("aaaaaaaaaaaaaaaaaaaaaaa...")',
+            ~s'Cannot iterate over string ("aaaaaaaaaaaaaaaaaaaaaaé...")',
+            ~s'array (["aaaaaaaaaaaaaaaaaaaaaa...]) and number (1) cannot be subtracted',
+            ~s'object ({"key":"aaaaaaaaaaaaaaaa...}) and number (1) cannot be subtracted',
+            ~s'Invalid path expression near attempt to iterate through ["aaaaaaaaaaaaaaaaaaaaaa...]',
+            "Cannot iterate over number (12345678901234567890123456...)"
+          ]
+        ]
+      ),
+      test(
         "flatten rejects scalar inputs with the iteration error",
         "try flatten catch .",
         ["Cannot iterate over number (3)", "Cannot iterate over null (null)"],

@@ -188,17 +188,29 @@ defmodule BeamJQ.RuntimeError do
   end
 
   defp truncate(encoded) when byte_size(encoded) <= 29, do: encoded
-  defp truncate(<<"\"", _::binary>> = encoded), do: utf8_prefix(encoded, 25) <> "...\""
-  defp truncate(<<"{", _::binary>> = encoded), do: utf8_prefix(encoded, 25) <> "...}"
-  defp truncate(<<"[", _::binary>> = encoded), do: utf8_prefix(encoded, 25) <> "...]"
+  defp truncate(<<"\"", _::binary>> = encoded), do: delimited_preview(encoded, "...\"")
+  defp truncate(<<"{", _::binary>> = encoded), do: delimited_preview(encoded, "...}")
+  defp truncate(<<"[", _::binary>> = encoded), do: delimited_preview(encoded, "...]")
   defp truncate(encoded), do: binary_part(encoded, 0, 26) <> "..."
+
+  defp delimited_preview(encoded, trailer), do: utf8_prefix(encoded, 25) <> trailer
 
   defp display(value), do: value |> JSON.encode() |> truncate()
 
-  defp utf8_prefix(encoded, bytes) do
-    case :unicode.characters_to_binary(binary_part(encoded, 0, bytes)) do
-      prefix when is_binary(prefix) -> prefix
-      {:incomplete, prefix, _rest} -> prefix
+  defp utf8_prefix(encoded, budget) do
+    suffix = utf8_suffix(encoded, budget)
+    binary_part(encoded, 0, byte_size(encoded) - byte_size(suffix))
+  end
+
+  defp utf8_suffix(<<_::utf8, rest::binary>> = encoded, budget) do
+    width = byte_size(encoded) - byte_size(rest)
+
+    if width <= budget do
+      utf8_suffix(rest, budget - width)
+    else
+      encoded
     end
   end
+
+  defp utf8_suffix(encoded, _budget), do: encoded
 end

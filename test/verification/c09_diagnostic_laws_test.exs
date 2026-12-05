@@ -7,6 +7,8 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
   @compile {:no_warn_undefined, {RuntimeError, :iteration_message, 2}}
   @compile {:no_warn_undefined, {RuntimeError, :path_message, 2}}
   @compile {:no_warn_undefined, {RuntimeError, :operands_message, 5}}
+  @compile {:no_warn_undefined, {RuntimeError, :truncate, 1}}
+  @compile {:no_warn_undefined, {RuntimeError, :utf8_prefix, 2}}
 
   laws "flatten diagnostic message assembly" do
     postlude("../c09_diagnostic_laws")
@@ -57,6 +59,25 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
             description
           ]),
       proof: ~LEAN"exact operand_message_law left_type left right_type right description requires"
+    )
+  end
+
+  laws "flatten diagnostic UTF-8 truncation" do
+    postlude("../c09_truncation_laws")
+    termination_suffix(&RuntimeError.utf8_suffix/2, ~LEAN"partial_fixpoint")
+
+    law(short_previews_keep_every_byte(encoded),
+      requires: is_binary(encoded) and byte_size(encoded) <= 29,
+      expects: RuntimeError.truncate(encoded) === encoded,
+      proof: ~LEAN"exact short_previews_keep_every_byte_law encoded requires"
+    )
+
+    law(utf8_preview_keeps_only_complete_scalars(),
+      expects:
+        {RuntimeError.utf8_prefix("aé🙂Z", 2), RuntimeError.utf8_prefix("aé🙂Z", 3),
+         RuntimeError.utf8_prefix("aé🙂Z", 5), RuntimeError.utf8_prefix("aé🙂Z", 7)} ===
+          {"a", "aé", "aé", "aé🙂"},
+      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
     )
   end
 end
