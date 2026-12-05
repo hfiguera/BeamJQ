@@ -617,7 +617,7 @@ defmodule BeamJQ.Resolver do
   defp resolve_builtin({"scalars", 0}, []), do: {:ok, container_selector_filter(:scalars)}
 
   defp resolve_builtin(signature, arguments) do
-    with :error <- Map.fetch(@builtins, signature),
+    with :error <- direct_builtin(signature),
          :error <- Numeric.fetch(signature) do
       resolve_library(signature, arguments)
     else
@@ -626,6 +626,8 @@ defmodule BeamJQ.Resolver do
       {:numeric, operation} -> {:ok, {:numeric, operation, arguments}}
     end
   end
+
+  defp direct_builtin(signature), do: Map.fetch(@builtins, signature)
 
   defp lower_library(arguments, build_body) do
     id = make_ref()
