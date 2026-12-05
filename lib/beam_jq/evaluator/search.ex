@@ -1,7 +1,11 @@
 defmodule BeamJQ.Evaluator.Search do
   @moduledoc false
 
+  alias BeamJQ.{Comparison, Operators}
+
   def first(advance, scan), do: advance.(scan)
+
+  def nth(advance, scan, index), do: nth(advance, scan, index, &step_index/1)
 
   def nth(advance, scan, index, step_index) do
     nth_result(advance, advance.(scan), index, step_index)
@@ -16,6 +20,18 @@ defmodule BeamJQ.Evaluator.Search do
   end
 
   defp nth_result(_advance, result, _index, _step_index), do: result
+
+  def step_index(index) do
+    case Operators.binary(:subtract, index, 1) do
+      {:ok, remaining} ->
+        if Comparison.compare(remaining, 0) == :lt,
+          do: :select,
+          else: {:continue, remaining}
+
+      {:error, _error} = error ->
+        error
+    end
+  end
 
   def last(advance, scan, caller_path) do
     last_result(advance, advance.(scan), {:halt, caller_path}, caller_path)

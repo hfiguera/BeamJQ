@@ -3,7 +3,7 @@ defmodule BeamJQ.ArithmeticLawsTest do
   use Lynx.Case
 
   alias BeamJQ.{Comparison, Decimal, Flatten, Number, Object, Operators, RuntimeError, Value}
-  alias BeamJQ.Evaluator.FlattenWorklist
+  alias BeamJQ.Evaluator.{FlattenWorklist, Search}
 
   laws "binary64 arithmetic edge cases" do
     postlude("arithmetic_laws")
@@ -54,6 +54,17 @@ defmodule BeamJQ.ArithmeticLawsTest do
         Number.binary(operation, {:number, left}, {:number, right}) ===
           {:ok, {:number, rounded_operation(operation, left, right)}},
       proof: ~LEAN"exact ordinary_finite_arithmetic_law operation left right requires"
+    )
+
+    law(nth_counter_uses_the_rounded_difference(index),
+      requires: is_float(index) and is_float(index + -1.0),
+      expects:
+        (
+          remaining = index + -1.0
+          expected = if remaining < 0.0, do: :select, else: {:continue, {:number, remaining}}
+          Search.step_index({:number, index}) === expected
+        ),
+      proof: ~LEAN"exact nth_counter_law index requires"
     )
 
     law(infinity_arithmetic(),

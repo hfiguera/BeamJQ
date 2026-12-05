@@ -2310,6 +2310,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [0, 10, 20, 30, 40]
       ),
       test(
+        "nth uses computed fractional counters without consuming the next result",
+        "nth((0.75+0); inputs), nth((1.5+0); inputs), [inputs]",
+        [10, 30, [40, 50]],
+        null_input: true,
+        inputs: [10, 20, 30, 40, 50]
+      ),
+      test(
         "nth stops at a generator error before reaching its index",
         ~S'(try nth(2; inputs | if . == "stop" then error("stop") else . end) catch .), [inputs]',
         ["stop", [2]],

@@ -93,7 +93,7 @@ private theorem subtract_number (depth : Nat) (current : NumericDepth) :
       unfold «binary/3»
       simp only [depth_double current, one, numberOne, numberCurrent, Lynx.Except.ok_bind]
     _ = _ := binary_finite_values depth .subtract current.float oneDepth (by intro impossible; cases impossible)
-private theorem subtract_depth (depth : Nat) (current : NumericDepth) :
+theorem subtract_depth (depth : Nat) (current : NumericDepth) :
     Elixir.BeamJQ.Operators.«binary/3» (flattenDispatch depth) (.atom "subtract") current.encode (.integer 1) =
       .ok (numericResult (decreaseByOne current.float)) := by
   have arithmetic := subtract_number depth current
@@ -109,7 +109,7 @@ private theorem subtract_depth (depth : Nat) (current : NumericDepth) :
     rw [arithmetic, Lynx.Except.ok_bind]
     rfl
 
-private theorem compare_depth_to_zero (current : NumericDepth) :
+theorem compare_depth_to_zero (current : NumericDepth) :
     Elixir.BeamJQ.Comparison.«compare/2» current.encode (.integer 0) =
       «compare/2» current.encode (.integer 0) := by
   have rank : Elixir.BeamJQ.Comparison.«rank/1» current.encode = .ok (.integer 3) := by
@@ -119,16 +119,31 @@ private theorem compare_depth_to_zero (current : NumericDepth) :
   rw [Elixir.BeamJQ.Comparison.«compare/4»]
   simp [rank, zeroRank, «/=/2», Elixir.BeamJQ.Comparison.«same_type/5», Term.true, Term.false]
 
+theorem compare_wrapped_to_zero (value : Term.FiniteFloat) :
+    Elixir.BeamJQ.Comparison.«compare/2» (number (.float value)) (.integer 0) =
+      .ok (.atom (if value.toRat < 0 then "lt" else if value.toRat = 0 then "eq" else "gt")) := by
+  rw [show number (.float value) = (NumericDepth.wrapped value).encode from rfl, compare_depth_to_zero]
+  unfold «compare/2»
+  change («double/1» (number (.float value)) >>= fun left =>
+    «double/1» (.integer 0) >>= fun right => «order/2» left right) = _
+  rw [show «double/1» (number (.float value)) = .ok (.float value) from depth_double (.wrapped value),
+    Lynx.Except.ok_bind, show «double/1» (.integer 0) = .ok (.float zeroDepth) from depth_double .zero,
+    Lynx.Except.ok_bind]
+  unfold «order/2»
+  by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
+    simp [«==/2», «</2», Term.compare_floats, zeroDepth, compareOfLessAndEq, less, equal, Term.true, Term.false]
+
 private theorem decrease_depth (depth : Nat) (current : NumericDepth) :
     Elixir.BeamJQ.Flatten.«decrease/1» (flattenDispatch depth) current.encode =
       .ok (if current.float.toRat = 0 then .atom "leaf" else numericResult (decreaseByOne current.float)) := by
   unfold Elixir.BeamJQ.Flatten.«decrease/1»
-  rw [compare_depth_to_zero]
   cases current with
   | zero =>
+    rw [compare_depth_to_zero]
     unfold «compare/2» «order/2»
     rfl
   | one =>
+    rw [compare_depth_to_zero]
     have result : «compare/2» (.integer 1) (.integer 0) = .ok (.atom "gt") := by
       unfold «compare/2» «order/2»
       rfl
@@ -137,21 +152,8 @@ private theorem decrease_depth (depth : Nat) (current : NumericDepth) :
     have nonzero : oneDepth.toRat ≠ 0 := by decide +kernel
     simpa [«==/2», NumericDepth.float, nonzero] using subtract_depth depth .one
   | wrapped value =>
-    have decoded : «compare/2» (number (.float value)) (.integer 0) =
-        «order/2» (.float value) (.float zeroDepth) := by
-      unfold «compare/2»
-      change («double/1» (number (.float value)) >>= fun left =>
-        «double/1» (.integer 0) >>= fun right => «order/2» left right) = _
-      rw [show «double/1» (number (.float value)) = .ok (.float value) from depth_double (.wrapped value),
-        Lynx.Except.ok_bind, show «double/1» (.integer 0) = .ok (.float zeroDepth) from depth_double .zero,
-        Lynx.Except.ok_bind]
-    have ordered : «order/2» (.float value) (.float zeroDepth) =
-        .ok (.atom (if value.toRat < 0 then "lt" else if value.toRat = 0 then "eq" else "gt")) := by
-      unfold «order/2»
-      by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
-        simp [«==/2», «</2», Term.compare_floats, zeroDepth, compareOfLessAndEq, less, equal, Term.true, Term.false]
-    rw [show «compare/2» (NumericDepth.wrapped value).encode (.integer 0) = _ from decoded,
-      ordered, Lynx.Except.ok_bind]
+    rw [show (NumericDepth.wrapped value).encode = number (.float value) from rfl,
+      compare_wrapped_to_zero value, Lynx.Except.ok_bind]
     by_cases less : value.toRat < 0 <;> by_cases equal : value.toRat = 0 <;>
       simp [«==/2», less, equal, NumericDepth.float, Term.true, Term.false] <;>
         exact subtract_depth depth (.wrapped value)

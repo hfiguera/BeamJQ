@@ -884,7 +884,7 @@ defmodule BeamJQ.Evaluator do
         scan = isolate(generator, current, [], state, context(state))
 
         finish_search(
-          Search.nth(&advance/1, scan, index, &step_nth_index/1),
+          Search.nth(&advance/1, scan, index),
           :empty,
           pipeline,
           state
@@ -1005,18 +1005,6 @@ defmodule BeamJQ.Evaluator do
     do: emit(value, pipeline, state)
 
   defp emit_path_edit(result, _path, pipeline, state), do: emit_operation(result, pipeline, state)
-
-  defp step_nth_index(index) do
-    case Operators.binary(:subtract, index, 1) do
-      {:ok, remaining} ->
-        if Comparison.compare(remaining, 0) == :lt,
-          do: :select,
-          else: {:continue, remaining}
-
-      {:error, _error} = error ->
-        error
-    end
-  end
 
   defp finish_search({:halt, scan}, on_empty, pipeline, state) do
     evaluate(on_empty, nil, pipeline, %{state | source: scan.source})

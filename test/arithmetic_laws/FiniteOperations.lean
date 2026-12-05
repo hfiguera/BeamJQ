@@ -141,7 +141,7 @@ theorem binary_finite_values (depth : Nat) (op : FiniteOperation) (left right : 
   | none => cases op.overflowNegative left right <;> rfl
   | some value => rfl
 
-private theorem rounded_operation_matches (op : FiniteOperation) (left right : Term.FiniteFloat) :
+theorem rounded_operation_matches (op : FiniteOperation) (left right : Term.FiniteFloat) :
     «rounded_operation/3» op.encode (.float left) (.float right) = primitiveResult (op.round left right) := by
   cases op <;> simp only [FiniteOperation.round]
   case add =>
