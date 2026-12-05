@@ -351,6 +351,8 @@ The finite control laws verify that `input` requests one value and produces a ca
 
 The compiler's `and` and `or` lowering is also verified. Each left-hand result determines whether the right-hand filter runs, and short-circuiting skips its input requests.
 
+The binary operator frame and finite trace laws verify right-first evaluation. Each right result runs the left filter on the original input, and all of its left results pair with that right value before the next right result. Both filters share the same source cursor. The operator's arithmetic or comparison runs after the pairs are formed.
+
 The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.
 
 The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error.

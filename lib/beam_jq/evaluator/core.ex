@@ -57,6 +57,11 @@ defmodule BeamJQ.Evaluator.Core do
   def access_action({:error, _error}, true), do: :advance
   def access_action(result, _optional?), do: result
 
+  def binary_right_frame(operator, left, original), do: {:right_operand, operator, left, original}
+
+  def binary_left_step(operator, left, right, original, pipeline),
+    do: {left, original, [{:left_operand, operator, right} | pipeline]}
+
   def array_item([], _index, _pipeline, _pending, _context), do: :advance
 
   def array_item([value], _index, _pipeline, pending, _context),

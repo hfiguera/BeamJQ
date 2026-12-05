@@ -8,6 +8,15 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(binary_left_uses_original_input(operator, left, right, original, pipeline),
+      expects:
+        Core.binary_right_frame(operator, left, original) ===
+          {:right_operand, operator, left, original} and
+          Core.binary_left_step(operator, left, right, original, pipeline) ===
+            {left, original, [{:left_operand, operator, right} | pipeline]},
+      proof: ~LEAN"exact operand_frames_law _ _ _ _ _"
+    )
+
     law(optional_lookup_only_suppresses_lookup_errors(value, error),
       expects:
         Core.access_action({:ok, value}, true) === {:ok, value} and

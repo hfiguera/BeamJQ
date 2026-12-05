@@ -5573,6 +5573,13 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp arithmetic_cases do
     [
       test(
+        "binary operand cross products finish each left run before resuming the right",
+        "((input, input) - (input, input)), [inputs]",
+        [2, 7, 6, 16, [40]],
+        inputs: [1, 3, 8, 4, 10, 20, 40],
+        null_input: true
+      ),
+      test(
         "arithmetic precedence, grouping, and left association",
         "[1+2*3, (1+2)*3, 20-6-4, 20/5*3, 20%6*2, 1--2]",
         [[7, 9, 10, 12, 4, 3]]

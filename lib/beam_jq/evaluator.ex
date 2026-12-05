@@ -492,7 +492,8 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:binary, operator, left, right}, current, pipeline, state) do
     # jq evaluates the right filter first and runs the left filter for each result.
-    subexpression(right, current, [{:right_operand, operator, left, current} | pipeline], state)
+    continuation = Core.binary_right_frame(operator, left, current)
+    subexpression(right, current, [continuation | pipeline], state)
   end
 
   defp evaluate({:assignment, :assign, target, right}, current, pipeline, state) do
@@ -908,7 +909,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(right, [{:right_operand, operator, left, current} | pipeline], state) do
-    subexpression(left, current, [{:left_operand, operator, right} | pipeline], state)
+    {filter, original, continuation} =
+      Core.binary_left_step(operator, left, right, current, pipeline)
+
+    subexpression(filter, original, continuation, state)
   end
 
   defp emit(left, [{:left_operand, operator, right} | pipeline], state) do
