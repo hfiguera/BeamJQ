@@ -4284,6 +4284,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp setpath_cases do
     [
       test(
+        "setpath replaces the middle slice and preserves the surrounding values",
+        ~S'[getpath([{start:1,end:2}]), setpath([{start:1,end:2}]; ["x","y"])]',
+        [[["middle"], [nil, "x", "y", false]]],
+        inputs: [[nil, "middle", false]]
+      ),
+      test(
         "setpath creates missing objects and arrays and fills gaps with null",
         "setpath([\"a\",2,\"b\"];1)",
         [%{"a" => [nil, nil, %{"b" => 1}]}]
