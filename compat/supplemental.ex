@@ -162,6 +162,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["Feb 29 2024 13:05:02 trailing"]
       ),
       test(
+        "mktime truncates fractional fields and saturates at signed 32-bit bounds",
+        "map(mktime)",
+        [[2, -3, 2_147_483_647, -2_147_483_648]],
+        inputs: [
+          [
+            [1970.9, 0.8, 1.9, 0.9, 0.9, 2.9, 4.9, 0.9],
+            [1970, 0, 1, 0, 0, -3.9, 4, 0],
+            [1970, 0, 1, 0, 0, 2_147_483_648.75, 4, 0],
+            [1970, 0, 1, 0, 0, -2_147_483_649.75, 4, 0]
+          ]
+        ]
+      ),
+      test(
         "gmtime keeps the reference's fractional seconds around epoch zero",
         "[gmtime]",
         [[[1970, 0, 1, 0, 0, 0.75, 4, 0]], [[1970, 0, 1, 0, 0, 1.25, 4, 0]]],
