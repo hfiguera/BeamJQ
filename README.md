@@ -472,7 +472,7 @@ The `ltrim`, `rtrim`, and `trim` proofs follow the production UTF-8 scanners for
 
 Component translation probes exposed these additional boundaries in Lynx 0.2.0.
 - Decimal normalization preserves the significant coefficient bytes, including trailing zeros, and represents an all-zero coefficient as `"0"`. The exponent proof removes leading zeros before checking its length. It proves the signed saturation shortcut for any exponent longer than ten significant digits and the clamp after integer decoding for shorter exponents. Numeric syntax validation in `Decimal.parse/1` still reaches native regex. The decimal comparison and arithmetic proofs start from stored coefficients.
-- The JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The encoder also uses the opaque binary join described in the `implode` proof.
+- The JSON Unicode laws verify that the decoder removes a leading BOM without changing the payload. They cover four-byte hexadecimal escapes, including mixed case and invalid digits, and verify the arithmetic for a valid surrogate pair over the full supplementary Unicode range. An unpaired low surrogate yields U+FFFD and leaves the suffix intact. The full JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The encoder uses the opaque binary join described in the `implode` proof.
 
 #### Object and path laws
 

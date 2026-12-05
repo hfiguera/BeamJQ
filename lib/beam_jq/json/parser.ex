@@ -240,11 +240,23 @@ defmodule BeamJQ.JSON.Parser do
 
   defp read_hex(_rest, state), do: fail_at(~S'Invalid \uXXXX escape', state)
 
-  defp hex_value(hex) do
-    if Regex.match?(~r/\A[0-9a-fA-F]{4}\z/, hex),
-      do: {:ok, String.to_integer(hex, 16)},
-      else: :error
+  defp hex_value(<<a, b, c, d>>) do
+    a = hex_digit(a)
+    b = hex_digit(b)
+    c = hex_digit(c)
+    d = hex_digit(d)
+
+    if a < 0 or b < 0 or c < 0 or d < 0,
+      do: :error,
+      else: {:ok, ((a * 16 + b) * 16 + c) * 16 + d}
   end
+
+  defp hex_value(_hex), do: :error
+
+  defp hex_digit(byte) when byte in ?0..?9, do: byte - ?0
+  defp hex_digit(byte) when byte in ?A..?F, do: byte - ?A + 10
+  defp hex_digit(byte) when byte in ?a..?f, do: byte - ?a + 10
+  defp hex_digit(_byte), do: -1
 
   defp read_surrogate(high, rest, state) when high in 0xD800..0xDBFF do
     with <<"\\u", hex::binary-size(4), suffix::binary>> <- rest,

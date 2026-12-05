@@ -734,6 +734,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [~S'"\"\\\/\b\f\t\n\r\u0000\uD83D\uDCA1\uDC00"']
       ),
       test(
+        "fromjson reads both ends of the surrogate range and mixed-case hexadecimal",
+        "fromjson | explode",
+        [[65_536], [1_114_111], [65_533, 65], [43_981]],
+        inputs: [~S'"\uD800\udc00"', ~S'"\uDBFF\uDffF"', ~S'"\uDc00A"', ~S'"\uAbCd"']
+      ),
+      test(
         "fromjson rejects inputs that are already nonstring values",
         "try fromjson catch .",
         [
