@@ -185,6 +185,15 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[[false, false, true], [true, true], ~s|string ("a") number required|]]
       ),
       test(
+        "numeric predicates distinguish signed zeros, subnormals, normals, infinities, and NaN",
+        "[0, -0.0, ldexp(1;-1074), -2.225073858507201e-308, 2.2250738585072014e-308, -2.2250738585072014e-308, infinite, -infinite, nan] | map([isnormal, isinfinite, isnan])",
+        [
+          List.duplicate([false, false, false], 4) ++
+            List.duplicate([true, false, false], 2) ++
+            [[false, true, false], [false, true, false], [false, false, true]]
+        ]
+      ),
+      test(
         "numeric functions distinguish ties to even, ties away and truncation",
         "[(-2.5,2.5) | [rint,round,trunc]]",
         [[[-2, -3, -2], [2, 3, 2]]]
