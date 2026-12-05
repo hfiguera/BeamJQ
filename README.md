@@ -479,6 +479,8 @@ The `map_values` lowering uses update assignment over the iteration cursor. Acro
 
 #### Lynx translation limit
 
+The `Program` laws verify that compiler packaging preserves the exact resolved filter, evaluator extraction reads it back unchanged, and failed resolution preserves the original error. A composition law checks the resolved identity, `empty`, and literal transitions after packaging. Pinned jq checks their observable output across multiple inputs. These laws start at the resolver's return value. Establishing that arbitrary source text resolves to a well-formed filter still requires translating the parser and resolver.
+
 Lynx 0.2.0 fails to translate the library's entry points even for the identity filter `.`. The public `BeamJQ.compile/2` probe encounters a cyclic call to `Enum.reduce/3` through `Keyword` and Elixir's inspection dependencies. The parser's OTP regex path also reaches the unsupported `:erlang.nif_error/1` placeholder. Passing a pre-resolved identity program to `BeamJQ.stream/3` hits that placeholder in OTP Unicode. Passing it directly to `BeamJQ.Evaluator.events/4` reaches `:atomics.new/2`, where the evaluator allocates its label and input counters.
 
 When testing a future Lynx release, retry these entry points with the identity filter in Lean-backed ExUnit laws.

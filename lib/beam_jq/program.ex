@@ -6,6 +6,15 @@ defmodule BeamJQ.Program do
   @enforce_keys [:filter]
   defstruct [:filter]
 
+  @doc false
+  @spec from_resolution({:ok, filter()} | {:error, term()}) :: {:ok, t()} | {:error, term()}
+  def from_resolution({:ok, filter}), do: {:ok, %__MODULE__{filter: filter}}
+  def from_resolution(other), do: other
+
+  @doc false
+  @spec filter(t()) :: filter()
+  def filter(%__MODULE__{filter: filter}), do: filter
+
   @type literal ::
           integer()
           | Decimal.t()

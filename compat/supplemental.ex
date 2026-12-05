@@ -6807,6 +6807,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("no output", "empty", [], inputs: [1, 2]),
       test("one null", "null", [nil]),
       test("one empty array", "[]", [[]]),
+      test(
+        "compiled identity, empty, and literal branches keep their behavior for each input",
+        "., empty, null",
+        [false, nil, %{"seed" => 1}, nil],
+        inputs: [false, %{"seed" => 1}]
+      ),
       test("comma emits both numbers for each input", "1, 2", [1, 2, 1, 2], inputs: [nil, 0]),
       test("ordered outputs", "3, 1, 2", [3, 1, 2]),
       test("comma distinguishes null, empty array, and no output", "empty,\n null,\t[ ], -3", [

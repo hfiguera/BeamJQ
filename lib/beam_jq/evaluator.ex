@@ -48,7 +48,9 @@ defmodule BeamJQ.Evaluator do
   end
 
   @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
-  def events(%Program{filter: filter}, values, null_input, options) do
+  def events(program, values, null_input, options) do
+    filter = Program.filter(program)
+
     Stream.resource(
       fn ->
         pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []

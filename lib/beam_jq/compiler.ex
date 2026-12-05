@@ -44,9 +44,11 @@ defmodule BeamJQ.Compiler do
   @keywords ~w(as import include module def if then else elif and or end reduce foreach try catch label break)
 
   def compile(source, options) do
-    with {:ok, unit} <- parse_unit(source, :program),
-         {:ok, filter} <- Resolver.resolve_program(Modules.link(unit), unit.source, options) do
-      {:ok, %Program{filter: filter}}
+    with {:ok, unit} <- parse_unit(source, :program) do
+      unit
+      |> Modules.link()
+      |> Resolver.resolve_program(unit.source, options)
+      |> Program.from_resolution()
     end
   end
 
