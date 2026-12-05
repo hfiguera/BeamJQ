@@ -115,6 +115,18 @@ private theorem collects_paired_values (dispatch : Dispatcher) (valid : Term →
 def arrayOutput (items : List Term) : Term :=
   .tuple #[.atom "ok", .tuple #[.atom "array", .list items]]
 
+private theorem project_sorted_pairs (depth : Nat) (keys values entries : List Term) (valid : Term → Prop)
+    (paired : ∀ item ∈ entries, sortable valid item)
+    (sorted : «sort/2» (comparisonDispatch depth) sortComparator (.list (zipEntries keys values)) =
+      .ok (.list entries)) :
+    «order_by/3» (comparisonDispatch depth) (.atom "sort") (.list values)
+      (.tuple #[.atom "array", .list keys]) = .ok (arrayOutput (entries.map valueOf)) := by
+  rw [order_by_zips, «sort_entries/2»]
+  change Lynx.Except.tryWith («sort/2» (comparisonDispatch depth) sortComparator
+    (.list (zipEntries keys values)) >>= _) _ _ = _
+  rw [sorted, Lynx.Except.ok_bind, collects_paired_values _ valid _ paired, Lynx.Except.ok_bind]
+  rfl
+
 theorem production_sort_by_according_to (depth : Nat) (keys values : List Term) (valid : Term → Prop)
     (before : Relation) [DecidableRel before] (transitive : keyTransitive before)
     (obeys : stableComparator (comparisonDispatch depth) sortComparator (sortable valid) before)
@@ -131,11 +143,43 @@ theorem production_sort_by_according_to (depth : Nat) (keys values : List Term) 
   refine ⟨entries, perm, ordered, tied, ?_⟩
   have allPairs : ∀ item ∈ entries, sortable valid item :=
     fun item included => paired item (perm.mem_iff.mp included)
-  rw [order_by_zips, «sort_entries/2»]
-  change Lynx.Except.tryWith («sort/2» (comparisonDispatch depth) sortComparator
-    (.list (zipEntries keys values)) >>= _) _ _ = _
-  rw [sorted, Lynx.Except.ok_bind, collects_paired_values _ valid _ allPairs, Lynx.Except.ok_bind]
-  rfl
+  exact project_sorted_pairs depth keys values entries valid allPairs sorted
+
+private theorem zipped_keys_pair_with_values (keys values : List Term) :
+    (∀ item ∈ zipEntries keys values, sortable (fun _ => True) item) ∧
+    (zipEntries keys values).map valueOf = values.take keys.length := by
+  induction keys generalizing values with
+  | nil => simp [zipEntries]
+  | cons key rest ih =>
+    cases values with
+    | nil => simp [zipEntries]
+    | cons value values =>
+      obtain ⟨allPairs, projection⟩ := ih values
+      constructor
+      · intro item found
+        change item ∈ keyValue key value :: zipEntries rest values at found
+        rcases List.mem_cons.mp found with rfl | later
+        · exact ⟨key, value, rfl, trivial⟩
+        · exact allPairs item later
+      · change value :: (zipEntries rest values).map valueOf = value :: values.take rest.length
+        rw [projection]
+
+/-- Every successful sort keeps the paired values even when its key comparisons disagree. -/
+theorem production_sort_by_preserves_values (depth : Nat) (keys values : List Term) (output : Term)
+    (sorted : «sort/2» (comparisonDispatch depth) sortComparator (.list (zipEntries keys values)) = .ok output) :
+    ∃ result : List Term, result.Perm (values.take keys.length) ∧
+      «order_by/3» (comparisonDispatch depth) (.atom "sort") (.list values)
+        (.tuple #[.atom "array", .list keys]) = .ok (arrayOutput result) := by
+  obtain ⟨allPairs, projection⟩ := zipped_keys_pair_with_values keys values
+  obtain ⟨entries, rfl, permutation, _⟩ := otp_sort_orders_and_preserves
+    (comparisonDispatch depth) sortComparator (zipEntries keys values) output (sortable (fun _ => True))
+    (fun _ _ => True) allPairs (by intros; trivial)
+    (by unfold respects; intro a b validA validB; exact ⟨fun _ => trivial, fun _ => trivial⟩) sorted
+  have preserves : (entries.map valueOf).Perm (values.take keys.length) := by
+    rw [← projection]
+    exact permutation.map valueOf
+  exact ⟨entries.map valueOf, preserves, project_sorted_pairs depth keys values entries (fun _ => True)
+    (fun item found => allPairs item (permutation.mem_iff.mp found)) sorted⟩
 
 theorem production_sort_by_is_stable (depth : Nat) (keys values : List Term) (valid : Term → Prop)
     (ranking : Term → Int) (agrees : ranked valid ranking)

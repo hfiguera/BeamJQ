@@ -3187,6 +3187,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp sort_by_cases do
     [
       test(
+        "sort_by preserves all values and repeated entries in a cyclic batch",
+        ~S'[{id:"rounded",k:(9007199254740992+0),t:1},{id:"higher",k:9007199254740993,t:0},{id:"lower",k:9007199254740992,t:2},{id:"rounded",k:(9007199254740992+0),t:1}] | sort_by(.k,.t) | map(.id) | sort',
+        [["higher", "lower", "rounded", "rounded"]]
+      ),
+      test(
         "mixed integer and binary64 sort keys can form a strict comparison cycle",
         "[[9007199254740992,2], [9007199254740993,0], [(9007199254740992+0),1]] as [$lower,$higher,$rounded] | [$lower < $higher, $higher < $rounded, $rounded < $lower]",
         [[true, true, true]]
