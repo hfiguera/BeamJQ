@@ -3583,6 +3583,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp keys_cases do
     [
       test(
+        "keys keeps every field name across several native sort runs",
+        ~S'{"😀":0,"z":1,"é":2,"":3,"a":4,"z\u0000":5,"b":6,"e\u0301":7,"A":8,"æ":9,"B":10} | keys',
+        [["", "A", "B", "a", "b", "e\u0301", "z", "z\0", "æ", "é", "😀"]]
+      ),
+      test(
         "sorted keys compare ASCII and multibyte names regardless of their values",
         ~S'{"é": null, a: [false]} | keys',
         [["a", "é"]]

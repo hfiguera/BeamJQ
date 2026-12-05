@@ -65,7 +65,14 @@ defmodule BeamJQ.ObjectLawsTest do
     cutoff(&Range.new/3)
     cutoff(&Enum.map/2)
     cutoff(&Enum.sort/2)
+    termination_suffix(&:lists.sort_1/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&:lists.split_1/5, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.split_2/5, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.mergel/2, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.merge2_1/4, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.rmerge2_1/4, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.merge3_1/6, ~LEAN"partial_fixpoint", recur: true)
+    termination_suffix(&:lists.rmerge3_1/6, ~LEAN"partial_fixpoint", recur: true)
 
     law(object_keys_sort_text_independently_of_the_values(first, second),
       expects:
