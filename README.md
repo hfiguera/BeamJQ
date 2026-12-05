@@ -385,7 +385,7 @@ The object constructor frame laws keep the original input for both computed keys
 
 The recursion scheduling proof verifies that a node is emitted before the step filter runs. Given a finite model of the step filter's ordered children, the traversal visits each subtree before the next sibling and preserves the caller's pending work.
 
-The `range` proof covers any finite sequence described by a step function and bound decision. The scheduler emits each unfinished value, saves exactly one continuation with the original range mode and context, and resumes the caller's queue when the bound is reached. The model takes the bound decision and numeric step as inputs. Pinned jq checks exercise the production arithmetic and a range whose pipeline consumes shared input before the next value.
+The `range` proof covers any finite sequence described by a step function and bound decision. The scheduler emits each unfinished value, saves exactly one continuation with the original range mode and context, and resumes the caller's queue when the bound is reached. For unit-step ranges with wrapped binary64 values, the proof connects the production comparison to that scheduler. It orders finite values by their exact rational values, treats signed zeros as equal, orders both infinities, and continues if either operand is NaN. The model takes the numeric step as an input. Pinned jq checks cover production increments, explicit steps, and a range whose pipeline consumes shared input before the next value.
 
 The `any` and `all` laws verify the decision over a finite trace of predicate results and errors. Each quantifier returns on its first decisive value or error, leaving later events unexamined. With no decisive event, `any` returns false and `all` returns true.
 

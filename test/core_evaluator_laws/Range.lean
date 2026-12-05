@@ -34,32 +34,33 @@ theorem range_step_commutes (step : Term → Term) (start : Term) (n : Nat) :
 
 def rangeDecision (finished : Bool) : Term := if finished then Term.true else Term.false
 
-inductive RangeVisits (step : Term → Term) (finished : Term → Bool)
+inductive RangeVisits (step : Term → Term) (decision : Term → Except Lynx.Exception Term)
     (bound mode pipeline pending context : Term) : Term → List Term → Prop
   | done {current : Term}
-      (advances : «range_action/7» (rangeDecision (finished current)) current bound mode pipeline pending context =
-        .ok (.atom "advance")) :
-      RangeVisits step finished bound mode pipeline pending context current []
+      (advances : (decision current >>= fun result =>
+        «range_action/7» result current bound mode pipeline pending context) = .ok (.atom "advance")) :
+      RangeVisits step decision bound mode pipeline pending context current []
   | more {current : Term} {rest : List Term}
-      (emits : «range_action/7» (rangeDecision (finished current)) current bound mode pipeline pending context =
-        .ok (.tuple #[.atom "emit", current, .cons (rangeResume current bound mode pipeline context) pending]))
-      (remaining : RangeVisits step finished bound mode pipeline pending context (step current) rest) :
-      RangeVisits step finished bound mode pipeline pending context current (current :: rest)
+      (emits : (decision current >>= fun result =>
+        «range_action/7» result current bound mode pipeline pending context) =
+          .ok (.tuple #[.atom "emit", current, .cons (rangeResume current bound mode pipeline context) pending]))
+      (remaining : RangeVisits step decision bound mode pipeline pending context (step current) rest) :
+      RangeVisits step decision bound mode pipeline pending context current (current :: rest)
 
-theorem range_emits_until_bound (step : Term → Term) (finished : Term → Bool)
+theorem range_emits_until_bound (step : Term → Term) (decision : Term → Except Lynx.Exception Term)
     (bound mode pipeline pending context current : Term) (count : Nat)
-    (ends : finished (rangeSuccessors step current count) = true)
-    (continues : ∀ i < count, finished (rangeSuccessors step current i) = false) :
-    RangeVisits step finished bound mode pipeline pending context current (rangePrefix step count current) := by
+    (ends : decision (rangeSuccessors step current count) = .ok Term.true)
+    (continues : ∀ i < count, decision (rangeSuccessors step current i) = .ok Term.false) :
+    RangeVisits step decision bound mode pipeline pending context current (rangePrefix step count current) := by
   induction count generalizing current with
   | zero =>
     apply RangeVisits.done
-    change finished current = true at ends
+    change decision current = .ok Term.true at ends
     rw [ends]
     rfl
   | succ count ih =>
     apply RangeVisits.more
-    · rw [show finished current = false from continues 0 (by omega)]
+    · rw [show decision current = .ok Term.false from continues 0 (by omega)]
       rfl
     · apply ih
       · rwa [range_step_commutes]

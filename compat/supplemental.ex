@@ -2473,6 +2473,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[[nil, nil], [1, 2]]]
       ),
       test(
+        "unit range stops at equal signed zeros and respects infinite bounds",
+        "[[range(-0.0;0.0)], [range(2;-infinite)], [limit(3;range(2;infinite))], [range(1.5;3.5)], [limit(1;range(infinite;infinite))]]",
+        [[[], [], [2, 3, 4], [1.5, 2.5], []]]
+      ),
+      test(
         "native range starts at a selected path before computing the next value",
         "try path(range(.a; 3)) catch .",
         [["a"], "Invalid path expression with result 2"],

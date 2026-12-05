@@ -3,13 +3,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
   use Lynx.Case
 
   alias BeamJQ.Evaluator.{Assignment, Core, Navigation}
+  alias BeamJQ.Number
 
   laws "core evaluator transitions" do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.zip/3, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&Navigation.separate_locations?/2, ~LEAN"partial_fixpoint")
-    termination_suffix(&BeamJQ.Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     cutoff(&BeamJQ.Decimal.arithmetic_value/1)
 
     law(
@@ -130,6 +131,28 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
           Core.range_action(false, current, bound, mode, pipeline, pending, context) ===
             {:emit, current, [{:range_next, {current, bound, mode}, pipeline, context} | pending]},
       proof: ~LEAN"exact range_resumes_law _ _ _ _ _ _"
+    )
+
+    law(unit_range_uses_ieee_order(left, right),
+      requires: is_float(left) and is_float(right),
+      expects: Number.double_gte?({:number, left}, {:number, right}) === left >= right,
+      proof: ~LEAN"exact finite_range_bound_law _ _ requires"
+    )
+
+    law(nan_bound_schedules_unit_successor(pipeline, pending, context),
+      expects:
+        Core.range_action(
+          Number.double_gte?({:number, 2.0}, {:number, :nan}),
+          {:number, 2.0},
+          {:number, :nan},
+          :unit,
+          pipeline,
+          pending,
+          context
+        ) ===
+          {:emit, {:number, 2.0},
+           [{:range_next, {{:number, 2.0}, {:number, :nan}, :unit}, pipeline, context} | pending]},
+      proof: ~LEAN"exact nan_range_bound_law _ _ _"
     )
 
     law(input_requests_one_read(current, pipeline, pending, context),
