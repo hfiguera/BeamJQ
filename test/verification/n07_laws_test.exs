@@ -2,7 +2,10 @@ defmodule BeamJQ.Verification.N07LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  @compile {:no_warn_undefined, {BeamJQ.Path, :validate_path, 1}}
+  alias BeamJQ.{Decimal, Number, Path, RuntimeError}
+
+  @compile {:no_warn_undefined,
+            [{Path, :validate_path, 1}, {Path, :validate_depth, 1}, {Path, :write_index, 2}]}
   laws "path container validation" do
     law(path_validation_preserves_selectors_and_reports_wrong_shape(a, b),
       expects:
@@ -16,6 +19,55 @@ defmodule BeamJQ.Verification.N07LawsTest do
       simp [«path_validation_preserves_selectors_and_reports_wrong_shape:ensures/2», Elixir.BeamJQ.Path.«validate_path/1», Elixir.BeamJQ.Path.«validate_depth/1», Elixir.BeamJQ.Path.«items/1», Elixir.BeamJQ.Path.«error/1», Erlang.erlang.«=:=/2», Erlang.erlang.«length/1», Erlang.erlang.«=</2», Erlang.erlang.«is_list/1», Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_size/1», Erlang.erlang.«element/2», Erlang.erlang.«==/2», Lynx.Except.andAlso, Lynx.Except.orElse, Lynx.Term.getMapKeys, allowed]
       all_goals exact Lynx.Term.compareExact_self _
       """
+    )
+  end
+
+  laws "path update index and selector diagnostics" do
+    postlude("../path_diagnostic_laws")
+    cutoff(&Decimal.arithmetic_value/1)
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+
+    law(rejects_signed_and_nonfinite_write_boundaries(),
+      expects:
+        {Path.write_index(-3, 2), Path.write_index(536_870_912, 0),
+         Path.write_index({:number, :nan}, 0), Path.write_index(536_870_911, 0),
+         Path.write_index(-2, 2)} ===
+          {{:error, %RuntimeError{message: "Out of bounds negative array index"}},
+           {:error, %RuntimeError{message: "Array index too large"}},
+           {:error, %RuntimeError{message: "Cannot set array element at NaN index"}},
+           {:ok, 536_870_911}, {:ok, 0}},
+      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    )
+
+    law(path_depth_validation_uses_the_exact_limit(path),
+      requires: is_integer(length(path)),
+      expects:
+        case Path.validate_depth(path) do
+          {:ok, selectors} ->
+            selectors === path and length(path) <= 10_000
+
+          {:error, %RuntimeError{message: message}} ->
+            message === "Path too deep" and length(path) > 10_000
+        end,
+      proof: ~LEAN"exact path_depth_diagnostic path requires"
+    )
+
+    law(forbidden_update_and_delete_diagnostics_use_the_operand_types(item, field),
+      expects:
+        case {
+          RuntimeError.invalid_path_update([item], [field]),
+          RuntimeError.invalid_path_delete([item], %{"key" => field}),
+          RuntimeError.invalid_path_delete(%{"key" => field}, [item]),
+          RuntimeError.invalid_deletion_path(%{"key" => field})
+        } do
+          {%RuntimeError{message: write}, %RuntimeError{message: array},
+           %RuntimeError{message: object}, %RuntimeError{message: malformed}} ->
+            {write, array, object, malformed} ===
+              {"Cannot update field at array index of array",
+               "Cannot delete object element of array", "Cannot delete array field of object",
+               "Path must be specified as array, not object"}
+        end,
+      proof: ~LEAN"exact selector_diagnostics item field"
     )
   end
 end

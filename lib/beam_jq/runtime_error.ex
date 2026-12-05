@@ -53,7 +53,13 @@ defmodule BeamJQ.RuntimeError do
   @doc false
   def invalid_path_update(value, key) do
     %__MODULE__{
-      message: "Cannot update field at #{Value.type(key)} index of #{Value.type(value)}"
+      message:
+        IO.iodata_to_binary([
+          "Cannot update field at ",
+          Value.type(key),
+          " index of ",
+          Value.type(value)
+        ])
     }
   end
 
@@ -61,17 +67,19 @@ defmodule BeamJQ.RuntimeError do
   def invalid_path_delete(value, key) do
     message =
       case Value.type(value) do
-        "array" -> "Cannot delete #{Value.type(key)} element of array"
-        "object" -> "Cannot delete #{Value.type(key)} field of object"
-        type -> "Cannot delete fields from #{type}"
+        "array" -> ["Cannot delete ", Value.type(key), " element of array"]
+        "object" -> ["Cannot delete ", Value.type(key), " field of object"]
+        type -> ["Cannot delete fields from ", type]
       end
 
-    %__MODULE__{message: message}
+    %__MODULE__{message: IO.iodata_to_binary(message)}
   end
 
   @doc false
   def invalid_deletion_path(value) do
-    %__MODULE__{message: "Path must be specified as array, not #{Value.type(value)}"}
+    %__MODULE__{
+      message: IO.iodata_to_binary(["Path must be specified as array, not ", Value.type(value)])
+    }
   end
 
   @doc false
