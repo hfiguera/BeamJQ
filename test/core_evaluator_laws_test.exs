@@ -8,6 +8,21 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     postlude("core_evaluator_laws")
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
 
+    law(input_requests_one_read(current, pipeline, pending, context),
+      expects: Core.step(:input, current, pipeline, pending, context) === {:read_input, "break"},
+      proof: ~LEAN"rfl"
+    )
+
+    law(halt_clears_pending_and_stops_source(current, pipeline, pending, context, source),
+      expects:
+        Core.step(:halt, current, pipeline, pending, context) === :halt and
+          case Core.stop(:halt, %{source: source, pending: pending, scope: context}) do
+            {[:halt], %{source: {:stopped, stopped}, pending: [], scope: scope}} ->
+              stopped === source and scope === context
+          end,
+      proof: ~LEAN"exact halt_clears_pending_law _ _ _ _ _"
+    )
+
     law(object_constructor_preserves_original(key, filter, object, members, original, pipeline),
       requires: filter !== :shorthand,
       expects:

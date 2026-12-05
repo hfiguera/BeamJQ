@@ -49,6 +49,25 @@ defmodule BeamJQTest do
     assert Enum.to_list(BeamJQ.stream(program, [1, 2], null_input: true)) == [nil, 1, 2, nil]
   end
 
+  test "halt drops pending reads and releases the suspended source" do
+    assert {:ok, program} = BeamJQ.compile("(try (input, halt, input) catch .), input")
+
+    source =
+      Stream.resource(
+        fn -> 0 end,
+        fn value ->
+          send(self(), {:read, value})
+          {[value], value + 1}
+        end,
+        fn next -> send(self(), {:closed, next}) end
+      )
+
+    assert Enum.to_list(BeamJQ.stream(program, source, null_input: true)) == [0]
+    assert_received {:read, 0}
+    assert_received {:closed, 1}
+    refute_received {:read, _}
+  end
+
   test "a compiled range streams a prefix of a large interval" do
     assert {:ok, program} = BeamJQ.compile("range(.start; 1000000000000; 3)")
     assert Enum.take(BeamJQ.stream(program, [%{"start" => 2}]), 3) == [2, 5, 8]

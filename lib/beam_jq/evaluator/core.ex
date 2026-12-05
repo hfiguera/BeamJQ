@@ -10,6 +10,8 @@ defmodule BeamJQ.Evaluator.Core do
   def step(:not, current, _pipeline, _pending, _context), do: {:emit, not truthy?(current)}
   def step(:truthy, current, _pipeline, _pending, _context), do: {:emit, truthy?(current)}
   def step(:empty, _current, _pipeline, _pending, _context), do: :advance
+  def step(:input, _current, _pipeline, _pending, _context), do: {:read_input, "break"}
+  def step(:halt, _current, _pipeline, _pending, _context), do: :halt
   def step({:literal, value}, _current, _pipeline, _pending, _context), do: {:emit_changed, value}
 
   def step(:inputs, current, pipeline, pending, context) do
@@ -38,6 +40,9 @@ defmodule BeamJQ.Evaluator.Core do
     filter = if truthy?(value), do: on_true, else: on_false
     {:evaluate, filter, current, pipeline, pending}
   end
+
+  def stop(event, %{source: source, pending: _} = state),
+    do: {[event], %{state | source: {:stopped, source}, pending: []}}
 
   def array_item([], _index, _pipeline, _pending, _context), do: :advance
 

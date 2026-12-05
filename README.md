@@ -347,6 +347,8 @@ The value laws verify `type` for the supported value representations and verify 
 
 The core evaluator transition proof covers identity, literals, `empty`, comma, pipes, `inputs`, truthiness, logical negation, and conditionals. Each scheduler step preserves the specified order of values and input requests, including reads through pipes and predicates. Conditional branches use the original value for each result produced by the predicate. For a resolved core filter, a current value, and a finite input list, the complete-run law proves that the scheduler model terminates with the specified ordered outputs and unread input. The proof boundary is the resolved-filter scheduler and its finite input model.
 
+The finite control laws verify that `input` requests one value and produces a catchable `"break"` error at EOF. `halt` discards pending work and retains the unread source for cleanup. The native input pull and resource cleanup use the streaming runtime. Tests exercise both the caught EOF and cleanup after `halt` with pending reads.
+
 The compiler's `and` and `or` lowering is also verified. Each left-hand result determines whether the right-hand filter runs, and short-circuiting skips its input requests.
 
 The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.

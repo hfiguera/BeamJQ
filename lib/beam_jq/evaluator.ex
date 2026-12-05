@@ -129,7 +129,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp evaluate(filter, current, pipeline, state)
-       when filter in [:identity, :empty, :inputs, :not, :truthy],
+       when filter in [:identity, :empty, :input, :inputs, :not, :truthy, :halt],
        do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({tag, _} = filter, current, pipeline, state) when tag in [:literal, :comma],
@@ -156,8 +156,6 @@ defmodule BeamJQ.Evaluator do
     if callback = Map.fetch!(state.callbacks, channel), do: callback.(to_value(current))
     emit(current, pipeline, state)
   end
-
-  defp evaluate(:halt, _current, _pipeline, state), do: stop(:halt, state)
 
   defp evaluate({:halt_error, code}, current, pipeline, state) do
     subexpression(code, current, [{:halt_code, current} | pipeline], state)
@@ -510,14 +508,6 @@ defmodule BeamJQ.Evaluator do
     evaluate(right, current, [continuation | pipeline], state)
   end
 
-  defp evaluate(:input, _current, pipeline, state) do
-    read_input(
-      state,
-      &emit_changed(&1, pipeline, &2),
-      &handle_error(RuntimeError.from_value("break"), pipeline, &1)
-    )
-  end
-
   defp evaluate({:access, key}, current, pipeline, state),
     do: access_path(current, key, false, pipeline, state)
 
@@ -584,6 +574,16 @@ defmodule BeamJQ.Evaluator do
       :advance ->
         advance(state)
 
+      :halt ->
+        Core.stop(:halt, state)
+
+      {:read_input, eof} ->
+        read_input(
+          state,
+          &emit_changed(&1, pipeline, &2),
+          &handle_error(RuntimeError.from_value(eof), pipeline, &1)
+        )
+
       {:read_inputs, pending} ->
         read_input(
           state,
@@ -604,7 +604,7 @@ defmodule BeamJQ.Evaluator do
   defp emit(code, [{:halt_code, current} | _pipeline], state) when is_numeric(code) do
     status = halt_status(Number.double(code))
     error = %{RuntimeError.from_value(current) | exit_status: status}
-    stop({:halt_error, error}, state)
+    Core.stop({:halt_error, error}, state)
   end
 
   defp emit(_code, [{:halt_code, current} | pipeline], state) do
@@ -1304,8 +1304,6 @@ defmodule BeamJQ.Evaluator do
     do: trunc(code)
 
   defp halt_status(_code), do: -2_147_483_648
-
-  defp stop(event, state), do: {[event], %{state | source: {:stopped, state.source}, pending: []}}
 
   # The suspended reduction is shared by top-level inputs and inputs inside a filter.
   # A bounded stream can halt with its final value in the accumulator.

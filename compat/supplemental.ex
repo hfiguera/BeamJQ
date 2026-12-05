@@ -346,6 +346,21 @@ defmodule BeamJQ.Compatibility.Supplemental do
       ),
       test("input exhaustion can be caught", "try input catch .", ["break"], inputs: [1]),
       test(
+        "catching input exhaustion resumes pending work",
+        "input, (try input catch .), 9",
+        [
+          1,
+          "break",
+          9
+        ], inputs: [1], null_input: true),
+      test(
+        "halt skips the catch and any pending reads",
+        ~s'(try (input, halt, input) catch "caught"), input',
+        [1],
+        inputs: [1, 2, 3],
+        null_input: true
+      ),
+      test(
         "input and inputs consume the same source from null input",
         "input, [inputs]",
         [1, [2, 3]],
