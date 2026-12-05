@@ -9,6 +9,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     Number,
     Object,
     ObjectDeletion,
+    Ordering,
     Path,
     PathOrder,
     RuntimeError
@@ -37,6 +38,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     cutoff(&RuntimeError.invalid_path_update/2)
     cutoff(&RuntimeError.invalid_path_delete/2)
     cutoff(&RuntimeError.invalid_deletion_path/1)
+    cutoff(&RuntimeError.invalid_order/2)
+    cutoff(&RuntimeError.invalid_extremum/2)
 
     termination_suffix(&PathOrder.ordered_values?/1, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&PathOrder.singletons/1, ~LEAN"partial_fixpoint")
@@ -89,6 +92,13 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
             true -> :eq
           end,
       proof: ~LEAN"exact nested_comparison_law left right requires"
+    )
+
+    law(sort_by_keeps_tied_nested_keys_in_input_order(first, second, third),
+      expects:
+        Ordering.order_by(:sort, [first, second, third], {:array, [[nil, 2], [nil, 1], [nil, 1]]}) ===
+          {:ok, {:array, [second, third, first]}},
+      proof: ~LEAN"exact sort_by_nested_keys_law first second third"
     )
 
     law(nested_comparison_orders_wrapped_floats(left, right),

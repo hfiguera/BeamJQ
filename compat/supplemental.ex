@@ -3187,6 +3187,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp sort_by_cases do
     [
       test(
+        "sort_by preserves original order when nested keys tie",
+        ~S'[{id:"first",k:2},{id:"second",k:1},{id:"third",k:1}] | sort_by([null,.k]) | map(.id)',
+        [["second", "third", "first"]]
+      ),
+      test(
         "keyed ordering collects all key results for each entry before reading the next key",
         "input | (sort_by(input, input), [inputs])",
         [["c", "b", "a"], [17]],

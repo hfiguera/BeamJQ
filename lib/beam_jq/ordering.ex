@@ -69,8 +69,11 @@ defmodule BeamJQ.Ordering do
     end
   end
 
-  defp collect(:sort, entries), do: Enum.map(entries, &elem(&1, 1))
+  defp collect(:sort, entries), do: sorted_values(entries)
   defp collect(mode, entries), do: OrderRuns.collect(mode, entries, &same_key?/2)
+
+  defp sorted_values([]), do: []
+  defp sorted_values([{_key, value} | rest]), do: [value | sorted_values(rest)]
 
   defp same_key?(key, other) do
     case Comparison.equal_bounded(key, other) do
