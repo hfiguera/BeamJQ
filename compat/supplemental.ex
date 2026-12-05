@@ -2842,6 +2842,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[1, 2, %{"b" => [3]}, 4]]
       ),
       test(
+        "flatten retains the insertion position of overwritten object fields",
+        "{z:[[1]],a:{keep:[2]},y:[],b:[3,[4]],z:[[5]]} | [flatten, flatten(0), flatten(1)]",
+        [
+          [
+            [5, %{"keep" => [2]}, 3, 4],
+            [[[5]], %{"keep" => [2]}, [], [3, [4]]],
+            [[5], %{"keep" => [2]}, 3, [4]]
+          ]
+        ]
+      ),
+      test(
         "flatten preserves object values across mixed depths and empty arrays",
         "{z:[[[1]],[]],a:{keep:[2]},y:[3,[]]} | [flatten,flatten(1),flatten(2)]",
         [

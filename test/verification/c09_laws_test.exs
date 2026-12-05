@@ -2,7 +2,8 @@ defmodule BeamJQ.Verification.C09LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Decimal, Flatten, Number}
+  alias BeamJQ.{Decimal, Flatten, Number, Object, RuntimeError}
+
   alias BeamJQ.Evaluator.FlattenWorklist
 
   @compile {:no_warn_undefined, {FlattenWorklist, :descend, 3}}
@@ -71,6 +72,35 @@ defmodule BeamJQ.Verification.C09LawsTest do
       simp only [textOrder, Lynx.Except.ok_bind]
       rfl
       """
+    )
+  end
+
+  laws "flatten preserves object insertion order" do
+    postlude("../flatten_object_laws")
+
+    # Object entries and their values use the list clause of Enum.map/2.
+    cutoff(&Enumerable.reduce/3)
+    cutoff(&Enum.map_range/4)
+    cutoff(&Enum.reduce_range/5)
+    cutoff(&RuntimeError.invalid_iteration/1)
+    cutoff(&RuntimeError.invalid_arithmetic/3)
+    cutoff(&Decimal.compare/2)
+    cutoff(&Decimal.rounded_arithmetic_value/3)
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Flatten.run/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&FlattenWorklist.collect/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
+
+    law(flatten_visits_object_values_in_insertion_order(first, last),
+      expects:
+        Flatten.run(
+          %Object{
+            fields: %{"a" => [], "b" => {:array, [[{:number, last}]]}, "z" => [{:number, first}]},
+            reverse_keys: ["b", "a", "z"]
+          },
+          :unbounded
+        ) === {:ok, {:array, [{:number, first}, {:number, last}]}},
+      proof: ~LEAN"exact ⟨0, fun fuel _ => object_insertion_order_law fuel first last⟩"
     )
   end
 end
