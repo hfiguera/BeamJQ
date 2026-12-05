@@ -229,12 +229,12 @@ theorem production_unbounded_forest_law (fuel : Nat) (number : Term) :
   rw [tagged, Lynx.Except.ok_bind]
   simp [forest, Forest.leaves, Leaf.encode, flattenResult, arrayTerm, «=:=/2»]
 
-private theorem special_depth_double (name : String) :
+theorem special_depth_double (name : String) :
     «double/1» (number (.atom name)) = .ok (.atom name) := by
   unfold «double/1»
   rfl
 
-private theorem special_depth_order (name : String)
+theorem special_depth_order (name : String)
     (known : name = "nan" ∨ name = "negative_infinity" ∨ name = "positive_infinity") :
     Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom name)) =
       .ok (.atom (if name = "positive_infinity" then "gt" else "lt")) := by
@@ -283,7 +283,7 @@ private theorem infinite_depth_callback (fuel : Nat) :
   unfold «calculate/3»
   rfl
 
-private theorem infinite_opens_lists (fuel : Nat) (children : List Term) :
+theorem infinite_opens_lists (fuel : Nat) (children : List Term) :
     «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) infiniteDepth depthCallback =
       .ok (branchResult children infiniteDepth) := by
   cases children <;> unfold «descend/3» <;>

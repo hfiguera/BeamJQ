@@ -2885,6 +2885,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[[1]], [[2]]]]
       ),
       test(
+        "bounded flatten keeps leaves and shares the parent depth across a mixed forest",
+        ~S'[flatten(2+0), flatten(0.5+0), flatten(("1e-1000"|tonumber)), flatten(("4e-1147483647"|tonumber))]',
+        [
+          [
+            [nil, [1], 2, [], 3, %{"keep" => [4]}, true],
+            [nil, 1, 2, 3, %{"keep" => [4]}, true],
+            [nil, 1, 2, 3, %{"keep" => [4]}, true],
+            [nil, [[[1]], []], [[2, []], [3]], %{"keep" => [4]}, [], true]
+          ]
+        ],
+        inputs: [[nil, [[[1]], []], [[2, []], [3]], %{"keep" => [4]}, [], true]]
+      ),
+      test(
         "flatten walks an object's values in insertion order",
         "{z:[1,[2]],a:{b:[3]},y:4} | flatten",
         [[1, 2, %{"b" => [3]}, 4]]
