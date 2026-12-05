@@ -878,6 +878,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "decimal components preserve fractional scale after splitting the exponent",
+        "map(tonumber | tostring)",
+        [["-0.12300", "1E+2", "0.00", "0E+2", "0.1000", "12.00"]],
+        inputs: [["-001.2300E-01", "+001e02", "0.00", "0.e+0002", "+.01000e+1", "12.00e-0"]]
+      ),
+      test(
         "tonumber preserves significant digits, decimal scale, and signed zero for tostring",
         "[.[] | tonumber | tostring]",
         [

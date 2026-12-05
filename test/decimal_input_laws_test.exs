@@ -45,5 +45,14 @@ defmodule BeamJQ.DecimalInputLawsTest do
       expects: {Decimal.coefficient("0012300"), Decimal.coefficient("0000")} === {"12300", "0"},
       proof: ~LEAN"exact coefficient_examples"
     )
+
+    law(decimal_components_keep_the_sign_scale_and_cache(cache),
+      expects:
+        {Decimal.new("-001.2300E-01", cache), Decimal.new("+001e02", cache),
+         Decimal.new("0.00", cache)} ===
+          {{:decimal, "12300", -5, true, cache}, {:decimal, "1", 2, false, cache},
+           {:decimal, "0", -2, false, cache}},
+      proof: ~LEAN"exact decimal_component_examples cache"
+    )
   end
 end
