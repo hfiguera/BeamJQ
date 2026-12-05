@@ -9,8 +9,29 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.invalid_type/2)
     cutoff(&RuntimeError.from_value/1)
     cutoff(&RuntimeError.invalid_has/2)
+    cutoff(&RuntimeError.invalid_length/1)
     cutoff(&Number.double/1)
     cutoff(&Enum.fetch/2)
+
+    law(length_matches_exploded_scalars(codepoint),
+      requires:
+        is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
+          (codepoint < 0xD800 or codepoint > 0xDFFF),
+      expects:
+        case Value.explode(<<codepoint::utf8>>) do
+          {:ok, {:array, points}} ->
+            Value.length(<<codepoint::utf8>>) === {:ok, {:number, Kernel.length(points)}}
+        end,
+      proof: ~LEAN"exact string_length_law codepoint requires"
+    )
+
+    law(object_length_counts_stored_fields(fields, order),
+      requires: is_map(fields),
+      expects:
+        Value.length(%Object{fields: fields, reverse_keys: order}) ===
+          {:ok, {:number, map_size(fields)}},
+      proof: ~LEAN"exact ordered_object_length_law fields order requires"
+    )
 
     law(explode_accepts_the_empty_binary(),
       expects: Value.explode("") === {:ok, {:array, []}},

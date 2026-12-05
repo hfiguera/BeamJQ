@@ -48,11 +48,11 @@ def codepointTerms (values : List Nat) : Term :=
 def explodeResult (values : List Nat) : Term :=
   .tuple #[.atom "ok", .tuple #[.atom "array", codepointTerms values]]
 
-private theorem empty_binary : ofBits [] = .bitstring ⟨#[]⟩ 0 (valid_aligned _) := by
+theorem empty_binary : ofBits [] = .bitstring ⟨#[]⟩ 0 (valid_aligned _) := by
   have same := ofBits_toBits_aligned (⟨#[]⟩ : ByteArray)
   exact same
 
-private theorem empty_utf8 : matchUtf8 (ofBits []) = none := by
+theorem empty_utf8 : matchUtf8 (ofBits []) = none := by
   unfold matchUtf8 ofBits
   simp only [pack_toBits]
   rfl
@@ -68,17 +68,19 @@ private theorem explode_scan_matches {values : List Nat} {bits : List Bool}
     rw [«-explode/1-lc$^0/1-/1»]
     simp [matched, extract, matchTail_bits, ih, codepointTerms, Term.list]
 
+theorem utf8_sequence_binary {values : List Nat} {bits : List Bool} (encoding : Utf8Sequence values bits) :
+    ofBits bits = .bitstring (pack bits) 0 (valid_aligned _) := by
+  unfold ofBits
+  have last : (⟨bits.length % 8, Nat.mod_lt _ (by decide)⟩ : Fin 8) = 0 :=
+    Fin.ext (utf8_sequence_aligned encoding)
+  congr 1
+
 theorem explode_decodes_sequence {values : List Nat} {bits : List Bool} (encoding : Utf8Sequence values bits) :
     «explode/1» (ofBits bits) = .ok (explodeResult values) := by
-  have aligned := utf8_sequence_aligned encoding
-  have binary : ofBits bits = .bitstring (pack bits) 0 (valid_aligned _) := by
-    unfold ofBits
-    have last : (⟨bits.length % 8, Nat.mod_lt _ (by decide)⟩ : Fin 8) = 0 := Fin.ext aligned
-    congr 1
-  rw [binary]
+  rw [utf8_sequence_binary encoding]
   unfold «explode/1»
   change («-explode/1-lc$^0/1-/1» (.bitstring (pack bits) 0 (valid_aligned _)) >>= _) = _
-  rw [← binary, explode_scan_matches encoding]
+  rw [← utf8_sequence_binary encoding, explode_scan_matches encoding]
   rfl
 
 theorem explode_round_trips_unicode_scalars (values : List Nat) (valid : ∀ n ∈ values, scalar n) :

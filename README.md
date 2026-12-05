@@ -343,7 +343,7 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
-The value laws verify `type` for the supported value representations and verify the array branch of `length` for any finite list of values. Translating the full `length` dispatcher reaches a cycle through `RuntimeError` and `Value.type/1` in Lynx 0.2.0. The array-counting helper translates independently.
+The value laws verify `type` for supported representations and count the elements of any finite array. For valid UTF-8, `length` counts the same Unicode scalars as `explode`. Plain and insertion-ordered objects count distinct binary keys, including fields with null values. Overwriting a field preserves the count. The proof cuts off the `invalid_length` diagnostic, whose translation reaches a cycle through `RuntimeError` and `Value.type/1` in Lynx 0.2.0.
 
 The value helper laws verify byte counts for arbitrary binaries, string-key presence in plain and insertion-ordered objects, and numeric magnitude for native and wrapped numbers. The decimal law verifies the stored sign for binary coefficients with finite approximations. The `has` proof exercises the object branch with cutoffs for numeric conversion and fetching array indices. The byte count proof uses a cutoff for the non-binary error formatter.
 
