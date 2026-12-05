@@ -353,6 +353,8 @@ Pinned jq 1.8.2 supplied these counterexamples while the Lynx laws were being de
 
 ### Quality checks
 
+The [jq filter-language verification checklist](docs/verification-checklist.md) maps input domains and error cases to the Lynx laws and tracks scoped proof progress and blockers.
+
 The builtin registry laws check the date aliases and both `paths` signatures. They verify that source lookup selects the declared date definition by name and arity and rejects an undeclared arity. Pinned jq checks the full ordered signature list and the behavior of the date aliases.
 
 The pattern capture law checks any capture map and name. It lowers a present capture to the variable for its slot and an absent capture to a null literal. Pinned jq checks destructuring alternatives that fill absent variables with null. The full pattern compiler still reaches the `Enum.reduce/3` translation cycle in Lynx 0.2.0.
