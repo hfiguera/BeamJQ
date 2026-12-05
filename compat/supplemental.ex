@@ -131,6 +131,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         env: [{"TZ", "America/New_York"}]
       ),
       test(
+        "local time reads numeric abbreviations across an offset change",
+        ~S'[504901799,504901800] | map(strflocaltime("%F %T %Z"))',
+        [["1985-12-31 23:59:59 +0530", "1986-01-01 00:15:00 +0545"]],
+        env: [{"TZ", "Asia/Kathmandu"}]
+      ),
+      test(
         "date parsing and formatting round trip UTC timestamps",
         ~S'[fromdate, (fromdate | todate), (fromdate | gmtime)]',
         [[1_425_599_507, "2015-03-05T23:51:47Z", [2015, 2, 5, 23, 51, 47, 4, 63]]],
