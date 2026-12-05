@@ -74,6 +74,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp runtime_cases do
     [
+      test(
+        "lexical bindings shadow named constants only inside their scope",
+        ~S'[$x, (2 as $x | $x), $x]',
+        [[1, 2, 1]],
+        bindings: %{"x" => 1}
+      ),
       test("builtin introspection matches the pinned signature order", "builtins", [
         Builtins.signatures()
       ]),

@@ -213,12 +213,7 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp resolve({:variable, name}, scope) do
-    case scope.variables do
-      %{^name => slot} -> {:ok, {:variable, slot}}
-      _ -> resolve_constant(name, scope)
-    end
-  end
+  defp resolve({:variable, name}, scope), do: resolve_name(name, scope.variables, scope.constants)
 
   defp resolve({:bind, name, source, body}, scope) do
     slot = make_ref()
@@ -331,10 +326,16 @@ defmodule BeamJQ.Resolver do
     resolve(Modules.link(%{unit | filter: filter}), module_scope(scope.globals, context))
   end
 
-  defp resolve_constant(name, scope) do
-    case Map.fetch(scope.constants, name) do
-      {:ok, value} -> {:ok, {:literal, value}}
-      :error -> {:error, "$#{name} is not defined"}
+  defp resolve_name(name, variables, constants) do
+    case variables do
+      %{^name => slot} ->
+        {:ok, {:variable, slot}}
+
+      _ ->
+        case Map.fetch(constants, name) do
+          {:ok, value} -> {:ok, {:literal, value}}
+          :error -> {:error, "$" <> name <> " is not defined"}
+        end
     end
   end
 
