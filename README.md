@@ -447,6 +447,8 @@ When testing a future Lynx release, retry these entry points with the identity f
 
 These checks establish whether Lynx can translate each entry point. The full filter-language correctness proof requires composing the parser, resolver, evaluator, and stream semantics. That proof can claim agreement for the supported behavior described in this README. The [known compatibility limits](#known-compatibility-limits) include concrete differences from jq, so exact equivalence over all filters is outside that claim. The resolved-filter component laws and pinned jq checks can run while the end-to-end proof is pending.
 
+The time-zone laws verify that fixed UTC zones return a zero offset for every timestamp and that the transition scan selects the last reached record index for a decoded sequence of ordered transitions. At an exact transition timestamp, the scan selects the new period. A raw TZif header-to-period proof exceeded the default verification timeout in Lynx 0.2.0. The proof starts at the transition table, and pinned jq checks the full conversion at a daylight-saving boundary.
+
 #### Object and path laws
 
 The evaluator navigation laws verify that selectors record each step and that `getpath` appends its path to the tracked location. Computed keys and predicates run with a separate path and restore the saved path when they return. The provenance law compares locations after their common prefix. Distinct object keys or nonnegative array indices distinguish equal values reached from the same root. The evaluator uses normalized indices for that comparison and preserves the original selectors in `path` output.

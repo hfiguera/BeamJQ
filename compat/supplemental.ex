@@ -113,6 +113,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp time_cases do
     [
       test(
+        "local time switches offsets at the daylight-saving boundary",
+        ~S'[1710053999,1710054000,1710054001] | map(strflocaltime("%z %Z"))',
+        [["-0500 EST", "-0400 EDT", "-0400 EDT"]],
+        env: [{"TZ", "America/New_York"}]
+      ),
+      test(
         "date parsing and formatting round trip UTC timestamps",
         ~S'[fromdate, (fromdate | todate), (fromdate | gmtime)]',
         [[1_425_599_507, "2015-03-05T23:51:47Z", [2015, 2, 5, 23, 51, 47, 4, 63]]],

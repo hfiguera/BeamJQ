@@ -62,9 +62,9 @@ defmodule BeamJQ.TimeZone do
     end
   end
 
-  defp find_index(<<>>, <<>>, _bits, _timestamp, index), do: index
+  def find_index(<<>>, <<>>, _bits, _timestamp, index), do: index
 
-  defp find_index(times, <<index, indices::binary>>, bits, timestamp, previous) do
+  def find_index(times, <<index, indices::binary>>, bits, timestamp, previous) do
     <<time::signed-size(^bits), rest::binary>> = times
     if time > timestamp, do: previous, else: find_index(rest, indices, bits, timestamp, index)
   end
