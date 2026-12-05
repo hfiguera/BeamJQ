@@ -144,7 +144,7 @@ private theorem depth_order_uses_number_compare (current : NumericDepth) :
       «compare/2» current.encode (.integer 0) := by
   cases current <;> rfl
 
-private theorem flatten_wrapped_order (value : Term.FiniteFloat) :
+theorem flatten_wrapped_order (value : Term.FiniteFloat) :
     Elixir.BeamJQ.Flatten.«depth_order/1» (number (.float value)) =
       .ok (.atom (if value.toRat < 0 then "lt" else if value.toRat = 0 then "eq" else "gt")) := by
   rw [show number (.float value) = (NumericDepth.wrapped value).encode from rfl,

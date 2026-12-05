@@ -58,6 +58,25 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact ⟨0, fun depth _ => production_unbounded_forest_law depth number⟩"
     )
 
+    law(bare_float_depth_orders_like_wrapped_depth(depth),
+      requires: is_float(depth),
+      expects: Flatten.depth_order(depth) === Flatten.depth_order({:number, depth}),
+      proof: ~LEAN"""
+      cases depth <;> simp [«bare_float_depth_orders_like_wrapped_depth:requires/1»,
+        Erlang.erlang.«is_float/1», Lynx.Term.true] at requires
+      rename_i value
+      unfold «bare_float_depth_orders_like_wrapped_depth:ensures/1»
+      change (do
+        let bare ← Elixir.BeamJQ.Flatten.«depth_order/1» (.float value)
+        let wrapped ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.float value))
+        Erlang.erlang.«=:=/2» bare wrapped) = _
+      rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (.float value) =
+        Elixir.BeamJQ.Flatten.«depth_order/1» (number (.float value)) from rfl,
+        flatten_wrapped_order, Lynx.Except.ok_bind, Lynx.Except.ok_bind]
+      exact Erlang.erlang.«=:=/2_self» _
+      """
+    )
+
     law(depth_order_places_nan_and_negative_infinity_below_zero(),
       expects:
         {Flatten.depth_order({:number, :nan}), Flatten.depth_order({:number, :negative_infinity}),

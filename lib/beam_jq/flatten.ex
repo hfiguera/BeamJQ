@@ -21,6 +21,9 @@ defmodule BeamJQ.Flatten do
   def depth_order(nil), do: :lt
   def depth_order(false), do: :lt
   def depth_order(true), do: :lt
+
+  # A finite float can be compared to zero directly in binary64.
+  def depth_order(depth) when is_float(depth), do: Number.compare({:number, depth}, 0)
   def depth_order(depth) when is_numeric(depth), do: Number.compare(depth, 0)
   def depth_order(depth) when is_binary(depth) or is_list(depth) or is_map(depth), do: :gt
   def depth_order({:array, _items}), do: :gt

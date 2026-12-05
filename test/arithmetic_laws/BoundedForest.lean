@@ -13,10 +13,12 @@ open Elixir.BeamJQ.Number Erlang.erlang
 inductive BoundedDepth where
   | numeric (depth : NumericDepth)
   | infinite (negative : Bool)
+  | nan
 
 def BoundedDepth.encode : BoundedDepth → Term
   | .numeric depth => depth.encode
   | .infinite negative => number (overflowValue negative)
+  | .nan => number (.atom "nan")
 
 def afterRounded (negative : Bool) : Option Term.FiniteFloat → BoundedDepth
   | some rounded => .numeric (.wrapped rounded)
@@ -28,6 +30,7 @@ def afterSubtractingOne (value : Term.FiniteFloat) : BoundedDepth :=
 def BoundedDepth.next : BoundedDepth → Option BoundedDepth
   | .numeric depth => if depth.float.toRat = 0 then none else some (afterSubtractingOne depth.float)
   | .infinite negative => some (.infinite negative)
+  | .nan => some .nan
 
 private theorem after_rounded_encodes_the_decrement (negative : Bool) (rounded : Option Term.FiniteFloat) :
     (afterRounded negative rounded).encode = number (arithmeticValue negative rounded) := by
@@ -56,6 +59,22 @@ private theorem negative_infinite_depth_callback (fuel : Nat) :
   unfold «calculate/3»
   rfl
 
+private theorem nan_depth_callback (fuel : Nat) :
+    (flattenDispatch (fuel + 1)).pure depthCallback #[number (.atom "nan")] =
+      .ok (numericResult (.atom "nan")) := by
+  unfold flattenDispatch depthCallback
+  rw [Erlang.program.«Elixir.BeamJQ.Flatten:decrease/1».pure]
+  have compared : Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "nan")) =
+      .ok (.atom "lt") := special_depth_order _ (Or.inl rfl)
+  unfold Elixir.BeamJQ.Flatten.«decrease/1»
+  rw [compared, Lynx.Except.ok_bind]
+  change «binary/3» _ (.atom "subtract") (number (.atom "nan")) (.integer 1) = _
+  unfold «binary/3»
+  rw [special_depth_double, Lynx.Except.ok_bind,
+    show «double/1» (.integer 1) = .ok (.float oneDepth) from depth_double .one,
+    Lynx.Except.ok_bind]
+  rfl
+
 private theorem bounded_state_opens_list (fuel : Nat) (current : BoundedDepth) (children : List Term) :
     «descend/3» (flattenDispatch (fuel + 1)) (Term.list children) current.encode depthCallback =
       .ok (match current.next with
@@ -77,6 +96,13 @@ private theorem bounded_state_opens_list (fuel : Nat) (current : BoundedDepth) (
       cases children <;> unfold «descend/3» <;>
         simp only [Term.list, «is_list/1», Term.true, Lynx.Except.guard_ok, Lynx.Except.pure_eq_ok,
           negative_infinite_depth_callback] <;> rfl
+  | nan =>
+    change «descend/3» (flattenDispatch (fuel + 1)) (Term.list children)
+        (number (.atom "nan")) depthCallback =
+        .ok (branchResult children (number (.atom "nan")))
+    cases children <;> unfold «descend/3» <;>
+      simp only [Term.list, «is_list/1», Term.true, Lynx.Except.guard_ok, Lynx.Except.pure_eq_ok,
+        nan_depth_callback] <;> rfl
 
 def boundedLeaves : Forest → BoundedDepth → List Term
   | .empty, _ => []

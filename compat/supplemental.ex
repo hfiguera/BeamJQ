@@ -2981,6 +2981,35 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[[[1], [2]]]]
       ),
       test(
+        "flatten counts down native numbers and wrapped integer depths",
+        ~S'.depths as $d | .items | [($d[], ([]|length), ([0,0]|length), infinite, ("1.23456789123456789e1000"|tonumber), ("1e1000000000"|tonumber), nan, -infinite) as $depth | try flatten($depth) catch .]',
+        [
+          [
+            [[[[1]], []], %{"keep" => [2]}, [[3]]],
+            [[[[1]], []], %{"keep" => [2]}, [[3]]],
+            [1, %{"keep" => [2]}, 3],
+            [[[1]], [], %{"keep" => [2]}, [3]],
+            [[1], %{"keep" => [2]}, 3],
+            [1, %{"keep" => [2]}, 3],
+            [1, %{"keep" => [2]}, 3],
+            "flatten depth must not be negative",
+            [[[[1]], []], %{"keep" => [2]}, [[3]]],
+            [[1], %{"keep" => [2]}, 3],
+            [1, %{"keep" => [2]}, 3],
+            [1, %{"keep" => [2]}, 3],
+            [1, %{"keep" => [2]}, 3],
+            "flatten depth must not be negative",
+            "flatten depth must not be negative"
+          ]
+        ],
+        inputs: [
+          %{
+            "depths" => [0.0, -0.0, 0.5, 1.0, 2.0, 3, 9_007_199_254_740_993, -0.5],
+            "items" => [[[[1]], []], %{"keep" => [2]}, [[3]]]
+          }
+        ]
+      ),
+      test(
         "flatten rejects negative depths and fails subtraction only at a nested array",
         ~S'[try ([[1]] | flatten(-1)) catch ., try ([[1]] | flatten(false)) catch ., try ([[1]] | flatten("x")) catch ., ([1] | flatten("x"))]',
         [
