@@ -40,6 +40,30 @@ defmodule BeamJQ.Resolver do
     {:array, {:bind, slot, {:pipe, :keys_unsorted, :iterate}, entry}}
   end
 
+  def index_rows_filter(stream, key, slot) do
+    row = {:variable, slot}
+    key_string = {:pipe, row, {:pipe, key, :tostring}}
+    update = {:assignment, :assign, {:index, :identity, key_string, false}, row}
+    {:fold, stream, slot, {:literal, %Object{}}, update, :reduce}
+  end
+
+  def sql_join_filter(index, slot, stream, key, mode) do
+    lookup = {:index, {:variable, slot}, key, false}
+    pair = {:array, {:comma, [:identity, lookup]}}
+
+    body =
+      case mode do
+        :collect -> {:array, {:pipe, stream, pair}}
+        :emit -> {:pipe, stream, pair}
+        {:project, projection} -> {:pipe, stream, {:pipe, pair, projection}}
+      end
+
+    {:bind, slot, index, body}
+  end
+
+  def membership_filter(left, right),
+    do: {:quantify, true, {:binary, :eq, left, right}, :identity}
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -452,6 +476,38 @@ defmodule BeamJQ.Resolver do
     with {:ok, fallback} <- resolve_library(signature, []), do: {:ok, {:reverse_array, fallback}}
   end
 
+  defp resolve_builtin({"INDEX", 1}, [key]), do: resolve_builtin({"INDEX", 2}, [:iterate, key])
+
+  defp resolve_builtin({"INDEX", 2}, arguments) do
+    lower_library(arguments, fn [stream, key] -> index_rows_filter(stream, key, make_ref()) end)
+  end
+
+  defp resolve_builtin({"JOIN", 2}, arguments) do
+    lower_library(arguments, fn [index, key] ->
+      sql_join_filter(index, make_ref(), :iterate, key, :collect)
+    end)
+  end
+
+  defp resolve_builtin({"JOIN", 3}, arguments) do
+    lower_library(arguments, fn [index, stream, key] ->
+      sql_join_filter(index, make_ref(), stream, key, :emit)
+    end)
+  end
+
+  defp resolve_builtin({"JOIN", 4}, arguments) do
+    lower_library(arguments, fn [index, stream, key, projection] ->
+      sql_join_filter(index, make_ref(), stream, key, {:project, projection})
+    end)
+  end
+
+  defp resolve_builtin({"IN", 1}, arguments) do
+    lower_library(arguments, fn [source] -> membership_filter(source, :identity) end)
+  end
+
+  defp resolve_builtin({"IN", 2}, arguments) do
+    lower_library(arguments, fn [source, target] -> membership_filter(source, target) end)
+  end
+
   defp resolve_builtin(signature, arguments) do
     with :error <- Map.fetch(@builtins, signature),
          :error <- Numeric.fetch(signature) do
@@ -461,6 +517,13 @@ defmodule BeamJQ.Resolver do
       {:ok, filter} -> {:ok, filter}
       {:numeric, operation} -> {:ok, {:numeric, operation, arguments}}
     end
+  end
+
+  defp lower_library(arguments, build_body) do
+    id = make_ref()
+    parameters = Enum.map(arguments, fn _argument -> make_ref() end)
+    parameter_calls = Enum.map(parameters, fn slot -> {:call, slot, []} end)
+    {:ok, {:define, id, parameters, build_body.(parameter_calls), {:call, id, arguments}}}
   end
 
   defp resolve_library({name, arity} = signature, arguments) do

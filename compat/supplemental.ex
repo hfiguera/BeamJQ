@@ -557,6 +557,35 @@ defmodule BeamJQ.Compatibility.Supplemental do
         "SQL-style filters index rows and join generators on their keys",
         ~S'[{id:1,x:"a"},{id:2,x:"b"}] | INDEX(.id) as $index | [JOIN($index; (2,3); tostring), IN(.[]; {id:2,x:"b"})]',
         [[[2, %{"id" => 2, "x" => "b"}], [3, nil], true]]
+      ),
+      test(
+        "INDEX keeps all generated keys and overwrites a duplicate with the later row",
+        ~S'[{id:1,v:"old"},{id:1,v:"new"},{v:"missing"}] | INDEX(.[]; (.id, .v))',
+        [
+          %{
+            "1" => %{"id" => 1, "v" => "new"},
+            "old" => %{"id" => 1, "v" => "old"},
+            "new" => %{"id" => 1, "v" => "new"},
+            "null" => %{"v" => "missing"},
+            "missing" => %{"v" => "missing"}
+          }
+        ]
+      ),
+      test(
+        "JOIN preserves missing rows and IN stops at the first match or error",
+        ~S'[JOIN({a:10}; ("a","missing"); .), JOIN({a:10}; ("a","missing"); .; .[1]), (["a","missing"] | JOIN({a:10}; .)), ("a" | IN("x","a",error("late"))), ("a" | try IN("x",error("early"),"a") catch .), IN(empty; .)]',
+        [
+          [
+            ["a", 10],
+            ["missing", nil],
+            10,
+            nil,
+            [["a", 10], ["missing", nil]],
+            true,
+            "early",
+            false
+          ]
+        ]
       )
     ]
   end
