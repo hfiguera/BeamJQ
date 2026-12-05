@@ -6,12 +6,12 @@ defmodule BeamJQ.TimeZoneLawsTest do
 
   @compile {:no_warn_undefined, {TimeZone, :time_block, 1}}
   @compile {:no_warn_undefined, {TimeZone, :read_period, 3}}
+  @compile {:no_warn_undefined, {TimeZone, :period_from_data, 2}}
 
   laws "fixed UTC zone" do
     cutoff(&File.read/1)
     cutoff(&TimeZone.zone_path/1)
-    cutoff(&TimeZone.time_block/1)
-    cutoff(&TimeZone.read_period/3)
+    cutoff(&TimeZone.period_from_data/2)
 
     law(utc_zone_has_no_offset_at_any_timestamp(timestamp),
       expects:
@@ -54,6 +54,11 @@ defmodule BeamJQ.TimeZoneLawsTest do
     law(tzif_block_with_a_missing_record_falls_back_to_utc(timestamp),
       expects: TimeZone.read_period({{0, 0, 0, 0, 1, 0}, ""}, 4, timestamp) === {0, "UTC"},
       proof: ~LEAN"exact short_data_block_law timestamp"
+    )
+
+    law(empty_tzif_data_returns_utc(timestamp),
+      expects: TimeZone.period_from_data("", timestamp) === {0, "UTC"},
+      proof: ~LEAN"exact empty_tzif_period_law timestamp"
     )
   end
 end

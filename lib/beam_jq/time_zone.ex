@@ -7,8 +7,14 @@ defmodule BeamJQ.TimeZone do
   def period("", _timestamp), do: @utc
 
   def period(zone, timestamp) do
-    with {:ok, data} <- File.read(zone_path(zone)),
-         {:ok, block, width} <- time_block(data) do
+    case File.read(zone_path(zone)) do
+      {:ok, data} -> period_from_data(data, timestamp)
+      {:error, _reason} -> @utc
+    end
+  end
+
+  defp period_from_data(data, timestamp) do
+    with {:ok, block, width} <- time_block(data) do
       read_period(block, width, timestamp)
     else
       _unavailable -> @utc
