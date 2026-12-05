@@ -3187,6 +3187,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp sort_by_cases do
     [
       test(
+        "sort_by orders binary keys with a shared prefix and preserves ties",
+        ~S'[{id:"first",k:"é"},{id:"second",k:""},{id:"third",k:"é\u0000"},{id:"fourth",k:"é"}] | sort_by(.k) | map(.id)',
+        [["second", "first", "fourth", "third"]]
+      ),
+      test(
         "sort_by preserves original order when nested keys tie",
         ~S'[{id:"first",k:2},{id:"second",k:1},{id:"third",k:1}] | sort_by([null,.k]) | map(.id)',
         [["second", "third", "first"]]

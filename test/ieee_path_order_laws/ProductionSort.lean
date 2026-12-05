@@ -89,7 +89,7 @@ private theorem zip_trims (keys values : List Term) :
       rw [ih]
       rfl
 
-private theorem order_by_zips (dispatch : Dispatcher) (keys values : List Term) :
+theorem order_by_zips (dispatch : Dispatcher) (keys values : List Term) :
     «order_by/3» dispatch (.atom "sort") (.list values) (.tuple #[.atom "array", .list keys]) =
       «sort_entries/2» dispatch (.atom "sort") (.list (zipEntries keys values)) := by
   cases values <;> unfold «order_by/3»
@@ -115,6 +115,28 @@ private theorem collects_paired_values (dispatch : Dispatcher) (valid : Term →
 def arrayOutput (items : List Term) : Term :=
   .tuple #[.atom "ok", .tuple #[.atom "array", .list items]]
 
+theorem production_sort_by_according_to (depth : Nat) (keys values : List Term) (valid : Term → Prop)
+    (before : Relation) [DecidableRel before] (transitive : keyTransitive before)
+    (obeys : stableComparator (comparisonDispatch depth) sortComparator (sortable valid) before)
+    (paired : ∀ item ∈ zipEntries keys values, sortable valid item)
+    (output : Term)
+    (sorted : «sort/2» (comparisonDispatch depth) sortComparator (.list (zipEntries keys values)) = .ok output) :
+    ∃ entries : List Term,
+      entries.Perm (zipEntries keys values) ∧ entries.Pairwise before ∧
+      (∀ pivot, entries.filter (tiedTo before pivot) = (zipEntries keys values).filter (tiedTo before pivot)) ∧
+      «order_by/3» (comparisonDispatch depth) (.atom "sort") (.list values)
+        (.tuple #[.atom "array", .list keys]) = .ok (arrayOutput (entries.map valueOf)) := by
+  obtain ⟨entries, rfl, perm, ordered, tied⟩ :=
+    otp_sort_stable_ordered_permutation _ _ _ output _ before obeys transitive paired sorted
+  refine ⟨entries, perm, ordered, tied, ?_⟩
+  have allPairs : ∀ item ∈ entries, sortable valid item :=
+    fun item included => paired item (perm.mem_iff.mp included)
+  rw [order_by_zips, «sort_entries/2»]
+  change Lynx.Except.tryWith («sort/2» (comparisonDispatch depth) sortComparator
+    (.list (zipEntries keys values)) >>= _) _ _ = _
+  rw [sorted, Lynx.Except.ok_bind, collects_paired_values _ valid _ allPairs, Lynx.Except.ok_bind]
+  rfl
+
 theorem production_sort_by_is_stable (depth : Nat) (keys values : List Term) (valid : Term → Prop)
     (ranking : Term → Int) (agrees : ranked valid ranking)
     (paired : ∀ item ∈ zipEntries keys values, sortable valid item)
@@ -125,19 +147,10 @@ theorem production_sort_by_is_stable (depth : Nat) (keys values : List Term) (va
       (∀ pivot, entries.filter (tiedTo (byKeyRank ranking) pivot) =
         (zipEntries keys values).filter (tiedTo (byKeyRank ranking) pivot)) ∧
       «order_by/3» (comparisonDispatch depth) (.atom "sort") (.list values)
-        (.tuple #[.atom "array", .list keys]) = .ok (arrayOutput (entries.map valueOf)) := by
-  obtain ⟨entries, rfl, perm, ordered, tied⟩ :=
-    otp_sort_stable_ordered_permutation _ _ _ output _ (byKeyRank ranking)
-      (production_sort_respects_rank depth valid ranking agrees)
-      (by intro a b c ab bc; exact Int.le_trans ab bc) paired sorted
-  refine ⟨entries, perm, ordered, tied, ?_⟩
-  have allPairs : ∀ item ∈ entries, sortable valid item :=
-    fun item included => paired item (perm.mem_iff.mp included)
-  rw [order_by_zips, «sort_entries/2»]
-  change Lynx.Except.tryWith («sort/2» (comparisonDispatch depth) sortComparator
-    (.list (zipEntries keys values)) >>= _) _ _ = _
-  rw [sorted, Lynx.Except.ok_bind, collects_paired_values _ valid _ allPairs, Lynx.Except.ok_bind]
-  rfl
+        (.tuple #[.atom "array", .list keys]) = .ok (arrayOutput (entries.map valueOf)) :=
+  production_sort_by_according_to depth keys values valid (byKeyRank ranking)
+    (by intro a b c ab bc; exact Int.le_trans ab bc)
+    (production_sort_respects_rank depth valid ranking agrees) paired output sorted
 
 private def nestedKey (n : Int) : ArrayScalar Int := .array false [.null, .number n]
 private def sortKey (n : Int) : Term := (nestedKey n).encode integerOrder.encode

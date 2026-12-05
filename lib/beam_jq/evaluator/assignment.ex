@@ -1,8 +1,8 @@
 defmodule BeamJQ.Evaluator.Assignment do
   @moduledoc false
 
-  alias BeamJQ.Path
   alias BeamJQ.Evaluator.Search
+  alias BeamJQ.Path
 
   def compound_update(:alternative, value), do: {:alternative, :identity, {:literal, value}}
 

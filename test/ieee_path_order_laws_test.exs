@@ -101,6 +101,17 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact sort_by_nested_keys_law first second third"
     )
 
+    law(sort_by_orders_binary_keys_and_preserves_ties(first, second, third),
+      expects:
+        Ordering.order_by(
+          :sort,
+          [first, second, third],
+          {:array, [{:array, ["é\0"]}, {:array, ["é"]}, {:array, ["é"]}]}
+        ) ===
+          {:ok, {:array, [second, third, first]}},
+      proof: ~LEAN"exact sort_by_binary_keys_law first second third"
+    )
+
     law(nested_comparison_orders_wrapped_floats(left, right),
       requires: is_float(left) and is_float(right),
       expects:
