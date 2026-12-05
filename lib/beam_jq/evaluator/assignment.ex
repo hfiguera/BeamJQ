@@ -1,6 +1,7 @@
 defmodule BeamJQ.Evaluator.Assignment do
   @moduledoc false
 
+  alias BeamJQ.Path
   alias BeamJQ.Evaluator.Search
 
   def compound_update(:alternative, value), do: {:alternative, :identity, {:literal, value}}
@@ -37,6 +38,10 @@ defmodule BeamJQ.Evaluator.Assignment do
     advance
     |> Search.first(scan)
     |> finish_update(root, path, deletions, put)
+  end
+
+  def write_literal(root, path, value, deletions, source) do
+    write(root, path, value, deletions, source, &Path.set/3)
   end
 
   def write(root, path, value, deletions, source, put) do

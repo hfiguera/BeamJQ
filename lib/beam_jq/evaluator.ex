@@ -1174,7 +1174,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp assign_path(root, path, {:assign, value}, deletions, state) do
-    Assignment.write(root, path, value, deletions, state.source, &Path.set/3)
+    Assignment.write_literal(root, path, value, deletions, state.source)
   end
 
   defp assign_path(root, path, {:update, update, context}, deletions, state) do

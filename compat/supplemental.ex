@@ -4861,6 +4861,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp assignment_cases do
     [
       test(
+        "plain assignment walks multiple array targets including a signed alias",
+        ~S'((.[0], .[2], .[-4]) = "written"), .',
+        [["written", 1, "written", 3], [0, 1, 2, 3]],
+        inputs: [[0, 1, 2, 3]]
+      ),
+      test(
         "plain assignment reads its right side from the original input",
         ".a = .b",
         [

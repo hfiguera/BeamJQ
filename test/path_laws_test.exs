@@ -31,6 +31,7 @@ defmodule BeamJQ.PathLawsTest do
     termination_suffix(&Path.put/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.walk/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Path.replace/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Assignment.apply_paths/6, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.sibling_path?/4, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.valid_path?/2, ~LEAN"partial_fixpoint")
 
@@ -49,6 +50,27 @@ defmodule BeamJQ.PathLawsTest do
         updated_path(root, {:array, path}, value, deletions, source) ===
           {{:ok, value}, deletions, source},
       proof: ~LEAN"exact actual_update_write_law root path value deletions source requires"
+    )
+
+    law(
+      literal_assignment_visits_multiple_array_targets(
+        first,
+        second,
+        third,
+        fourth,
+        value,
+        source
+      ),
+      expects:
+        Assignment.apply_paths(
+          %{source: {[[0], [2], [-4]], source}},
+          {:array, [first, second, third, fourth]},
+          {:assign, value},
+          [],
+          &next_literal_target/1,
+          &write_literal_target/5
+        ) === {{:ok, {:array, [value, second, value, fourth]}, []}, {[], source}},
+      proof: ~LEAN"exact literal_array_batch_law first second third fourth value source"
     )
 
     law(preserves_sibling(root, common_path, key, rest, sibling, value),
@@ -78,6 +100,16 @@ defmodule BeamJQ.PathLawsTest do
   end
 
   defp observation(result), do: result
+
+  defp next_literal_target(%{source: {[], _unread}} = scan), do: {:halt, scan}
+
+  defp next_literal_target(%{source: {[path | rest], unread}} = scan) do
+    {[{:value, path}], %{scan | source: {rest, unread}}}
+  end
+
+  defp write_literal_target(root, path, {:assign, value}, deletions, %{source: source}) do
+    Assignment.write_literal(root, path, value, deletions, source)
+  end
 
   test "mixed path laws admit array growth and negative indices" do
     row = %Object{fields: %{"id" => 1, "name" => "old"}, reverse_keys: ["name", "id"]}
