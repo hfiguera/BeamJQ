@@ -5994,6 +5994,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "stored decimal coefficients compare by sign and scale after trailing zeros",
+        ~S'[("1.200" | tonumber) == ("12e-1" | tonumber), ("-20.00" | tonumber) < ("-19.000" | tonumber), ("9.90" | tonumber) < ("1e1" | tonumber), ("-0.000" | tonumber) == 0]',
+        [[true, true, true, true]]
+      ),
+      test(
         "object comparison orders sorted keys before reading corresponding values",
         ~S'[({"a":999} < {"é":-999}), ({"a":-99,"z":0} > {"a":99,"b":0}), ({"b":99,"a":1} < {"a":2,"b":0}), ({"z":true,"nested":{"a":[1,2]}} == {"nested":{"a":[1,2]},"z":true})]',
         [[true, true, true, true]]

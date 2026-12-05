@@ -180,8 +180,16 @@ defmodule BeamJQ.Decimal do
   end
 
   defp ordering_key({:decimal, digits, exponent, negative?, _value}) do
-    {if(negative?, do: -1, else: 1),
-     {byte_size(digits) + exponent, String.trim_trailing(digits, "0")}}
+    {if(negative?, do: -1, else: 1), {byte_size(digits) + exponent, trim_ordering_zeros(digits)}}
+  end
+
+  defp trim_ordering_zeros(digits) do
+    size = byte_size(digits) - 1
+
+    case digits do
+      <<prefix::binary-size(^size), ?0>> -> trim_ordering_zeros(prefix)
+      _ -> digits
+    end
   end
 
   defp order(value, value), do: :eq

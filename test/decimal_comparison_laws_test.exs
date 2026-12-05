@@ -1,0 +1,23 @@
+defmodule BeamJQ.DecimalComparisonLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  alias BeamJQ.Decimal
+
+  laws "decimal comparison of stored coefficients" do
+    postlude("decimal_comparison_laws")
+    cutoff(&Decimal.new/2)
+    cutoff(&Decimal.from_float/1)
+    termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.trim_ordering_zeros/1, ~LEAN"partial_fixpoint")
+
+    law(normalized_decimal_order_ignores_the_cache(left, right),
+      expects:
+        {Decimal.compare({:decimal, "1200", -2, false, left}, {:decimal, "12", 0, false, right}),
+         Decimal.compare({:decimal, "20", 0, true, left}, {:decimal, "190", -1, true, right}),
+         Decimal.compare({:decimal, "99", -1, false, left}, {:decimal, "1", 1, false, right})} ===
+          {:eq, :lt, :lt},
+      proof: ~LEAN"exact normalized_order_law left right"
+    )
+  end
+end
