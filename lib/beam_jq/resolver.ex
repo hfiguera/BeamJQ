@@ -109,6 +109,21 @@ defmodule BeamJQ.Resolver do
 
   def type_selector_filter(type), do: select_filter({:binary, :eq, :type, {:literal, type}})
 
+  def container_selector_filter(mode) do
+    predicate =
+      case mode do
+        :iterables ->
+          {:conditional, {:binary, :eq, :identity, {:literal, "array"}}, {:literal, true},
+           {:pipe, {:binary, :eq, :identity, {:literal, "object"}}, :truthy}}
+
+        :scalars ->
+          {:conditional, {:binary, :neq, :identity, {:literal, "array"}},
+           {:pipe, {:binary, :neq, :identity, {:literal, "object"}}, :truthy}, {:literal, false}}
+      end
+
+    select_filter({:pipe, :type, predicate})
+  end
+
   def recurse_filter(step, condition), do: {:recurse, {:pipe, step, select_filter(condition)}}
 
   def in_filter(container, slot) do
@@ -597,6 +612,9 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({name, 0}, []) when is_map_key(@type_selectors, name),
     do: {:ok, type_selector_filter(:erlang.map_get(name, @type_selectors))}
+
+  defp resolve_builtin({"iterables", 0}, []), do: {:ok, container_selector_filter(:iterables)}
+  defp resolve_builtin({"scalars", 0}, []), do: {:ok, container_selector_filter(:scalars)}
 
   defp resolve_builtin(signature, arguments) do
     with :error <- Map.fetch(@builtins, signature),

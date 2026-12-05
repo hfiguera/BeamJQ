@@ -514,6 +514,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         [[%{"a" => 3, "b" => 2}, %{"x" => nil}]]
       ),
       test(
+        "iterable and scalar selectors partition each supported type",
+        ~S'[([.[] | iterables]), ([.[] | scalars])]',
+        [[[[], %{}], [nil, false, 0, ""]]],
+        inputs: [[nil, false, 0, "", [], %{}]]
+      ),
+      test(
         "collection filters select paths and skip elements",
         "[reverse,[.[] | numbers],[paths(numbers)],[skip(2;.[])],isempty(.[]),isempty(empty)]",
         [[[3, 2, 1, 0], [0, 1, 2, 3], [[0], [1], [2], [3]], [2, 3], false, true]],
