@@ -1889,6 +1889,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["foobar", "", "bar"]
       ),
       test(
+        "literal containment requires contiguous bytes across multibyte characters",
+        ~S'[contains("aé"), contains("éé"), contains(""), inside("λéaéλ"), inside("éa")]',
+        [[true, false, true, true, false]],
+        inputs: ["éaé"]
+      ),
+      test(
         "string containment uses exact UTF-8 matches and supports embedded null characters",
         ~S'[contains("é"), contains("é"), contains("💡"), contains("\u0000💡"), contains("É")]',
         [[true, true, true, true, false], [false, true, false, false, false]],
