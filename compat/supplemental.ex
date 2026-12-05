@@ -6896,6 +6896,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("string slices count Unicode codepoints", ".[1:3], .[-1:]", ["\u0301🙂", "z"],
         inputs: ["e\u0301🙂z"]
       ),
+      test(
+        "UTF-8 slices keep complete characters across clipped, empty, and fractional spans",
+        "[.[1:4], .[-2:], .[2:2], .[99:999], .[-99:99], getpath([{start:0.5,end:2.5}])]",
+        [["é\u0301\0", "🙂z", "", "", "aé\u0301\0🙂z", "aé\u0301"]],
+        inputs: ["aé\u0301\0🙂z"]
+      ),
       test("slicing an object reports a runtime error", ".[:2]", [],
         inputs: [%{}],
         status: 5,

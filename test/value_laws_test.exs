@@ -18,6 +18,14 @@ defmodule BeamJQ.ValueLawsTest do
     termination_suffix(&Value.trailing_whitespace/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Value.drop_codepoints/2, ~LEAN"partial_fixpoint")
+
+    law(slices_complete_utf8_scalars(),
+      expects:
+        {Value.utf8_size("Aé\u0301🙂Z"), Value.utf8_slice("Aé\u0301🙂Z", 1, 4),
+         Value.utf8_slice("Aé\u0301🙂Z", 2, 2)} === {5, "é\u0301🙂", ""},
+      proof: ~LEAN"exact utf8_slice_example"
+    )
 
     law(boolean_conversion_accepts_both_boolean_strings(),
       expects: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}

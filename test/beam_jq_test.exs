@@ -648,6 +648,12 @@ defmodule BeamJQTest do
     end
   end
 
+  test "string slicing preserves the Unicode conversion error for malformed binaries" do
+    assert_raise UnicodeConversionError, fn ->
+      BeamJQ.Path.access(<<"a", 255>>, BeamJQ.Path.slice_key(0, 1))
+    end
+  end
+
   test "halt_error preserves its payload and terminates the whole input stream" do
     assert {:ok, program} = BeamJQ.compile(~S'., [try ({"failure": .} | halt_error(17)) catch .]')
 

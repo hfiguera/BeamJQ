@@ -10,7 +10,8 @@ defmodule BeamJQ.Path do
     Object,
     ObjectDeletion,
     PathOrder,
-    RuntimeError
+    RuntimeError,
+    Value
   }
 
   alias BeamJQ.Evaluator.Matching
@@ -51,13 +52,7 @@ defmodule BeamJQ.Path do
     end
   end
 
-  def access(string, key) when is_binary(string) and is_map(key) do
-    codepoints = String.to_charlist(string)
-
-    with {:ok, start, stop} <- slice_range(length(codepoints), key) do
-      {:ok, codepoints |> Enum.slice(start, stop - start) |> List.to_string()}
-    end
-  end
+  def access(string, key) when is_binary(string) and is_map(key), do: string_slice(string, key)
 
   def access(value, key), do: {:error, RuntimeError.invalid_index(value, key)}
 
@@ -313,6 +308,19 @@ defmodule BeamJQ.Path do
   defp array_at_position([_value | rest], position), do: array_at_position(rest, position - 1)
 
   defp normalize_index(index, size), do: ArrayDeletion.position(index, size)
+
+  defp string_slice(string, key) do
+    with {:ok, start, stop} <- slice_range(string_size(string), key) do
+      {:ok, Value.utf8_slice(string, start, stop)}
+    end
+  end
+
+  defp string_size(string) do
+    Value.utf8_size(string)
+  catch
+    # Keep String.to_charlist/1's exception for malformed input binaries.
+    :error, :function_clause -> length(String.to_charlist(string))
+  end
 
   defp slice_range(size, key) do
     case Object.fields(key) do

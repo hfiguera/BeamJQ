@@ -57,6 +57,14 @@ defmodule BeamJQ.Value do
   def utf8bytelength(value),
     do: {:error, RuntimeError.invalid_type(value, "only strings have UTF-8 byte length")}
 
+  def utf8_size(string), do: codepoints(string, 0)
+
+  def utf8_slice(string, start, stop) do
+    selected = drop_codepoints(string, start)
+    suffix = drop_codepoints(selected, stop - start)
+    binary_part(selected, 0, byte_size(selected) - byte_size(suffix))
+  end
+
   def toboolean("true"), do: {:ok, true}
   def toboolean("false"), do: {:ok, false}
 
@@ -230,4 +238,7 @@ defmodule BeamJQ.Value do
 
   defp codepoints(<<>>, count), do: count
   defp codepoints(<<_::utf8, rest::binary>>, count), do: codepoints(rest, count + 1)
+
+  defp drop_codepoints(string, 0), do: string
+  defp drop_codepoints(<<_::utf8, rest::binary>>, count), do: drop_codepoints(rest, count - 1)
 end

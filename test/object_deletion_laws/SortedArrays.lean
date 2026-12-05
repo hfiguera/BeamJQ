@@ -349,7 +349,7 @@ private theorem read_fractional (first second third start stop : Term)
   rw [shape] at resolved ⊢
   conv => lhs; unfold «access/2» arrayList array
   unfold «access/2»
-  simp [resolved, «slice/3», «-/2», «length/1», arrayList, array, okValue]
+  simp [resolved, «slice/3», «length/1», arrayList, array, okValue]
   rfl
 
 private theorem write_fractional (first second third start stop : Term)

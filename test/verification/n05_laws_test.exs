@@ -2,7 +2,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{ArrayDeletion, Decimal, Number, Path}
+  alias BeamJQ.{ArrayDeletion, Decimal, Number, Path, RuntimeError, Value}
 
   @compile {:no_warn_undefined, {BeamJQ.Path, :slice_bound, 3}}
   laws "default and invalid slice bounds" do
@@ -43,6 +43,26 @@ defmodule BeamJQ.Verification.N05LawsTest do
          Path.slice_bound({:number, :positive_infinity}, size, default)} ===
           {{:ok, default}, {:ok, 0}, {:ok, size}},
       proof: ~LEAN"exact special_endpoint_law size default"
+    )
+  end
+
+  laws "UTF-8 string access" do
+    cutoff(&String.to_charlist/1)
+    cutoff(&Decimal.arithmetic_value/1)
+    cutoff(&Path.array_indexes/4)
+    cutoff(&Enum.slice/3)
+    cutoff(&RuntimeError.invalid_index/2)
+    termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Value.drop_codepoints/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.access/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Path.array_at_position/2, ~LEAN"partial_fixpoint")
+
+    law(access_uses_clipped_and_default_bounds_on_utf8_strings(),
+      expects:
+        {Path.access("Aé\u0301🙂Z", Path.slice_key(nil, {:number, :positive_infinity})),
+         Path.access("Aé\u0301🙂Z", Path.slice_key({:number, :positive_infinity}, nil))} ===
+          {{:ok, "Aé\u0301🙂Z"}, {:ok, ""}},
+      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
     )
   end
 end

@@ -18,8 +18,7 @@ defmodule BeamJQ.PathLawsTest do
     cutoff(&Enum.slice/3)
     cutoff(&Enum.split/2)
     cutoff(&Enum.drop/2)
-    cutoff(&List.to_string/1)
-    cutoff(&String.to_charlist/1)
+    cutoff(&Path.string_slice/2)
     cutoff(&RuntimeError.invalid_index/2)
     cutoff(&RuntimeError.invalid_path_update/2)
 
