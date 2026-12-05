@@ -5983,6 +5983,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "object comparison orders sorted keys before reading corresponding values",
+        ~S'[({"a":999} < {"é":-999}), ({"a":-99,"z":0} > {"a":99,"b":0}), ({"b":99,"a":1} < {"a":2,"b":0}), ({"z":true,"nested":{"a":[1,2]}} == {"nested":{"a":[1,2]},"z":true})]',
+        [[true, true, true, true]]
+      ),
+      test(
         "a mixed integer and computed-number tie defers to the next nested array element",
         "[[null,[9007199254740993,0]] < [null,[9007199254740992+0,1]], [null,[9007199254740992+0,0]] < [null,[9007199254740993,1]], [null,[9007199254740993]] > [null,[9007199254740992]], [null,[-9007199254740993]] >= [null,[-9007199254740992+0]]]",
         [[true, true, true, true]]

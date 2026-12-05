@@ -67,6 +67,10 @@ defmodule BeamJQ.Comparison do
     left_keys = left |> Map.keys() |> Enum.sort()
     right_keys = right |> Map.keys() |> Enum.sort()
 
+    compare_object_members(left_keys, right_keys, left, right, depth, mode)
+  end
+
+  defp compare_object_members(left_keys, right_keys, left, right, depth, mode) do
     case compare_object_keys(left_keys, right_keys, depth, mode) do
       :eq -> compare_fields(left_keys, left, right, depth, mode)
       order -> order
@@ -90,13 +94,13 @@ defmodule BeamJQ.Comparison do
     end
   end
 
-  defp compare_fields(keys, left, right, depth, limit) do
-    Enum.reduce_while(keys, :eq, fn key, :eq ->
-      case compare(Map.fetch!(left, key), Map.fetch!(right, key), depth, limit) do
-        :eq -> {:cont, :eq}
-        order -> {:halt, order}
-      end
-    end)
+  defp compare_fields([], _left, _right, _depth, _mode), do: :eq
+
+  defp compare_fields([key | rest], left, right, depth, mode) do
+    case compare(Map.fetch!(left, key), Map.fetch!(right, key), depth, mode) do
+      :eq -> compare_fields(rest, left, right, depth, mode)
+      order -> order
+    end
   end
 
   defp order(value, value), do: :eq
