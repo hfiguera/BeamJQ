@@ -509,6 +509,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "from_entries honors alias priority and the presence of an explicitly null value",
+        ~S'[[{key:"a",Key:"ignored",value:null,Value:1},{Name:"b",Value:2},{name:"a",value:3}] | from_entries, ([{Key:"x",value:null,Value:2}] | from_entries)]',
+        [[%{"a" => 3, "b" => 2}, %{"x" => nil}]]
+      ),
+      test(
         "collection filters select paths and skip elements",
         "[reverse,[.[] | numbers],[paths(numbers)],[skip(2;.[])],isempty(.[]),isempty(empty)]",
         [[[3, 2, 1, 0], [0, 1, 2, 3], [[0], [1], [2], [3]], [2, 3], false, true]],

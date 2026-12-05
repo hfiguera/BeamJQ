@@ -40,6 +40,17 @@ defmodule BeamJQ.Resolver do
     {:array, {:bind, slot, {:pipe, :keys_unsorted, :iterate}, entry}}
   end
 
+  def from_entries_filter(slot) do
+    key =
+      {:alternative, {:access, "key"},
+       {:alternative, {:access, "Key"}, {:alternative, {:access, "name"}, {:access, "Name"}}}}
+
+    value = {:conditional, {:has, {:literal, "value"}}, {:access, "value"}, {:access, "Value"}}
+    entries = map_filter({:object, [{key, value}]})
+    merged = {:alternative, add_filter(:iterate, slot), {:literal, %Object{}}}
+    {:pipe, entries, merged}
+  end
+
   def index_rows_filter(stream, key, slot) do
     row = {:variable, slot}
     key_string = {:pipe, row, {:pipe, key, :tostring}}
@@ -530,6 +541,7 @@ defmodule BeamJQ.Resolver do
   end
 
   defp resolve_builtin({"to_entries", 0}, []), do: {:ok, to_entries_filter(make_ref())}
+  defp resolve_builtin({"from_entries", 0}, []), do: {:ok, from_entries_filter(make_ref())}
 
   defp resolve_builtin({"reverse", 0} = signature, []) do
     with {:ok, fallback} <- resolve_library(signature, []), do: {:ok, {:reverse_array, fallback}}
