@@ -912,6 +912,19 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "rounded long decimals preserve their signs when they overflow or underflow",
+        "[.[] | tonumber * 1 | tostring]",
+        [["1.7976931348623157e+308", "-1.7976931348623157e+308", "0", "-0"]],
+        inputs: [
+          [
+            "10000000000000012501e290",
+            "-10000000000000012501e290",
+            "10000000000000012501e-344",
+            "-10000000000000012501e-344"
+          ]
+        ]
+      ),
+      test(
         "tonumber accepts case-insensitive infinities and NaN without a nonzero payload",
         "[.[] | tonumber | [type, tostring]]",
         [

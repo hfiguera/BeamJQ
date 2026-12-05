@@ -20,13 +20,13 @@ def cachedDecimal (bytes : List UInt8) (exponent : Int) (negative : Bool) (cache
   .tuple #[.atom "decimal", coefficient bytes, .integer exponent,
     if negative then Term.true else Term.false, cache]
 
-private theorem coefficient_bytes (bytes : List UInt8) :
+theorem coefficient_bytes (bytes : List UInt8) :
     «byte_size/1» (coefficient bytes) = .ok (.integer bytes.length) := by
   simp [«byte_size/1», coefficient, ByteArray.size]
 
-private theorem captures_prefix (before : List UInt8) (last : UInt8) :
-    matchBinary (coefficient (before ++ [last])) (.integer before.length) 8 =
-      some (coefficient before, coefficient [last]) := by
+theorem captures_prefix (before after : List UInt8) :
+    matchBinary (coefficient (before ++ after)) (.integer before.length) 8 =
+      some (coefficient before, coefficient after) := by
   simp only [coefficient, matchBinary, toBits_append, Int.toNat_natCast]
   have prefixBits : before.flatMap (fun b => (List.range 8).map fun i => b.toBitVec.getMsbD i) =
       toBits ⟨before.toArray⟩ 0 := by
@@ -37,7 +37,7 @@ private theorem captures_prefix (before : List UInt8) (last : UInt8) :
     simp [toBits_length_aligned, ByteArray.size]
   rw [← length]
   have enough : (toBits ⟨before.toArray⟩ 0).length ≤
-      (toBits ⟨before.toArray⟩ 0 ++ toBits ⟨[last].toArray⟩ 0).length := by
+      (toBits ⟨before.toArray⟩ 0 ++ toBits ⟨after.toArray⟩ 0).length := by
     rw [List.length_append]
     exact Nat.le_add_right _ _
   have fits : 0 ≤ (before.length : Int) ∧ 1 ≤ (8 : Nat) ∧ 8 ≤ 256 ∧ _ :=
@@ -52,7 +52,7 @@ private theorem trims_last_byte (before : List UInt8) (last : UInt8) :
   rw [coefficient_bytes, Lynx.Except.ok_bind]
   have size : «-/2» (.integer ((before ++ [last]).length : Nat)) (.integer 1) =
       .ok (.integer before.length) := by simp [«-/2_integers»]
-  rw [size, Lynx.Except.ok_bind, captures_prefix]
+  rw [size, Lynx.Except.ok_bind, captures_prefix before [last]]
   simp only [extract]
   have byte : matchInteger (coefficient [last]) (.integer 8) 1 false false =
       some (.integer last.toNat, coefficient []) :=

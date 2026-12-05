@@ -4,10 +4,11 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
 
   alias BeamJQ.Decimal
 
-  laws "decimal comparison of stored coefficients" do
+  laws "decimal comparison and arithmetic of stored coefficients" do
     postlude("decimal_comparison_laws")
     cutoff(&Decimal.new/2)
     cutoff(&Decimal.from_float/1)
+    cutoff(&Decimal.parse_double/3)
     termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
 
@@ -29,6 +30,24 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
          Decimal.round_arithmetic_coefficient(24, ?5, "001"),
          Decimal.round_arithmetic_coefficient(24, ?6, "000")} === {24, 24, 26, 25, 25},
       proof: ~LEAN"exact half_even_rounding_law"
+    )
+
+    law(rounded_decimal_overflow_preserves_the_sign(exponent, cache),
+      requires: is_integer(exponent) and exponent >= 290,
+      expects:
+        {Decimal.arithmetic_value({:decimal, "10000000000000012501", exponent, false, cache}),
+         Decimal.arithmetic_value({:decimal, "10000000000000012501", exponent, true, cache})} ===
+          {:positive_infinity, :negative_infinity},
+      proof: ~LEAN"exact rounded_overflow_law exponent cache requires"
+    )
+
+    law(rounded_decimal_underflow_preserves_the_sign(exponent, cache),
+      requires: is_integer(exponent) and exponent <= -344,
+      expects:
+        {Decimal.arithmetic_value({:decimal, "10000000000000012501", exponent, false, cache}),
+         Decimal.arithmetic_value({:decimal, "10000000000000012501", exponent, true, cache})} ===
+          {0.0, -0.0},
+      proof: ~LEAN"exact rounded_underflow_law exponent cache requires"
     )
   end
 end
