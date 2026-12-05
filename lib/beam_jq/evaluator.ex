@@ -437,9 +437,8 @@ defmodule BeamJQ.Evaluator do
     evaluate(body, current, continuation, %{state | pending: pending})
   end
 
-  defp evaluate({:raise, filter}, current, pipeline, state) do
-    evaluate(filter, current, [:raise_result | pipeline], state)
-  end
+  defp evaluate({:raise, _filter} = filter, current, pipeline, state),
+    do: evaluate_core(filter, current, pipeline, state)
 
   defp evaluate({:path, target}, current, pipeline, state) do
     origin =

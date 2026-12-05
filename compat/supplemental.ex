@@ -341,6 +341,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
 
   defp library_cases do
     [
+      test(
+        "caught input EOF preserves earlier output before resuming at halt",
+        "0, (try (input, input) catch .), 9, halt, input",
+        [0, 3, "break", 9],
+        inputs: [3],
+        null_input: true
+      ),
+      test(
+        "a handler resumes outside its failed body and halt skips the enclosing suffix",
+        "0, (try ((input | error), input) catch (., input)), halt, input",
+        [0, 3, 4],
+        inputs: [3, 4, 5, 6],
+        null_input: true
+      ),
       test("input consumes a single value from the shared source", "., input", [3, 1, 2, 4],
         inputs: [3, 1, 2, 4]
       ),

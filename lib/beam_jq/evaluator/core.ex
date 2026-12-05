@@ -31,6 +31,9 @@ defmodule BeamJQ.Evaluator.Core do
   def step({:pipe, left, right}, current, pipeline, pending, _context),
     do: {:evaluate, left, current, [right | pipeline], pending}
 
+  def step({:raise, filter}, current, pipeline, pending, _context),
+    do: {:evaluate, filter, current, [:raise_result | pipeline], pending}
+
   def step({:conditional, condition, on_true, on_false}, current, pipeline, _pending, _context) do
     branch = {:condition_result, on_true, on_false, current}
     {:subexpression, condition, current, [branch | pipeline]}

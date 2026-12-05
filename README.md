@@ -351,6 +351,8 @@ The core evaluator transition proof covers identity, literals, `empty`, comma, p
 
 The finite control laws verify that `input` requests one value and produces a catchable `"break"` error at EOF. `halt` discards pending work and retains the unread source for cleanup. The native input pull and resource cleanup use the streaming runtime. Tests exercise both the caught EOF and cleanup after `halt` with pending reads.
 
+The resolved control model composes the finite scheduler with `input`, raised errors, `try`/`catch`, pipes, comma, and `halt`. The protected-run theorem preserves the ordered outputs, terminal outcome, and unread input of the corresponding trace. Only a body error enters its handler. An error or halt in the downstream continuation bypasses that handler, and a halt leaves the pending work unrun. This proof starts from resolved filters and models source reads with a finite list.
+
 The compiler's `and` and `or` lowering is also verified. Each left-hand result determines whether the right-hand filter runs, and short-circuiting skips its input requests.
 
 The binary operator frame and finite trace laws verify right-first evaluation. Each right result runs the left filter on the original input, and all of its left results pair with that right value before the next right result. Both filters share the same source cursor. The operator's arithmetic or comparison runs after the pairs are formed.

@@ -9,6 +9,13 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
     termination_suffix(&:lists.keydelete3/3, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.zip/3, ~LEAN"partial_fixpoint", recur: true)
 
+    law(raise_schedules_payload_before_error(filter, current, pipeline, pending, context),
+      expects:
+        Core.step({:raise, filter}, current, pipeline, pending, context) ===
+          {:evaluate, filter, current, [:raise_result | pipeline], pending},
+      proof: ~LEAN"exact raise_transition_law _ _ _ _ _"
+    )
+
     law(add_lowers_to_a_null_seeded_fold(generator, slot),
       expects:
         BeamJQ.Resolver.add_filter(generator, slot) ===
