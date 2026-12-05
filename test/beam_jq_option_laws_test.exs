@@ -87,4 +87,26 @@ defmodule BeamJQ.OptionLawsTest do
       proof: ~LEAN"exact invalid_error_mode_law null_input on_error requires"
     )
   end
+
+  laws "keyword layout rejections before diagnostics" do
+    cutoff(&Kernel.inspect/2)
+    cutoff(&ArgumentError.exception/1)
+    termination_suffix(&Keyword.validate/5, ~LEAN"partial_fixpoint")
+    termination_suffix(&Keyword.find_key!/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Keyword.move_pairs!/2, ~LEAN"partial_fixpoint")
+
+    law(unknown_and_repeated_keys_are_rejected(first, second),
+      expects:
+        {Keyword.validate([unrecognized: first], null_input: false),
+         Keyword.validate([null_input: first, null_input: second], null_input: false),
+         Keyword.validate([null_input: first], null_input: false)} ===
+          {{:error, [:unrecognized]}, {:error, [:null_input]}, {:ok, [null_input: first]}},
+      proof: ~LEAN"""
+      conv => lhs; unfold «unknown_and_repeated_keys_are_rejected:ensures/2»
+      simp [Elixir.Keyword.«validate/2», Elixir.Keyword.«validate/5».eq_def,
+        Elixir.Keyword.«find_key!/3».eq_def, Elixir.Keyword.«move_pairs!/2».eq_def,
+        Erlang.erlang.«is_list/1», Erlang.erlang.«=:=/2», Lynx.Except.andAlso]
+      """
+    )
+  end
 end
