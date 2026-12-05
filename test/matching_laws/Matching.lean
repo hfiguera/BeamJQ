@@ -1,7 +1,7 @@
 module
 
 public import Elixir.BeamJQ.MatchingLawsTest
-public import Elixir.BeamJQ.Evaluator.Matching
+public import Windows
 public import Elixir.BeamJQ.Resolver
 public import Erlang.program
 
@@ -27,71 +27,6 @@ theorem final_slot_is_last_match (values : List Term) :
     | nil => rfl
     | cons next tail =>
       simpa [List.getLast?_cons] using ih
-
-def flag (value : Bool) : Term := if value then Term.true else Term.false
-
-def prefixMatches (relation : Term → Term → Bool) : List Term → List Term → Bool
-  | _, [] => true
-  | [], _ :: _ => false
-  | value :: rest, key :: next => relation value key && prefixMatches relation rest next
-
-theorem window_matches_prefix (d : Dispatcher) (equal : Term) (relation : Term → Term → Bool)
-    (compatible : ∀ value key, d.pure equal #[value, key] = .ok (flag (relation value key)))
-    (items pattern : List Term) (matched : Bool) :
-    «window/4» d (Term.list items) (Term.list pattern) (flag matched) equal =
-      .ok (flag (matched && prefixMatches relation items pattern)) := by
-  induction pattern generalizing items matched with
-  | nil =>
-    conv => lhs; unfold «window/4»
-    cases items <;> cases matched <;> rfl
-  | cons key pattern ih =>
-    cases items with
-    | nil =>
-      conv => lhs; unfold «window/4»
-      cases matched <;> rfl
-    | cons value items =>
-      conv => lhs; unfold «window/4»
-      have step := ih items (matched && relation value key)
-      cases matched <;> cases result : relation value key <;>
-        simpa [Term.list, prefixMatches, result, compatible, flag, Term.true, Term.false, Lynx.Except.andAlso] using step
-
-def positions (relation : Term → Term → Bool) (pattern : List Term) :
-    List Term → Int → List Term
-  | [], _ => []
-  | value :: rest, index =>
-    let continuing := positions relation pattern rest (index + 1)
-    if prefixMatches relation (value :: rest) pattern then .integer index :: continuing else continuing
-
-def indicesResult (results : List Term) : Term := .tuple #[.atom "ok", .tuple #[.atom "array", Term.list results]]
-
-private theorem reverse_onto (items tail : List Term) :
-    Erlang.lists.«reverse/2» (Term.list items) (Term.list tail) = .ok (Term.list (items.reverse ++ tail)) := by
-  induction items generalizing tail with
-  | nil => rfl
-  | cons value rest ih =>
-    simpa [Term.list, Erlang.lists.«reverse/2», List.reverse_cons, List.append_assoc] using ih (value :: tail)
-
-theorem indices_checks_every_offset (d : Dispatcher) (equal : Term) (relation : Term → Term → Bool)
-    (compatible : ∀ value key, d.pure equal #[value, key] = .ok (flag (relation value key)))
-    (items : List Term) (key : Term) (pattern : List Term) (index : Int) (reversed : List Term) :
-    «indices/5» d (Term.list items) (Term.list (key :: pattern)) (.integer index) (Term.list reversed) equal =
-      .ok (indicesResult (reversed.reverse ++ positions relation (key :: pattern) items index)) := by
-  induction items generalizing index reversed with
-  | nil =>
-    unfold «indices/5»
-    change (Erlang.lists.«reverse/2» (Term.list reversed) (Term.list []) >>= _) = _
-    rw [reverse_onto reversed [], Lynx.Except.ok_bind]
-    rfl
-  | cons value items ih =>
-    have checked := window_matches_prefix d equal relation compatible (value :: items) (key :: pattern) true
-    change «window/4» d (.cons value (Term.list items)) (.cons key (Term.list pattern)) (.atom "true") equal =
-      .ok (flag (prefixMatches relation (value :: items) (key :: pattern))) at checked
-    conv => lhs; unfold «indices/5»; dsimp only [Term.list]
-    rw [checked, Lynx.Except.ok_bind]
-    cases matchFound : prefixMatches relation (value :: items) (key :: pattern)
-    · simpa [positions, matchFound, flag, Term.false, «+/2_integers»] using ih (index + 1) reversed
-    · simpa [positions, matchFound, flag, Term.true, «+/2_integers», Term.list, List.reverse_cons, List.append_assoc] using
-        ih (index + 1) (.integer index :: reversed)
 
 theorem membership_uses_any_item (d : Dispatcher) (compare depth : Term) (relation : Term → Term → Bool)
     (compatible : ∀ value key, d.pure compare #[value, key, depth] = .ok (flag (relation value key)))
@@ -163,8 +98,9 @@ private theorem test_nested (depth : Nat) (left right currentDepth : Term) :
 
 theorem overlaps_law (depth : Nat) (value : Term) :
     Lynx.apply «finds_overlapping_windows:ensures/1» Erlang.program.fun_table depth value = .ok Term.true := by
-  have found := indices_checks_every_offset (testDispatch depth) equalFn exactMatch (test_equality depth)
+  have found := indices_checks_every_offset (testDispatch depth) equalFn id exactMatch (test_equality depth)
     [value,value,value] value [value] 0 []
+  simp only [List.map_id] at found
   unfold Lynx.apply «finds_overlapping_windows:ensures/1»
   simp only [Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind]
   change («indices/5» (testDispatch depth) (Term.list [value,value,value]) (Term.list [value,value])

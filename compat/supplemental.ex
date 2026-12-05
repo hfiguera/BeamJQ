@@ -2111,6 +2111,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[9_007_199_254_740_993, 9_007_199_254_740_992]]
       ),
       test(
+        "array search keeps numeric overlaps across representations and skips NaN",
+        "[1,1,(0.5+0.5),nan] | [indices([(0.5+0.5),1]), indices([nan]), index([(0.5+0.5),1]), rindex([(0.5+0.5),1])]",
+        [[[0, 1], [], 0, 1]]
+      ),
+      test(
         "array search recognizes a shared array containing NaN",
         "(0*(1e308*1e308)) as $nan | [$nan, [$nan], [$nan]] as $v | [$v | indices($nan), indices([[$nan]]), indices([$v[1]])]",
         [[[], [], [1]]]

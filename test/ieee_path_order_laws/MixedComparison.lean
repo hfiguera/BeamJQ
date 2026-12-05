@@ -147,7 +147,7 @@ def mixedOrder : NumericOrder MixedNumber where
   rank := fun value => by cases value <;> rfl
   compares := mixed_numbers_match_order
 
-private theorem fixture_conversion (value : Int) (bits : Nat) (encoded : (Float.Model.ofInt value).toBits.toNat = bits)
+theorem fixture_conversion (value : Int) (bits : Nat) (encoded : (Float.Model.ofInt value).toBits.toNat = bits)
     (finite : bits / 2 ^ 52 % 2048 < 2047) :
     Term.FiniteFloat.ofInt value = some
       ⟨bits / 2 ^ 63 != 0, ⟨bits / 2 ^ 52 % 2048, finite⟩,
@@ -169,20 +169,20 @@ private def zeroFixture : MixedNumber :=
   .bare 0 (.finite ⟨false, 0, 0⟩ (by decide +kernel) (by decide +kernel)
     (fixture_conversion _ 0 (by decide +kernel) (by decide +kernel)))
 
-private def oneFixture : MixedNumber :=
+def bareOne : MixedNumber :=
   .bare 1 (.finite ⟨false, 1023, 0⟩ (by decide +kernel) (by decide +kernel)
     (fixture_conversion _ (1023 * 2^52) (by decide +kernel) (by decide +kernel)))
 
 theorem mixed_numeric_ties_law :
     «mixed_numeric_ties_continue_to_the_next_element:ensures/0» = .ok Term.true := by
   let left := ArrayScalar.array true [.null, .array false [.number bareFixture, .number zeroFixture]]
-  let right := ArrayScalar.array false [.null, .array true [.number (.wrapped roundedFixture), .number oneFixture]]
+  let right := ArrayScalar.array false [.null, .array true [.number (.wrapped roundedFixture), .number bareOne]]
   have forward : referenceCompare mixedOrder.compare left right 0 = some .lt := by
     simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder, MixedNumber.double,
-      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
+      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, bareOne] <;> decide +kernel
   have backward : referenceCompare mixedOrder.compare right left 0 = some .gt := by
     simp [left, right, referenceCompare, referenceArray, ArrayScalar.rank, mixedOrder, mixedNumericOrder, MixedNumber.double,
-      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, oneFixture] <;> decide +kernel
+      doubleOrder, DoubleKey.ofRounding, floatOrder, compareOfLessAndEq, bareFixture, zeroFixture, bareOne] <;> decide +kernel
   have first := nested_comparison_matches mixedOrder left right 0
   have second := nested_comparison_matches mixedOrder right left 0
   rw [forward] at first

@@ -14,7 +14,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     RuntimeError
   }
 
-  alias BeamJQ.Evaluator.{ArraySearch, Extrema}
+  alias BeamJQ.Evaluator.{ArraySearch, Extrema, Matching}
 
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
@@ -47,6 +47,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&ArraySearch.seek/5, ~LEAN"partial_fixpoint")
     termination_suffix(&Extrema.scan/5, ~LEAN"partial_fixpoint")
+    termination_suffix(&Matching.indices/5, ~LEAN"partial_fixpoint")
+    termination_suffix(&Matching.window/4, ~LEAN"partial_fixpoint")
     termination_suffix(&:lists.fsplit_1/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fsplit_2/6, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&:lists.fmergel/4, ~LEAN"partial_fixpoint", recur: true)
@@ -181,6 +183,18 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
             end}},
       proof:
         ~LEAN"exact ⟨0, fun depth _ => production_search_single_integer_law depth _ _ requires⟩"
+    )
+
+    law(numeric_indices_find_overlaps_and_reject_nan(),
+      expects:
+        (
+          items = [1, 1, {:number, 1.0}, {:number, :nan}]
+
+          {Matching.indices(items, [{:number, 1.0}, 1], 0, [], &Comparison.equal_bounded/2),
+           Matching.indices(items, [{:number, :nan}], 0, [], &Comparison.equal_bounded/2)}
+        ) ===
+          {{:ok, {:array, [0, 1]}}, {:ok, {:array, []}}},
+      proof: ~LEAN"exact ⟨0, fun depth _ => numeric_indices_law depth⟩"
     )
 
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
