@@ -809,6 +809,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp conversion_cases do
     [
       test(
+        "toboolean accepts exact boolean strings and reports invalid input",
+        ~S'["true","false",true,"True"," true",null] | map(try toboolean catch .)',
+        [
+          [
+            true,
+            false,
+            true,
+            ~s/string ("True") cannot be parsed as a boolean/,
+            ~s/string (" true") cannot be parsed as a boolean/,
+            "null (null) cannot be parsed as a boolean"
+          ]
+        ]
+      ),
+      test(
         "tonumber accepts decimal text and leaves numbers alone",
         "[.[] | tonumber]",
         [[42, 3.15, -1, 0.5, -0.5, 12, 1200, 0.125, 9_007_199_254_740_993]],

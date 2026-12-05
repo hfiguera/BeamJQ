@@ -13,6 +13,23 @@ open Elixir.BeamJQ.Value
 open Elixir.BeamJQ.Number
 open Erlang.erlang
 
+theorem invalid_boolean_conversion_law (value : Term)
+    (required : «boolean_conversion_reports_the_invalid_value:requires/1» value = .ok Term.true) :
+    «boolean_conversion_reports_the_invalid_value:ensures/1» value = .ok Term.true := by
+  simp only [«boolean_conversion_reports_the_invalid_value:requires/1», Term.true,
+    Lynx.Except.andAlso_eq_true] at required
+  unfold «boolean_conversion_reports_the_invalid_value:ensures/1» «toboolean/1»
+  split
+  · have different := required.1.1
+    change Except.ok Term.false = Except.ok Term.true at different
+    simp [Term.false, Term.true] at different
+  · have different := required.1.2
+    change Except.ok Term.false = Except.ok Term.true at different
+    simp [Term.false, Term.true] at different
+  · have diagnostic := required.2
+    obtain ⟨message, built, _⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp diagnostic
+    simp [built, «=:=/2»]
+
 private theorem binary_shape (term : Term) (binary : «is_binary/1» term = .ok Term.true) :
     ∃ (bytes : ByteArray) (valid : Term.Bitstring.Valid bytes 0), term = .bitstring bytes 0 valid := by
   cases term <;> try (simp [«is_binary/1», Term.true, Term.false] at binary; done)

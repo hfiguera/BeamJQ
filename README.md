@@ -343,6 +343,8 @@ Use `--jq` and `--source` to point at an existing executable and source checkout
 
 ### Quality checks
 
+The boolean conversion laws verify that the string helper recognizes exactly `"true"` and `"false"` and sends each other value to the invalid-type diagnostic. Pinned jq also checks boolean passthrough in the evaluator and the diagnostic text. The presence laws verify that `has` on null returns false for every key.
+
 The value laws verify `type` for supported representations and count the elements of any finite array. For valid UTF-8, `length` counts the same Unicode scalars as `explode`. Plain and insertion-ordered objects count distinct binary keys, including fields with null values. Overwriting a field preserves the count. The proof cuts off the `invalid_length` diagnostic, whose translation reaches a cycle through `RuntimeError` and `Value.type/1` in Lynx 0.2.0.
 
 The value helper laws verify byte counts for arbitrary binaries, string-key presence in plain and insertion-ordered objects, and numeric magnitude for native and wrapped numbers. For finite arrays, the `has` proof checks any wrapped binary64 selector against the open interval from `-1` to `2_147_483_648`, truncates toward zero within those bounds, and verifies the lookup by index even when the slot contains null. NaN and both infinities return false. The evaluator uses a direct list walk for that lookup, avoiding the `Enum.fetch/2` translation cycle in Lynx 0.2.0. The decimal law verifies the stored sign for binary coefficients with finite approximations. The byte count proof cuts off non-binary error formatting, and the array presence proof cuts off high-precision decimal rounding and invalid-argument diagnostics.

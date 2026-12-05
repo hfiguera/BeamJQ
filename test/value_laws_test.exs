@@ -15,6 +15,25 @@ defmodule BeamJQ.ValueLawsTest do
     termination_suffix(&Value.has_index?/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
 
+    law(boolean_conversion_accepts_both_boolean_strings(),
+      expects: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}
+    )
+
+    law(boolean_conversion_reports_the_invalid_value(value),
+      requires:
+        value !== "true" and value !== "false" and
+          is_map(RuntimeError.invalid_type(value, "cannot be parsed as a boolean")),
+      expects:
+        Value.toboolean(value) ===
+          {:error, RuntimeError.invalid_type(value, "cannot be parsed as a boolean")},
+      proof: ~LEAN"exact invalid_boolean_conversion_law value requires"
+    )
+
+    law(null_has_no_fields_or_indices(key),
+      expects: Value.has(nil, key) === {:ok, false},
+      proof: ~LEAN"simp [«null_has_no_fields_or_indices:ensures/1», Elixir.BeamJQ.Value.«has/2»]"
+    )
+
     law(length_matches_exploded_scalars(codepoint),
       requires:
         is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
