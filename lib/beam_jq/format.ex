@@ -8,7 +8,6 @@ defmodule BeamJQ.Format do
   @tsv %{?\t => "\\t", ?\r => "\\r", ?\n => "\\n", ?\\ => "\\\\"}
   @csv %{?" => "\"\""}
   @shell %{?' => "'\\''"}
-  @invalid_uri ~r/%(?![0-9A-Fa-f]{2})/
   @base64_digits ~r/\A[A-Za-z0-9+\/]*\z/
 
   def run("json", value), do: {:ok, JSON.encode(value)}
@@ -52,12 +51,30 @@ defmodule BeamJQ.Format do
   end
 
   defp decode_uri(text) do
-    with false <- Regex.match?(@invalid_uri, text),
+    with true <- valid_uri_escapes?(text),
          decoded = URI.decode(text),
          true <- String.valid?(decoded) do
       {:ok, decoded}
     else
       _invalid -> type_error(text, "is not a valid uri encoding")
+    end
+  end
+
+  defp hexadecimal?(byte), do: byte in ?0..?9 or byte in ?A..?F or byte in ?a..?f
+
+  defp valid_uri_escapes?(source) do
+    case :binary.match(source, "%") do
+      :nomatch ->
+        true
+
+      {position, 1} ->
+        case source do
+          <<_::binary-size(^position), ?%, high, low, rest::binary>> ->
+            hexadecimal?(high) and hexadecimal?(low) and valid_uri_escapes?(rest)
+
+          _malformed ->
+            false
+        end
     end
   end
 

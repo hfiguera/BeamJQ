@@ -655,6 +655,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: ["aZ0~-_. +/é\0"]
       ),
       test(
+        "URI decoding rejects incomplete escapes, non-ASCII digits, and invalid UTF-8",
+        "map([try @urid])",
+        [[["é /"], ["plain"], [], [], [], [], []]],
+        inputs: [["é%20%2f", "plain", "a%20b%", "%0", "%Ｇf", "%%20", "%FF"]]
+      ),
+      test(
         "decoders handle invalid UTF-8, bad digits and unpadded base64",
         ~S'[("%FF"|try @urid catch .), ("/w=="|@base64d), ("Zh"|@base64d), ("Z"|try @base64d catch .)]',
         [

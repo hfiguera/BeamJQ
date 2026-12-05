@@ -20,7 +20,7 @@ def unreserved (byte : Int) : Bool :=
   decide ((48 ≤ byte ∧ byte ≤ 57) ∨ (97 ≤ byte ∧ byte ≤ 122) ∨
     (65 ≤ byte ∧ byte ≤ 90) ∨ byte ∈ ([126, 95, 45, 46] : List Int))
 
-private theorem range_matches (value low high : Int) :
+theorem range_matches (value low high : Int) :
     Lynx.Except.andAlso («is_integer/1» (.integer value))
       (Lynx.Except.andAlso («>=/2» (.integer value) (.integer low))
         («=</2» (.integer value) (.integer high))) =
@@ -116,7 +116,7 @@ theorem otp_percent_encodes_one_octet (depth : Nat) (byte : UInt8) :
     rfl
   · simp [truth, safe, segment_byte, escapedOctet]
 
-private theorem uri_next_byte (byte : UInt8) (bytes : List UInt8) :
+theorem uri_next_byte (byte : UInt8) (bytes : List UInt8) :
     matchInteger (uriBinary (byte :: bytes)) (.integer 8) 1 false false =
       some (.integer byte.toNat, uriBinary bytes) := matchInteger_byte byte bytes _
 
