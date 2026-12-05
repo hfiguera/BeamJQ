@@ -2,11 +2,37 @@ defmodule BeamJQ.Verification.C09LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.{Decimal, Flatten, Number, Object, RuntimeError}
+  alias BeamJQ.{Decimal, Flatten, JSON, Number, Object, RuntimeError}
 
-  alias BeamJQ.Evaluator.FlattenWorklist
+  alias BeamJQ.Evaluator.{ErrorHandler, FlattenWorklist}
 
   @compile {:no_warn_undefined, {FlattenWorklist, :descend, 3}}
+  laws "flatten negative depth errors" do
+    cutoff(&JSON.encode/1)
+
+    law(negative_depth_message_has_the_public_catch_payload(),
+      expects:
+        (
+          message = "flatten depth must not be negative"
+          error = RuntimeError.from_value(message)
+
+          error === %RuntimeError{message: message, payload: {:value, message}} and
+            RuntimeError.catch_value(error) === message
+        ),
+      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    )
+
+    law(literal_negative_depth_error_is_uncaught(),
+      expects:
+        (
+          message = "flatten depth must not be negative"
+          error = RuntimeError.from_value(message)
+          ErrorHandler.route(error, [], [nil]) === :uncaught
+        ),
+      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    )
+  end
+
   laws "flatten leaves objects intact within arrays" do
     termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
 

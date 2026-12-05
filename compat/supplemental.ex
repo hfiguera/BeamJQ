@@ -3047,6 +3047,25 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "flatten catch receives the negative depth message before the scalar input error",
+        "[try flatten(-1) catch {message:.}, try flatten(0) catch {message:.}]",
+        [
+          [
+            %{"message" => "flatten depth must not be negative"},
+            %{"message" => "Cannot iterate over null (null)"}
+          ]
+        ],
+        inputs: [nil]
+      ),
+      test(
+        "uncaught negative flatten depth emits its diagnostic",
+        "flatten(-1)",
+        [],
+        inputs: [[1]],
+        status: 5,
+        stderr: "jq: error (at <stdin>:1): flatten depth must not be negative\n"
+      ),
+      test(
         "flatten rejects scalar inputs with the iteration error",
         "try flatten catch .",
         ["Cannot iterate over number (3)", "Cannot iterate over null (null)"],
