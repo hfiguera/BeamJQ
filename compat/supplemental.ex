@@ -554,6 +554,21 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "truncate_stream drops short paths and retains closing and empty-container events",
+        ~S'1 | [truncate_stream(([[],0],[["a"]],[["a",0],[]],[["a",1]],[["a",2],{}]))]',
+        [[[[0], []], [[1]], [[2], %{}]]]
+      ),
+      test(
+        "truncate_stream propagates invalid path shape errors",
+        ~S'1 | try [truncate_stream(([[1,2],0], [true,0]))] catch .',
+        ["boolean (true) has no length"]
+      ),
+      test(
+        "root leaves, incomplete paths, and null generator input follow stream conventions",
+        ~S'[[null|tostream], [[]|tostream], [{}|tostream], [fromstream([["a"],1])], (0 | [truncate_stream([[0],.])])]',
+        [[[[[], nil]], [[[], []]], [[[], %{}]], [], [[[0], nil]]]]
+      ),
+      test(
         "SQL-style filters index rows and join generators on their keys",
         ~S'[{id:1,x:"a"},{id:2,x:"b"}] | INDEX(.id) as $index | [JOIN($index; (2,3); tostring), IN(.[]; {id:2,x:"b"})]',
         [[[2, %{"id" => 2, "x" => "b"}], [3, nil], true]]

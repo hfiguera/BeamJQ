@@ -64,6 +64,20 @@ defmodule BeamJQ.Resolver do
   def membership_filter(left, right),
     do: {:quantify, true, {:binary, :eq, left, right}, :identity}
 
+  def truncate_stream_filter(stream, count_slot, entry_slot) do
+    count = {:variable, count_slot}
+    entry = {:variable, entry_slot}
+    zero = {:decimal, "0", 0, false, 0}
+    path = {:index, :identity, {:literal, zero}, false}
+    entry_path = {:index, entry, {:literal, zero}, false}
+    has_suffix = {:binary, :gt, {:pipe, path, :length}, count}
+    bounds = {:object, [{{:literal, "start"}, count}, {{:literal, "end"}, {:literal, nil}}]}
+    suffix = {:index, entry_path, bounds, false}
+    rebase = {:setpath, {:literal, {:array, [zero]}}, suffix}
+    truncate = {:bind, entry_slot, :identity, {:conditional, has_suffix, rebase, :empty}}
+    {:bind, count_slot, :identity, {:pipe, {:literal, nil}, {:pipe, stream, truncate}}}
+  end
+
   @builtins %{
     {"all", 0} => {:quantify, false, :iterate, :identity},
     {"any", 0} => {:quantify, true, :iterate, :identity},
@@ -506,6 +520,12 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"IN", 2}, arguments) do
     lower_library(arguments, fn [source, target] -> membership_filter(source, target) end)
+  end
+
+  defp resolve_builtin({"truncate_stream", 1}, arguments) do
+    lower_library(arguments, fn [stream] ->
+      truncate_stream_filter(stream, make_ref(), make_ref())
+    end)
   end
 
   defp resolve_builtin(signature, arguments) do
