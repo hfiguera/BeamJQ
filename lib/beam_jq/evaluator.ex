@@ -1178,15 +1178,14 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp assign_path(root, path, {:update, update, context}, deletions, state) do
-    case Path.get(root, path) do
-      {:ok, current} ->
-        # Take the first update result and keep the shared cursor for the next path.
-        scan = isolate(update, current, [], state, context)
-        Assignment.update(scan, root, path, deletions, &advance/1, &Path.set/3)
-
-      {:error, _} = error ->
-        {error, state.source}
-    end
+    Assignment.update_path(
+      root,
+      path,
+      deletions,
+      state.source,
+      &isolate(update, &1, [], state, context),
+      &advance/1
+    )
   end
 
   defp in_scope(filter, current, pipeline, scope, state) do

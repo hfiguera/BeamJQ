@@ -13,31 +13,31 @@ open Elixir.BeamJQ.Evaluator.Assignment
 open Elixir.BeamJQ.Path
 open Erlang.erlang
 
-def literalSource (targets : List Term) (unread : Term) : Term :=
+def batchSource (targets : List Term) (unread : Term) : Term :=
   .tuple #[.list targets, unread]
 
 def sourceBinding (targets : List Term) (unread : Term) : Term × Term :=
-  (.atom "source", literalSource targets unread)
+  (.atom "source", batchSource targets unread)
 
-def literalScan (targets : List Term) (unread : Term) (history : List (Term × Term) := []) : Term :=
+def batchScan (targets : List Term) (unread : Term) (history : List (Term × Term) := []) : Term :=
   .map (sourceBinding targets unread :: history)
 
-private theorem set_scan_source (before after : List Term) (unread : Term) (history : List (Term × Term)) :
-    Erlang.maps.«update/3» (.atom "source") (literalSource after unread) (literalScan before unread history) =
-      .ok (literalScan after unread (sourceBinding before unread :: history)) := by
-  simp [literalScan, sourceBinding, Erlang.maps.«update/3»]
+theorem set_scan_source (before after : List Term) (unread : Term) (history : List (Term × Term)) :
+    Erlang.maps.«update/3» (.atom "source") (batchSource after unread) (batchScan before unread history) =
+      .ok (batchScan after unread (sourceBinding before unread :: history)) := by
+  simp [batchScan, sourceBinding, Erlang.maps.«update/3»]
 
-private theorem scan_is_map (targets : List Term) (unread : Term) (history : List (Term × Term)) :
-    «is_map/1» (literalScan targets unread history) = .ok Term.true := rfl
+theorem scan_is_map (targets : List Term) (unread : Term) (history : List (Term × Term)) :
+    «is_map/1» (batchScan targets unread history) = .ok Term.true := rfl
 
 def literalWrite (value : Term) : Term := .tuple #[.atom "assign", value]
 def finishedBatch (root deletions unread : Term) : Term :=
-  .tuple #[.tuple #[.atom "ok", root, deletions], literalSource [] unread]
+  .tuple #[.tuple #[.atom "ok", root, deletions], batchSource [] unread]
 
 def failedBatch (error : Term) (remaining : List Term) (unread : Term) : Term :=
-  .tuple #[.tuple #[.atom "error", error], literalSource remaining unread]
+  .tuple #[.tuple #[.atom "error", error], batchSource remaining unread]
 
-def readLiteralTarget : Term := .function false "Elixir.BeamJQ.PathLawsTest" "next_literal_target" 1 #[]
+def readBatchTarget : Term := .function false "Elixir.BeamJQ.PathLawsTest" "next_batch_target" 1 #[]
 def editLiteralTarget : Term := .function false "Elixir.BeamJQ.PathLawsTest" "write_literal_target" 5 #[]
 
 inductive LiteralBatch (value deletions unread : Term) : Term → List Term → Term → Prop
@@ -50,29 +50,29 @@ inductive LiteralBatch (value deletions unread : Term) : Term → List Term → 
       (written : «set/3» root path value = .ok (.tuple #[.atom "error", error])) :
       LiteralBatch value deletions unread root (path :: rest) (failedBatch error rest unread)
 
-private theorem read_target (depth : Nat) (targets : List Term) (unread : Term) (history : List (Term × Term)) :
-    (Dispatcher.ofTable Erlang.program.fun_table depth).pure readLiteralTarget #[literalScan targets unread history] =
+theorem read_target (depth : Nat) (targets : List Term) (unread : Term) (history : List (Term × Term)) :
+    (Dispatcher.ofTable Erlang.program.fun_table depth).pure readBatchTarget #[batchScan targets unread history] =
       .ok (match targets with
-        | [] => .tuple #[.atom "halt", literalScan [] unread history]
+        | [] => .tuple #[.atom "halt", batchScan [] unread history]
         | path :: rest => .tuple #[.list [.tuple #[.atom "value", path]],
-            literalScan rest unread (sourceBinding (path :: rest) unread :: history)]) := by
-  unfold readLiteralTarget
-  rw [Erlang.program.«Elixir.BeamJQ.PathLawsTest:next_literal_target/1».pure]
+            batchScan rest unread (sourceBinding (path :: rest) unread :: history)]) := by
+  unfold readBatchTarget
+  rw [Erlang.program.«Elixir.BeamJQ.PathLawsTest:next_batch_target/1».pure]
   cases targets with
   | nil => rfl
   | cons path rest =>
-    unfold «next_literal_target/1»
-    change (Erlang.maps.«update/3» (.atom "source") (literalSource rest unread)
-      (literalScan (path :: rest) unread history) >>= _) = _
+    unfold «next_batch_target/1»
+    change (Erlang.maps.«update/3» (.atom "source") (batchSource rest unread)
+      (batchScan (path :: rest) unread history) >>= _) = _
     rw [set_scan_source]
     rfl
 
 private theorem edit_target (depth : Nat) (root path value deletions unread : Term)
     (remaining : List Term) (history : List (Term × Term)) :
     (Dispatcher.ofTable Erlang.program.fun_table (depth + 1)).pure editLiteralTarget
-      #[root, path, literalWrite value, deletions, literalScan remaining unread history] =
+      #[root, path, literalWrite value, deletions, batchScan remaining unread history] =
       «write_literal/5» (Dispatcher.ofTable Erlang.program.fun_table depth) root path value deletions
-        (literalSource remaining unread) := by
+        (batchSource remaining unread) := by
   unfold editLiteralTarget
   rw [Erlang.program.«Elixir.BeamJQ.PathLawsTest:write_literal_target/5».pure]
   rfl
@@ -92,7 +92,7 @@ theorem literal_batch_follows_target_order (depth : Nat) {value deletions unread
     {targets : List Term} {result : Term} (steps : LiteralBatch value deletions unread root targets result)
     (history : List (Term × Term)) :
     «apply_paths/6» (Dispatcher.ofTable Erlang.program.fun_table (depth + 1))
-      (literalScan targets unread history) root (literalWrite value) deletions readLiteralTarget editLiteralTarget =
+      (batchScan targets unread history) root (literalWrite value) deletions readBatchTarget editLiteralTarget =
       .ok result := by
   induction steps generalizing history with
   | halt root =>
@@ -113,7 +113,7 @@ theorem literal_batch_follows_target_order (depth : Nat) {value deletions unread
 
 def singletonPath (index : Int) : Term := .list [.integer index]
 
-private theorem set_array_slot (items : List Term) (index : Int) (value : Term)
+theorem set_array_slot (items : List Term) (index : Int) (value : Term)
     (normalized : «index/1» (.integer index) = .ok (.integer index))
     (lower : 0 ≤ arraySlot index items.length) (upper : arraySlot index items.length ≤ 536870911) :
     «set/3» (arrayTerm (.list items)) (singletonPath index) value =
@@ -154,8 +154,8 @@ theorem literal_array_batch_law (first second third fourth value unread : Term) 
   | succ depth =>
     unfold Lynx.apply «literal_assignment_visits_multiple_array_targets:ensures/6»
     change («apply_paths/6» (Dispatcher.ofTable Erlang.program.fun_table (depth + 1))
-      (literalScan targets unread) (encode original) (literalWrite value) .nil readLiteralTarget editLiteralTarget >>= _) = _
+      (batchScan targets unread) (encode original) (literalWrite value) .nil readBatchTarget editLiteralTarget >>= _) = _
     rw [literal_batch_follows_target_order depth batch [], Lynx.Except.ok_bind]
-    simp [finishedBatch, literalSource, encode, final, arrayTerm, «=:=/2»]
+    simp [finishedBatch, batchSource, encode, final, arrayTerm, «=:=/2»]
 
 end Elixir.BeamJQ.PathLawsTest

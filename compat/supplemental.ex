@@ -4984,6 +4984,12 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp update_assignment_cases do
     [
       test(
+        "an aliased update reads the earlier write before applying deferred deletions",
+        ~S'((.[0], .[1], .[-2]) |= (if . == "first" then empty elif . == "second" then input else . end)), [inputs]',
+        [["new", "third"], ["unread"]],
+        inputs: [["first", "second", "third"], "new", "unread"]
+      ),
+      test(
         "a mixed-path update writes the first input and leaves the next value unread",
         "(.rows[-1].status |= (input,input)), [inputs]",
         [%{"rows" => [%{"status" => "keep"}, %{"status" => "new"}]}, ["unread"]],

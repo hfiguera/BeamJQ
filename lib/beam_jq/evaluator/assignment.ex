@@ -40,6 +40,13 @@ defmodule BeamJQ.Evaluator.Assignment do
     |> finish_update(root, path, deletions, put)
   end
 
+  def update_path(root, path, deletions, source, prepare, advance) do
+    case Path.get(root, path) do
+      {:ok, current} -> update(prepare.(current), root, path, deletions, advance, &Path.set/3)
+      {:error, _} = error -> {error, source}
+    end
+  end
+
   def write_literal(root, path, value, deletions, source) do
     write(root, path, value, deletions, source, &Path.set/3)
   end

@@ -67,10 +67,30 @@ defmodule BeamJQ.PathLawsTest do
           {:array, [first, second, third, fourth]},
           {:assign, value},
           [],
-          &next_literal_target/1,
+          &next_batch_target/1,
           &write_literal_target/5
         ) === {{:ok, {:array, [value, second, value, fourth]}, []}, {[], source}},
       proof: ~LEAN"exact literal_array_batch_law first second third fourth value source"
+    )
+
+    law(
+      update_assignment_defers_deletion_and_reads_the_changed_root(
+        first,
+        second,
+        third,
+        value,
+        source
+      ),
+      expects:
+        Assignment.apply_paths(
+          %{source: {[{[0], :halt}, {[1], [{:value, value}]}, {[-2], :current}], source}},
+          {:array, [first, second, third]},
+          :update,
+          [],
+          &next_batch_target/1,
+          &update_observed_target/5
+        ) === {{:ok, {:array, [first, value, third]}, [[0]]}, {[], source}},
+      proof: ~LEAN"exact observed_update_batch_law first second third value source"
     )
 
     law(preserves_sibling(root, common_path, key, rest, sibling, value),
@@ -101,15 +121,29 @@ defmodule BeamJQ.PathLawsTest do
 
   defp observation(result), do: result
 
-  defp next_literal_target(%{source: {[], _unread}} = scan), do: {:halt, scan}
+  defp next_batch_target(%{source: {[], _unread}} = scan), do: {:halt, scan}
 
-  defp next_literal_target(%{source: {[path | rest], unread}} = scan) do
+  defp next_batch_target(%{source: {[path | rest], unread}} = scan) do
     {[{:value, path}], %{scan | source: {rest, unread}}}
   end
 
   defp write_literal_target(root, path, {:assign, value}, deletions, %{source: source}) do
     Assignment.write_literal(root, path, value, deletions, source)
   end
+
+  defp update_observed_target(root, {path, output}, :update, deletions, %{source: source}) do
+    Assignment.update_path(
+      root,
+      path,
+      deletions,
+      source,
+      &{observed_output(output, &1), %{source: source}},
+      &observation/1
+    )
+  end
+
+  defp observed_output(:current, current), do: [{:value, current}]
+  defp observed_output(output, _current), do: output
 
   test "mixed path laws admit array growth and negative indices" do
     row = %Object{fields: %{"id" => 1, "name" => "old"}, reverse_keys: ["name", "id"]}
