@@ -188,10 +188,18 @@ def wrappedFloat (value : Term.FiniteFloat) : Term :=
 def floatOrder (left right : Term.FiniteFloat) : Ordering :=
   compareOfLessAndEq left.toRat right.toRat
 
-private theorem wrapped_float_double (value : Term.FiniteFloat) :
+theorem wrapped_float_double (value : Term.FiniteFloat) :
     Elixir.BeamJQ.Number.«double/1» (wrappedFloat value) = .ok (.float value) := by
   unfold Elixir.BeamJQ.Number.«double/1» wrappedFloat
   rfl
+
+theorem finite_float_values_order (left right : Term.FiniteFloat) :
+    Elixir.BeamJQ.Number.«order/2» (.float left) (.float right) =
+      .ok (orderTerm (floatOrder left right)) := by
+  unfold Elixir.BeamJQ.Number.«order/2»
+  cases ordered : floatOrder left right <;>
+    simp [«==/2», «</2», Term.compare_floats, ← show floatOrder left right =
+      compareOfLessAndEq left.toRat right.toRat from rfl, ordered, orderTerm, Term.true, Term.false]
 
 theorem wrapped_floats_compare (left right : Term.FiniteFloat) :
     Elixir.BeamJQ.Number.«compare/2» (wrappedFloat left) (wrappedFloat right) =
@@ -201,10 +209,7 @@ theorem wrapped_floats_compare (left right : Term.FiniteFloat) :
     Elixir.BeamJQ.Number.«double/1» (wrappedFloat right) >>= fun b =>
       Elixir.BeamJQ.Number.«order/2» a b) = _
   rw [wrapped_float_double, Lynx.Except.ok_bind, wrapped_float_double, Lynx.Except.ok_bind]
-  unfold Elixir.BeamJQ.Number.«order/2»
-  cases ordered : floatOrder left right <;>
-    simp [«==/2», «</2», Term.compare_floats, ← show floatOrder left right =
-      compareOfLessAndEq left.toRat right.toRat from rfl, ordered, orderTerm, Term.true, Term.false]
+  exact finite_float_values_order left right
 
 def wrappedFloatOrder : NumericOrder Term.FiniteFloat where
   encode := wrappedFloat

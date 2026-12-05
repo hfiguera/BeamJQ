@@ -99,6 +99,19 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact nested_wrapped_floats_law left right requires"
     )
 
+    law(mixed_numeric_ties_continue_to_the_next_element(),
+      expects:
+        Comparison.compare_bounded(
+          {:array, [nil, [9_007_199_254_740_993, 0]]},
+          [nil, {:array, [{:number, 9_007_199_254_740_992.0}, 1]}]
+        ) === :lt and
+          Comparison.compare_bounded(
+            [nil, {:array, [{:number, 9_007_199_254_740_992.0}, 1]}],
+            {:array, [nil, [9_007_199_254_740_993, 0]]}
+          ) === :gt,
+      proof: ~LEAN"exact mixed_numeric_ties_law"
+    )
+
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
       expects:
         :lists.sort(&key_before?/2, [{2, first}, {1, second}, {2, third}, {1, fourth}]) ===

@@ -5825,6 +5825,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp comparison_cases do
     [
       test(
+        "a mixed integer and computed-number tie defers to the next nested array element",
+        "[[null,[9007199254740993,0]] < [null,[9007199254740992+0,1]], [null,[9007199254740992+0,0]] < [null,[9007199254740993,1]], [null,[9007199254740993]] > [null,[9007199254740992]], [null,[-9007199254740993]] >= [null,[-9007199254740992+0]]]",
+        [[true, true, true, true]]
+      ),
+      test(
         "nested arrays compare computed binary64 numbers, including signed zeros",
         "[[false,[5/2,100]] < [false,[7/2,0]], [true,[1/2]] < [true,[1/2,0]], [null,[-1/infinite,5/2]] <= [null,[1/infinite,5/2]], [null,[5/2,1,999]] > [null,[5/2,0,1000]]]",
         [[true, true, true, true]]
