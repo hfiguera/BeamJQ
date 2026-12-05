@@ -98,10 +98,11 @@ defmodule BeamJQ.Decimal do
   end
 
   defp parse_double(digits, exponent, negative?) do
-    case Float.parse(sign_prefix(negative?) <> digits <> "e" <> Integer.to_string(exponent)) do
-      {value, ""} -> value
-      :error -> infinity_value(negative?)
-    end
+    :erlang.binary_to_float(
+      sign_prefix(negative?) <> digits <> ".0e" <> Integer.to_string(exponent)
+    )
+  catch
+    :error, :badarg -> infinity_value(negative?)
   end
 
   def from_float(value), do: new(:erlang.float_to_binary(value, [:short]), value)

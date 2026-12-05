@@ -925,6 +925,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "decimal conversion distinguishes finite values from a signed overflow near binary64's maximum",
+        "[.[] | tonumber | [isinfinite, (. * 1 | tostring)]]",
+        [
+          [
+            [false, "1.7976931348623157e+308"],
+            [true, "1.7976931348623157e+308"],
+            [true, "-1.7976931348623157e+308"],
+            [false, "-1e-323"],
+            [false, "5e-324"]
+          ]
+        ],
+        inputs: [
+          [
+            "17976931348623157e292",
+            "17976931348623159e292",
+            "-17976931348623159e292",
+            "-123e-325",
+            "5e-324"
+          ]
+        ]
+      ),
+      test(
         "tonumber accepts case-insensitive infinities and NaN without a nonzero payload",
         "[.[] | tonumber | [type, tostring]]",
         [

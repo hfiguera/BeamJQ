@@ -8,7 +8,6 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
     postlude("decimal_comparison_laws")
     cutoff(&Decimal.new/2)
     cutoff(&Decimal.from_float/1)
-    cutoff(&Decimal.parse_double/3)
     termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
 
@@ -48,6 +47,14 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
          Decimal.arithmetic_value({:decimal, "10000000000000012501", exponent, true, cache})} ===
           {0.0, -0.0},
       proof: ~LEAN"exact rounded_underflow_law exponent cache requires"
+    )
+
+    law(rounded_decimal_converts_to_nearest_binary64(cache),
+      expects:
+        {Decimal.arithmetic_value({:decimal, "10000000000000012501", -19, false, cache}),
+         Decimal.arithmetic_value({:decimal, "10000000000000012501", -19, true, cache})} ===
+          {1.0000000000000013, -1.0000000000000013},
+      proof: ~LEAN"exact rounded_binary64_law cache"
     )
   end
 end

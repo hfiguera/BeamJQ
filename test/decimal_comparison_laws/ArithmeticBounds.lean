@@ -14,10 +14,10 @@ open Elixir.BeamJQ.Decimal Erlang.erlang
 
 set_option maxRecDepth 4096
 
-private def keptBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 50]
-private def sourceBytes : List UInt8 := keptBytes ++ [53, 48, 49]
-private def roundedBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 51]
-private def signTerm (negative : Bool) : Term := if negative then Term.true else Term.false
+def keptBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 50]
+def sourceBytes : List UInt8 := keptBytes ++ [53, 48, 49]
+def roundedBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 51]
+def signTerm (negative : Bool) : Term := if negative then Term.true else Term.false
 
 private theorem encode_decimal_bytes (n : Nat) (bytes : List UInt8) (digitsAgree : decimalBytes n = bytes) :
     «integer_to_binary/1» (.integer n) = .ok (coefficient bytes) := by
@@ -30,7 +30,7 @@ private theorem encode_decimal_bytes (n : Nat) (bytes : List UInt8) (digitsAgree
       Term.bitstring left 0 va = Term.bitstring right 0 vb := by subst right; rfl
   exact congrArg Except.ok (binary_eq _ _ _ _ same)
 
-private theorem rounded_decimal_uses_shifted_exponent (exponent : Int) (negative : Bool) (cache : Term) :
+theorem rounded_decimal_uses_shifted_exponent (exponent : Int) (negative : Bool) (cache : Term) :
     «arithmetic_value/1» (cachedDecimal sourceBytes exponent negative cache) =
       «storage_value/3» (coefficient roundedBytes) (.integer (exponent + 3)) (signTerm negative) := by
   have count : «byte_size/1» (coefficient sourceBytes) = .ok (.integer 20) := rfl
@@ -71,7 +71,7 @@ private theorem rounded_decimal_uses_shifted_exponent (exponent : Int) (negative
   rw [encoded]
   rfl
 
-private theorem storage_value_checks_adjusted_exponent (digits : List UInt8) (exponent : Int) (sign : Term)
+theorem storage_value_checks_adjusted_exponent (digits : List UInt8) (exponent : Int) (sign : Term)
     (notInteger : exponent ≠ 0) :
     «storage_value/3» (coefficient digits) (.integer exponent) sign =
       if (digits.length : Int) + exponent - 1 > 308 then «infinity_value/1» sign
