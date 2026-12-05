@@ -85,6 +85,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [1, 2]
       ),
       test(
+        "input filename becomes available when a read reaches EOF on an empty input",
+        "[input_filename,input_line_number], [inputs], [input_filename,input_line_number]",
+        [[nil, 0], [], ["<stdin>", 0]],
+        null_input: true,
+        inputs: []
+      ),
+      test(
+        "source locations report the line for each token",
+        "[\n $__loc__,\n $__loc__\n]",
+        [[%{"file" => "<top-level>", "line" => 2}, %{"file" => "<top-level>", "line" => 3}]]
+      ),
+      test(
         "halt stops collectors and all remaining input values",
         ~S'1,[2,try halt catch "caught"],3',
         [1],

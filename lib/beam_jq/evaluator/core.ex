@@ -52,6 +52,14 @@ defmodule BeamJQ.Evaluator.Core do
   def stop_with_error(%BeamJQ.RuntimeError{} = error, status, state),
     do: stop({:halt_error, %{error | exit_status: status}}, state)
 
+  def input_metadata(:input_filename, _filename, _count, {:unopened, _values}), do: nil
+  def input_metadata(:input_filename, filename, _count, _source), do: filename
+  def input_metadata(:input_line_number, _filename, count, _source), do: {:number, count}
+
+  def report_action(callback, value) do
+    if truthy?(callback), do: {:report, callback, value}, else: {:emit, value}
+  end
+
   def range_finished?(current, bound, :unit), do: Number.double_gte?(current, bound)
 
   def range_finished?(current, bound, {direction, _step}),

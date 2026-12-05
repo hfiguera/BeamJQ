@@ -147,17 +147,22 @@ defmodule BeamJQ.Evaluator do
     emit_changed(Object.put(%Object{}, "__jq", {:number, number}), pipeline, state)
   end
 
-  defp evaluate(:input_filename, _current, pipeline, state) do
-    filename = if :atomics.get(state.counters, 2) > 0, do: state.input_filename
-    emit_changed(filename, pipeline, state)
+  defp evaluate(metadata, _current, pipeline, state)
+       when metadata in [:input_filename, :input_line_number] do
+    count = :atomics.get(state.counters, 2)
+    value = Core.input_metadata(metadata, state.input_filename, count, state.source)
+    emit_changed(value, pipeline, state)
   end
 
-  defp evaluate(:input_line_number, _current, pipeline, state),
-    do: emit_changed({:number, :atomics.get(state.counters, 2)}, pipeline, state)
-
   defp evaluate({:report, channel}, current, pipeline, state) do
-    if callback = Map.fetch!(state.callbacks, channel), do: callback.(to_value(current))
-    emit(current, pipeline, state)
+    case Core.report_action(Map.fetch!(state.callbacks, channel), current) do
+      {:emit, value} ->
+        emit(value, pipeline, state)
+
+      {:report, callback, value} ->
+        callback.(to_value(value))
+        emit(value, pipeline, state)
+    end
   end
 
   defp evaluate({:halt_error, code}, current, pipeline, state) do
