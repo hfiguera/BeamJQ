@@ -21,12 +21,12 @@ private def SplitNext (d : Dispatcher) (valid : Term → Prop) (r saved : Relati
     (y x cmp rest run runs pending out : Term) : Prop :=
   valid pending → SplitRun d valid r saved y x cmp rest run runs out
 
-private theorem ready_cons {valid : Term → Prop} {r : Relation} {head tail : Term}
+theorem ready_cons {valid : Term → Prop} {r : Relation} {head tail : Term}
     (element : valid head) (following : Run valid r tail) (boundary : edge r (.cons head .nil) tail) :
     Run valid r (.cons head tail) :=
   ⟨element, following, boundary⟩
 
-private theorem ready_nil (valid : Term → Prop) (r : Relation) : Run valid r .nil := trivial
+theorem ready_nil (valid : Term → Prop) (r : Relation) : Run valid r .nil := trivial
 
 -- The ascending splitter stores each completed run in descending order,
 -- and conversely for the descending splitter. Track the two current heads

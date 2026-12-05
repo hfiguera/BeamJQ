@@ -61,7 +61,7 @@ defmodule BeamJQ.Ordering do
     :equality_too_deep -> {:error, RuntimeError.equality_too_deep()}
   end
 
-  # Enum.sort/2 preserves the original order for equal keys with this comparator.
+  # The OTP sorter preserves original order when the comparator treats tied keys as ordered.
   defp in_order?({left, _}, {right, _}) do
     case Comparison.compare_bounded(left, right) do
       :too_deep -> throw(:comparison_too_deep)

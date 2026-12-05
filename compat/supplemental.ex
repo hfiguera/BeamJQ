@@ -3123,6 +3123,33 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp group_by_cases do
     [
       test(
+        "sort, group, and unique preserve ties across multiple runs",
+        "[(sort_by(.[0]) | map(.[1])), (group_by(.[0]) | map(map(.[1]))), (unique_by(.[0]) | map(.[1]))]",
+        [
+          [
+            [3, 4, 7, 11, 1, 5, 9, 0, 2, 6, 8, 10],
+            [[3, 4, 7, 11], [1, 5, 9], [0, 2, 6, 8, 10]],
+            [3, 1, 0]
+          ]
+        ],
+        inputs: [
+          [
+            [3, 0],
+            [2, 1],
+            [3, 2],
+            [1, 3],
+            [1, 4],
+            [2, 5],
+            [3, 6],
+            [1, 7],
+            [3, 8],
+            [2, 9],
+            [3, 10],
+            [1, 11]
+          ]
+        ]
+      ),
+      test(
         "sort, group, and unique preserve the order of interleaved tied keys",
         "[(sort_by(.k)|map(.id)),(group_by(.k)|map(map(.id))),(unique_by(.k)|map(.id))]",
         [[["b", "d", "a", "c"], [["b", "d"], ["a", "c"]], ["b", "a"]]],
