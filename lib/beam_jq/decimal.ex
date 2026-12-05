@@ -81,11 +81,7 @@ defmodule BeamJQ.Decimal do
 
   defp valid_power?(<<marker, rest::binary>>) when marker in [?e, ?E] do
     {_, unsigned} = sign(rest)
-
-    case required_digit_tail(unsigned) do
-      "" -> true
-      _ -> false
-    end
+    match?("", required_digit_tail(unsigned))
   end
 
   defp valid_power?(_source), do: false
