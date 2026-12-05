@@ -375,6 +375,8 @@ For arbitrary finite binary64 operands, addition, subtraction, multiplication, a
 
 The numeric predicate laws verify that `isnormal` is true for a wrapped finite binary64 value exactly when its encoded exponent is nonzero, regardless of sign. All wrapped finite values return false for `isinfinite` and `isnan`. Both infinities satisfy only `isinfinite`, and NaN satisfies only `isnan` among these three predicates. The proof starts from the wrapped value. Pinned jq checks also exercise conversion of decimal literals around the normal boundary.
 
+The operator laws verify that adding any value to null returns that value, adding binary strings concatenates their bytes, and adding two tagged arrays concatenates their elements in order. They also cover mixed raw and tagged array examples. Negation changes only the sign bit of a wrapped finite binary64 value, including either signed zero. It exchanges the two infinities and preserves NaN.
+
 The array collector proof covers any finite sequence of events returned by its evaluator callback. On success it returns every value in order, including an empty array when the body emits nothing. On an error it discards the partial array and returns the error with the callback's final state.
 
 The error routing proof verifies that `try` uses the first active handler in the failing continuation. It restores that handler's saved context and discards pending work up to its boundary. A suspended handler outside the failing continuation cannot catch the error. The production router passes an explicit error payload through unchanged, including null, false, arrays, and objects. Errors with only a diagnostic supply the message to the catch handler.

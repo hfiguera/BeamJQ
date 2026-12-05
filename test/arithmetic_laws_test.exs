@@ -67,6 +67,44 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact nth_counter_law index requires"
     )
 
+    law(adding_to_null_preserves_any_value(value),
+      expects: Operators.binary(:add, nil, value) === {:ok, value},
+      proof: ~LEAN"exact null_addition_law value"
+    )
+
+    law(addition_concatenates_binary_strings(left, right),
+      requires: is_binary(left) and is_binary(right),
+      expects: Operators.binary(:add, left, right) === {:ok, left <> right},
+      proof: ~LEAN"exact binary_concatenation_law left right requires"
+    )
+
+    law(addition_concatenates_raw_and_tagged_arrays(),
+      expects:
+        {Operators.binary(:add, [1], {:array, [2]}), Operators.binary(:add, {:array, [3]}, [4])} ===
+          {{:ok, {:array, [1, 2]}}, {:ok, {:array, [3, 4]}}},
+      proof: ~LEAN"exact ⟨0, fun _ _ => by rfl⟩"
+    )
+
+    law(negation_flips_wrapped_float_sign(value),
+      requires: is_float(value),
+      expects:
+        case Number.negate({:number, value}) do
+          {:number, result} -> <<result::float>> === <<-value::float>>
+        end,
+      proof: ~LEAN"exact finite_negation_law value requires"
+    )
+
+    law(negation_exchanges_infinities_and_keeps_nan(),
+      expects:
+        {Number.negate({:number, :negative_infinity}),
+         Number.negate({:number, :positive_infinity}), Number.negate({:number, :nan})} ===
+          {{:number, :positive_infinity}, {:number, :negative_infinity}, {:number, :nan}},
+      proof: ~LEAN"""
+      simp [«negation_exchanges_infinities_and_keeps_nan:ensures/0», Elixir.BeamJQ.Number.«negate/1»,
+        Elixir.BeamJQ.Number.«double/1».eq_def, Elixir.BeamJQ.Number.«opposite/1»]
+      """
+    )
+
     law(infinity_arithmetic(),
       expects:
         Number.binary(:add, {:number, :positive_infinity}, {:number, :negative_infinity}) ===

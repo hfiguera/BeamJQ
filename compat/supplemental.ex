@@ -5772,6 +5772,11 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp arithmetic_cases do
     [
       test(
+        "value addition and computed negation preserve jq representations",
+        ~S'[("e"+null), (null+["x"]), ("é"+"💡"), ([1,null]+[false,2]), ((0.0+0.0)|-.|tostring), ((-0.0+(-0.0))|-.|tostring), ((0*infinite)|-.|isnan), (infinite|-.|.<0)]',
+        [["e", ["x"], "é💡", [1, nil, false, 2], "-0", "-0", true, true]]
+      ),
+      test(
         "binary operand cross products finish each left run before resuming the right",
         "((input, input) - (input, input)), [inputs]",
         [2, 7, 6, 16, [40]],
