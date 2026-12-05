@@ -51,8 +51,10 @@ defmodule BeamJQ.Pattern do
 
   defp bind_field({key, pattern}, parent, bindings, captured, resolve) do
     with {:ok, key} <- resolve.(key) do
-      source = {:pipe, {:variable, parent}, {:index, :identity, key, false}}
-      bind(pattern, source, bindings, captured, resolve)
+      bind(pattern, field_source(parent, key), bindings, captured, resolve)
     end
   end
+
+  defp field_source(parent, key),
+    do: {:pipe, {:variable, parent}, {:index, :identity, key, false}}
 end
