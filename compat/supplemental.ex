@@ -858,6 +858,14 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [[42, 3.15, "-001", "+.5", "-.5", "12.", "12.e+2", "1.25E-1", "9007199254740993"]]
       ),
       test(
+        "tonumber normalizes exponent padding before applying decimal limits",
+        "[.[] | tonumber | tostring]",
+        [["-123450.0", "1.7976931348623157e+308", "0E-1147483646", "-0.00"]],
+        inputs: [
+          ["-000123.4500E+00000000000003", "1e+000000001999999999", "0e-10000000000", "-00.00E0"]
+        ]
+      ),
+      test(
         "tonumber preserves significant digits, decimal scale, and signed zero for tostring",
         "[.[] | tonumber | tostring]",
         [

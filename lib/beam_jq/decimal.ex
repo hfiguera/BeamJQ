@@ -30,17 +30,16 @@ defmodule BeamJQ.Decimal do
 
   defp parts(source) do
     {negative?, source} = sign(source)
-    [mantissa | power] = String.split(source, ~r/[eE]/, parts: 2)
-    [whole | fraction] = String.split(mantissa, ".", parts: 2)
+    [mantissa | power] = :binary.split(source, ["e", "E"])
+    [whole | fraction] = :binary.split(mantissa, ".")
     fraction = List.first(fraction, "")
     exponent = parse_exponent(List.first(power, "0")) - byte_size(fraction)
-    digits = String.trim_leading(whole <> fraction, "0")
-    {if(digits == "", do: "0", else: digits), exponent, negative?}
+    {coefficient(whole <> fraction), exponent, negative?}
   end
 
   defp parse_exponent(source) do
     {negative?, source} = sign(source)
-    digits = String.trim_leading(source, "0")
+    digits = drop_leading_zeros(source)
 
     magnitude =
       case digits do
@@ -50,6 +49,16 @@ defmodule BeamJQ.Decimal do
       end
 
     if negative?, do: -magnitude, else: magnitude
+  end
+
+  defp drop_leading_zeros(<<"0", rest::binary>>), do: drop_leading_zeros(rest)
+  defp drop_leading_zeros(source), do: source
+
+  defp coefficient(digits) do
+    case drop_leading_zeros(digits) do
+      "" -> "0"
+      significant -> significant
+    end
   end
 
   defp parsed_decimal({"0", 0, false}), do: {:decimal, "0", 0, false, 0}
