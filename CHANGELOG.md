@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 — 2026-12-12
 
 BeamJQ runs jq filters directly on Elixir values. This first release targets
 the jq 1.8.2 filter language and has no runtime dependencies.
