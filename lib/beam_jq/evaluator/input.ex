@@ -1,17 +1,21 @@
 defmodule BeamJQ.Evaluator.Input do
   @moduledoc false
 
-  def project(values, event) do
-    Stream.resource(fn -> {:unopened, values} end, &project_next(&1, event), &close/1)
+  def project(values, project) do
+    Stream.resource(fn -> {:unopened, values} end, &project_next(&1, project), &close/1)
   end
 
-  defp project_next(source, event) do
+  defp project_next(source, project) do
     case next(source) do
-      {:ok, value, rest} -> {[event.(value)], rest}
+      {:ok, value, rest} -> project_result(project.(value), rest)
       :done -> {:halt, :done}
       {:source_failure, _, _, _} = failure -> {[failure], :done}
     end
   end
+
+  defp project_result({:ok, value}, rest), do: {[{:value, value}], rest}
+  defp project_result(:skip, rest), do: {[], rest}
+  defp project_result({:error, _} = error, rest), do: {[error], rest}
 
   # Leave the source unopened until the first request, including in null-input
   # mode. Lists and ranges need no suspended reducer or cleanup callback.

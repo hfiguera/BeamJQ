@@ -70,24 +70,12 @@ defmodule BeamJQ.Evaluator do
 
   @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
   def events(program, values, null_input, options) do
-    # A single identity or field read produces one event per input. These
-    # filters cannot consume a second input or observe the evaluator scope.
-    case Program.filter(program) do
-      :identity when not null_input ->
-        Input.project(values, &{:value, &1})
+    filter = Program.filter(program)
+    project = if null_input, do: :fallback, else: Projection.rows(filter)
 
-      {:access, key} when not null_input and is_binary(key) ->
-        Input.project(values, &field_event(&1, key))
-
-      filter ->
-        evaluate_stream(filter, values, null_input, options)
-    end
-  end
-
-  defp field_event(value, key) do
-    case Path.access(value, key) do
-      {:ok, result} -> {:value, result}
-      {:error, _} = error -> error
+    case project do
+      :fallback -> evaluate_stream(filter, values, null_input, options)
+      project -> Input.project(values, project)
     end
   end
 
@@ -581,9 +569,24 @@ defmodule BeamJQ.Evaluator do
          %{path: nil} = state
        )
        when is_array(current) do
-    case Projection.prepare(body) do
+    case Projection.rows(body) do
       :fallback -> collect_array(filter, current, pipeline, state)
       project -> emit_operation(Projection.map(current, project), pipeline, state)
+    end
+  end
+
+  # A single field read before iteration cannot branch or consume input.
+  # Reuse the same array collector, including its fallback for non-arrays.
+  defp evaluate(
+         {:array, {:pipe, {:pipe, {:access, key}, :iterate}, body}},
+         current,
+         pipeline,
+         %{path: nil} = state
+       )
+       when is_binary(key) do
+    case Path.access(current, key) do
+      {:ok, items} -> evaluate({:array, {:pipe, :iterate, body}}, items, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
     end
   end
 

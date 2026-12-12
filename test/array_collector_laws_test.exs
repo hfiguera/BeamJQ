@@ -33,6 +33,13 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
       proof: ~LEAN"exact ⟨0, fun depth _ => projection_list_law depth items requires⟩"
     )
 
+    law(projection_skips_unselected_items(first, last),
+      expects:
+        Projection.map([{:ok, first}, :skip, {:ok, last}], &result/1) ===
+          {:ok, {:array, [first, last]}},
+      proof: ~LEAN"exact ⟨0, fun depth _ => projection_skip_law depth first last⟩"
+    )
+
     law(projection_stops_at_error(first, reason, rest),
       expects:
         Projection.map([{:ok, first}, {:error, reason} | rest], &result/1) === {:error, reason},

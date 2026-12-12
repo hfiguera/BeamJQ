@@ -1,30 +1,120 @@
 defmodule BeamJQ.Evaluator.Projection do
   @moduledoc false
 
-  alias BeamJQ.Evaluator.Assignment
-  alias BeamJQ.{Operators, Path}
+  alias BeamJQ.Evaluator.{Assignment, Core}
+  alias BeamJQ.{Object, Operators, Path, RegexEngine}
+
+  # Only row consumers can skip results. In an update, an empty result
+  # deletes the target and must stay on the ordinary assignment path.
+  def rows({:conditional, predicate, :identity, :empty}),
+    do: select(prepare(predicate), prepare(:identity))
+
+  def rows({:pipe, {:conditional, predicate, :identity, :empty}, rest}),
+    do: select(prepare(predicate), rows(rest))
+
+  def rows(filter), do: prepare(filter)
+
+  defp select(:fallback, _project), do: :fallback
+  defp select(_predicate, :fallback), do: :fallback
+
+  defp select(predicate, project), do: &branch(&1, predicate, project, fn _ -> :skip end)
 
   # Prepare once, before visiting any items. Only accept filters that always
   # return one value or an error without observing the input cursor or scope.
-  def prepare(:identity), do: &{:ok, &1}
-  def prepare({:literal, value}), do: fn _ -> {:ok, value} end
-  def prepare({:access, key}) when is_binary(key), do: &Path.access(&1, key)
+  defp prepare(:identity), do: &{:ok, &1}
+  defp prepare(:truthy), do: &{:ok, Core.truthy?(&1)}
+  defp prepare(:not), do: &{:ok, not Core.truthy?(&1)}
+  defp prepare({:literal, value}), do: fn _ -> {:ok, value} end
+  defp prepare({:access, key}) when is_binary(key), do: &Path.access(&1, key)
+  defp prepare({:prepared_regex, regex, test?}), do: &RegexEngine.run(&1, regex, test?)
 
-  def prepare({:binary, operator, :identity, {:literal, right}}),
+  defp prepare({:pipe, first, second}) do
+    with left when is_function(left) <- prepare(first),
+         right when is_function(right) <- prepare(second) do
+      &pipe(&1, left, right)
+    end
+  end
+
+  defp prepare({:binary, operator, :identity, {:literal, right}}),
     do: &Operators.binary(operator, &1, right)
 
-  def prepare({:assignment, :update, {:access, key}, filter}) when is_binary(key),
+  defp prepare({:binary, operator, left, right}) do
+    with rhs when is_function(rhs) <- prepare(right),
+         lhs when is_function(lhs) <- prepare(left) do
+      &binary(&1, operator, lhs, rhs)
+    end
+  end
+
+  defp prepare({:conditional, condition, yes, no}) do
+    with predicate when is_function(predicate) <- prepare(condition),
+         on_true when is_function(on_true) <- prepare(yes),
+         on_false when is_function(on_false) <- prepare(no) do
+      &branch(&1, predicate, on_true, on_false)
+    end
+  end
+
+  defp prepare({:object, members}), do: prepare_members(members, [], %Object{})
+
+  defp prepare({:assignment, :update, {:access, key}, filter}) when is_binary(key),
     do: field(prepare(filter), key)
 
-  def prepare({:assignment, :assign, {:access, key}, {:literal, _} = filter})
-      when is_binary(key),
-      do: field(prepare(filter), key)
+  defp prepare({:assignment, :assign, {:access, key}, {:literal, _} = filter})
+       when is_binary(key),
+       do: field(prepare(filter), key)
 
-  def prepare({:assignment, {:compound, op}, {:access, key}, {:literal, value}})
-      when is_binary(key),
-      do: field(prepare(Assignment.compound_update(op, value)), key)
+  defp prepare({:assignment, {:compound, op}, {:access, key}, {:literal, value}})
+       when is_binary(key),
+       do: field(prepare(Assignment.compound_update(op, value)), key)
 
-  def prepare(_filter), do: :fallback
+  defp prepare(_filter), do: :fallback
+
+  defp pipe(item, left, right) do
+    with {:ok, value} <- left.(item), do: right.(value)
+  end
+
+  # jq evaluates the right operand first, including when both can fail.
+  defp binary(item, operator, lhs, rhs) do
+    with {:ok, b} <- rhs.(item),
+         {:ok, a} <- lhs.(item) do
+      Operators.binary(operator, a, b)
+    end
+  end
+
+  defp branch(item, predicate, on_true, on_false) do
+    with {:ok, value} <- predicate.(item) do
+      if Core.truthy?(value), do: on_true.(item), else: on_false.(item)
+    end
+  end
+
+  # Build the field order once. Repeated keys keep their first position,
+  # but every value expression must still run in source order.
+  defp prepare_members([], reversed, template) do
+    members = :lists.reverse(reversed)
+    &build(members, &1, template.fields, template)
+  end
+
+  defp prepare_members([{{:literal, key}, filter} | rest], reversed, template)
+       when is_binary(key) do
+    filter = if filter === :shorthand, do: {:access, key}, else: filter
+
+    case prepare(filter) do
+      :fallback ->
+        :fallback
+
+      project ->
+        prepare_members(rest, [{key, project} | reversed], Object.put(template, key, nil))
+    end
+  end
+
+  defp prepare_members(_members, _reversed, _template), do: :fallback
+
+  defp build([], _item, fields, template), do: {:ok, %{template | fields: fields}}
+
+  defp build([{key, project} | rest], item, fields, template) do
+    with {:ok, value} <- project.(item) do
+      build(rest, item, %{fields | key => value}, template)
+    end
+  end
 
   def edit({:assign, value}, suffix), do: at_path(prepare({:literal, value}), suffix)
   def edit({:update, filter, _}, suffix), do: at_path(prepare(filter), suffix)
@@ -44,6 +134,7 @@ defmodule BeamJQ.Evaluator.Projection do
     case project.(item) do
       {:ok, value} -> collect(rest, project, [value | reversed])
       {:error, _} = error -> error
+      :skip -> collect(rest, project, reversed)
     end
   end
 end

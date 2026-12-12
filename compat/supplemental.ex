@@ -7004,6 +7004,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp object_constructor_cases do
     [
       test(
+        "selected rows retain the first position of overwritten object keys",
+        "[.items[] | select(.active) | {z: .id, a: 0, z: .active}] | map(keys_unsorted)",
+        [[["z", "a"], ["z", "a"]]],
+        inputs: [%{"items" => [%{"active" => 0}, %{"active" => false}, %{"active" => ""}]}]
+      ),
+      test(
+        "an overwritten field still evaluates the right operand first",
+        "try map({x: (.left + .right), x: 0}) catch .",
+        [~s'Cannot index number with string ("right")'],
+        inputs: [[%{}, 3]]
+      ),
+      test(
         "invalid computed keys are checked after the value's first output",
         ~s'input | ((try {(.): (input, error("late"))} catch .), [inputs])',
         ["Cannot use number (7) as object key", [5, 6]],

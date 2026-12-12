@@ -163,12 +163,16 @@ def projected (values : List Term) : Term :=
 
 inductive ProjectedSteps (dispatch : Dispatcher) (project : Term) : List Term → List Term → Prop
   | nil : ProjectedSteps dispatch project [] []
+  | skip {item : Term} {items output : List Term}
+      (step : dispatch.pure project #[item] = .ok (.atom "skip"))
+      (rest : ProjectedSteps dispatch project items output) :
+      ProjectedSteps dispatch project (item :: items) output
   | cons {item value : Term} {items output : List Term}
       (step : dispatch.pure project #[item] = .ok (.tuple #[.atom "ok", value]))
       (rest : ProjectedSteps dispatch project items output) :
       ProjectedSteps dispatch project (item :: items) (value :: output)
 
--- Every successful projection emits one result in input order.
+-- Skips leave the accumulated prefix intact. Retained results stay in input order.
 theorem projects_in_order (dispatch : Dispatcher) (project : Term) (items output reversed : List Term)
     (steps : ProjectedSteps dispatch project items output) :
     Elixir.BeamJQ.Evaluator.Projection.«collect/3» dispatch (Term.list items) project (Term.list reversed) =
@@ -179,6 +183,10 @@ theorem projects_in_order (dispatch : Dispatcher) (project : Term) (items output
     change (Erlang.lists.«reverse/2» (Term.list reversed) (Term.list []) >>= _) = _
     rw [reverses_into reversed []]
     rfl
+  | skip step _ ih =>
+    unfold Elixir.BeamJQ.Evaluator.Projection.«collect/3»
+    rw [step, Lynx.Except.ok_bind]
+    exact ih reversed
   | @cons item value items output step _ ih =>
     unfold Elixir.BeamJQ.Evaluator.Projection.«collect/3»
     rw [step, Lynx.Except.ok_bind]
@@ -207,6 +215,12 @@ theorem projection_list_law (depth : Nat) (items : Term)
   change (Elixir.BeamJQ.Evaluator.Projection.«map/2» dispatch (Term.list values) success >>= _) = _
   rw [start, collected, Lynx.Except.ok_bind]
   simp [projected, Erlang.erlang.«=:=/2»]
+
+theorem projection_skip_law (depth : Nat) (first last : Term) :
+    Lynx.apply «projection_skips_unselected_items:ensures/2» Erlang.program.fun_table depth first last =
+      .ok Term.true := by
+  unfold Lynx.apply «projection_skips_unselected_items:ensures/2» Elixir.BeamJQ.Evaluator.Projection.«map/2»
+  simp [Elixir.BeamJQ.Evaluator.Projection.«collect/3», «result/1», Erlang.lists.«reverse/2», Erlang.erlang.«=:=/2»]
 
 theorem projection_error_law (depth : Nat) (first reason rest : Term) :
     Lynx.apply «projection_stops_at_error:ensures/3» Erlang.program.fun_table depth first reason rest =

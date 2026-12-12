@@ -43,8 +43,25 @@ defmodule BeamJQ.EvaluatorStreamTest do
     assert_raise BeamJQ.RuntimeError, fn -> Enum.to_list(BeamJQ.stream(field, values)) end
   end
 
+  test "selection reads just enough rows and closes the latest cursor" do
+    program = compile("select(.x > 2) | {id: .x}")
+    stream = BeamJQ.stream(program, source())
+    refute_received :opened
+    assert Enum.take(stream, 2) == [%{"id" => 3}, %{"id" => 4}]
+    assert_received {:closed, 4}
+    assert_received :opened
+    refute_received {:read, 5}
+    refute_received {:closed, _}
+
+    assert Enum.to_list(BeamJQ.stream(program, source(), null_input: true)) == []
+    refute_received :opened
+
+    assert [{:error, %BeamJQ.RuntimeError{}}, %{"id" => 4}] =
+             Enum.to_list(BeamJQ.stream(program, [3, %{}, %{"x" => 4}], on_error: :emit))
+  end
+
   test "projections finish like the evaluator and preserve failures from the source" do
-    for filter <- [".", ".x", "., inputs"] do
+    for filter <- [".", ".x", "select(.x) | {x}", "., inputs"] do
       program = compile(filter)
       results = BeamJQ.stream(program, [%{"x" => 1}, %{"x" => 2}])
       assert {:halted, 2} = Enumerable.reduce(results, {:cont, 0}, fn _, n -> {:cont, n + 1} end)

@@ -3,7 +3,7 @@ defmodule BeamJQ.ProjectionTest do
 
   alias BeamJQ.{Number, Object}
 
-  test "one-result maps agree with the ordinary collector for values and errors" do
+  test "row projections agree with the ordinary collector for values and errors" do
     values = [nil, false, true, 0, -1, 1.5, "a", [], [1], %{}, %{"n" => 1}, %{"n" => %{"v" => 3}}]
     arrays = [[], values] ++ for a <- values, b <- values, do: [a, b]
 
@@ -11,6 +11,13 @@ defmodule BeamJQ.ProjectionTest do
           ".",
           "null",
           ".n",
+          ".n.v",
+          ".n + .v",
+          "{n, v: .n.v, n: .v}",
+          "if .n then .n.v else . end",
+          "select(.n) | {n, v: (.n | not)}",
+          ~S'test("^a")',
+          ~S'test("[")',
           ". + 1",
           ". / 0",
           ". == 1",
@@ -21,9 +28,38 @@ defmodule BeamJQ.ProjectionTest do
           ".n |= (.v *= 2)",
           ".n |= (. / 0)"
         ] do
-      # The extra pipe forces general collection. Both filters visit the same items.
-      assert run("map(#{body})", arrays) === run("map(. | (#{body}))", arrays), body
+      # The comma forces general collection without changing the input sequence.
+      assert run("map(#{body})", arrays) === run("map((., empty) | (#{body}))", arrays), body
     end
+  end
+
+  test "selected records preserve truthiness, field order and error priority" do
+    rows = for v <- [false, nil, 0, "", [], %{}], do: %{"flag" => v, "id" => v}
+    inputs = [%{"items" => rows}, %{"items" => %{"a" => hd(rows)}}, %{}, false]
+    body = "select(.flag) | select(.id != 0) | {z: .id, a: {id}, z: .flag}"
+
+    assert run("[.items[] | #{body}]", inputs) ===
+             run("[.items[] | (., empty) | #{body}]", inputs)
+
+    assert run("[.items[] | #{body}] | map(keys_unsorted)", [hd(inputs)]) ==
+             [[["z", "a"], ["z", "a"], ["z", "a"]]]
+
+    assert run("try map({x: (.left + .right), x: 0}) catch .", [[%{}, 3]]) ==
+             [~s'Cannot index number with string ("right")']
+
+    assert run("map(select(.flag) | {x: (1 / 0)})", [[hd(rows)]]) == [[]]
+  end
+
+  test "row selection keeps effects, multiple results and update deletions on the evaluator" do
+    rows = [%{"id" => 1}, %{}, %{"id" => 2}]
+
+    assert run("map(select(.id) | {id, x: input}), [inputs]", [rows, 4, 5, 6]) ==
+             [[%{"id" => 1, "x" => 4}, %{"id" => 2, "x" => 5}], [6]]
+
+    assert run("map_values(select(.id))", [rows]) == [[hd(rows), List.last(rows)]]
+
+    assert run("map(select(.id) | {x: (.id, empty, .id)})", [rows]) ==
+             [[%{"x" => 1}, %{"x" => 1}, %{"x" => 2}, %{"x" => 2}]]
   end
 
   test "field access fails before running the update and partial arrays are discarded" do

@@ -302,6 +302,49 @@ medians rose 1–3% and `to_entries` ranged from essentially unchanged to
 8% slower. The end-to-end JSON workload was close to M7 at 7.603 ms
 against 7.815 ms, with 7.926 ms in the repeat.
 
+## M9 record selection and projection
+
+The [M9 report](baselines/m9.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M8](baselines/m8.json).
+HEAD was `9d2648a` with the M9 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m8.json bench/baselines/m9.json`.
+
+| Scenario at size 8,000 | M8 median | M9 median | Speedup | M8 → M9 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Order filtering and projection | 3.315 ms | 1.471 ms | 2.25× | 9.18 → 2.28 MB |
+| End-to-end orders JSON | 7.603 ms | 5.425 ms | 1.40× | 14.80 → 7.91 MB |
+| Literal regex test over an array | 2.380 ms | 1.965 ms | 1.21× | 2.78 → 0.55 MB |
+
+M9 prepares supported predicates and object fields once per array or stream.
+Rejected rows skip construction. Retained rows share the object key order
+and evaluate each value expression in source order, including overwritten
+fields. The same collector can call a prepared regex directly. Filters that
+consume input, call user code or produce multiple results still use the
+general evaluator. Updates keep their separate deletion semantics.
+
+All three workloads improved at every size in the saved comparison. At
+8,000 rows, order evaluation fell from 858,633 to 380,072 reductions. Peak
+observed heap fell about 25% for both orders workloads and rose 19% for
+regex (382 → 455 kB), even though its estimated allocation fell 80%.
+
+The first of five full runs slowed across several unrelated workloads.
+The saved report is the middle run ranked by the geometric mean of M9/M8
+time ratios at size 8,000 for eight controls (`navigation.indexed`,
+`arithmetic.add`, `assignments.values`, `assignments.nested`,
+`collections.entries`, `collections.concat`, `collections.sort` and
+`streaming.inputs`). Across all five runs the order, JSON and regex
+medians ranged from 1.387–1.795, 5.163–6.778 and 1.904–2.378 ms respectively.
+
+Two 51-trial comparisons against a clean M8 build reversed the run order.
+Order evaluation improved 2.24–2.26×, JSON 1.42–1.44× and regex 1.19–1.22×.
+The saved `map(. + 1)` median rose 6.4% with unchanged allocation, while
+both paired checks measured about 2% faster. Streaming just `.id` varied
+from 12% faster to 10% slower. In two additional 101-trial checks, streaming
+the 8,000 order records individually through
+`select(.active) | {id, total: (.price * .qty)}` took 1.298 and 1.302 ms,
+down from 2.995 and 2.959 ms with M8. These checks used the orders fixture
+and collected all outputs from a precompiled program.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

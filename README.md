@@ -429,7 +429,7 @@ The array iteration cursor proof covers finite arrays of any length. It yields e
 
 The constructed-object cursor visits the stored insertion-order keys and reads each corresponding field exactly once. The `map` lowering and finite trace proof connect ordered iteration to per-element filter results. Every result is kept in order, and the next element receives the input cursor left by the preceding element.
 
-For array maps with a single result per item, the [projection laws](test/array_collector_laws/Collection.lean) prove that the direct collector preserves the order of any finite trace of successful projections. A separate law shows that a failure after one success discards the partial array without visiting the remaining items. [Differential tests](test/projection_test.exs) compare the supported filter shapes with the general collector.
+The [projection laws](test/array_collector_laws/Collection.lean) prove that the direct array collector preserves the order of retained results for any finite sequence of successful projections and skipped items. A separate law shows that a failure after one success discards the partial array without visiting the remaining items. [Differential tests](test/projection_test.exs) compare the supported filter shapes with the general collector.
 
 The ordered enumeration laws connect `Object.entries` and `keys_unsorted` to the stored insertion order. For any finite list of stored keys whose fields are present, they verify that production enumeration returns the matching key-value pairs, then projects the keys in the same order.
 
