@@ -30,16 +30,22 @@ their IDs. Reuse the compiled program for each page of results.
 BeamJQ requires Elixir `~> 1.20.5`. The project uses Erlang/OTP 29.
 See [.tool-versions](.tool-versions) for the exact versions used in CI.
 
-To try the examples from a checkout, run these commands in the BeamJQ directory.
+For a Hex release, add the following entry to `deps/0` in your application's
+`mix.exs` and run `mix deps.get`.
+
+```elixir
+{:beamjq, "~> 0.1.0"}
+```
+
+To try the examples directly from a checkout, run these commands in the BeamJQ directory.
 
 ```sh
 mix deps.get
 iex -S mix
 ```
 
-To use BeamJQ in another Mix project, add this entry to the dependency list
-in your application's `mix.exs`. Adjust the path to point to your checkout,
-then run `mix deps.get` in the application directory.
+To use a local checkout in another Mix project, use a path dependency
+instead. Adjust the path to match your directory layout.
 
 ```elixir
 {:beamjq, path: "../BeamJQ"}

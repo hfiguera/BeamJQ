@@ -1,5 +1,5 @@
 defmodule BeamJQ.Program do
-  @moduledoc "An immutable filter compiled by BeamJQ.compile/1."
+  @moduledoc "A reusable jq filter compiled by `BeamJQ.compile/2`."
 
   alias BeamJQ.{Decimal, Object}
 
@@ -15,6 +15,7 @@ defmodule BeamJQ.Program do
   @spec filter(t()) :: filter()
   def filter(%__MODULE__{filter: filter}), do: filter
 
+  @typedoc false
   @type literal ::
           integer()
           | Decimal.t()
@@ -24,12 +25,16 @@ defmodule BeamJQ.Program do
           | {:array, [literal()]}
           | Object.t()
           | {:number, :positive_infinity | :negative_infinity | :nan}
+
+  @typedoc false
   @type arithmetic_operator ::
           :add
           | :subtract
           | :multiply
           | :divide
           | :remainder
+
+  @typedoc false
   @type operator ::
           arithmetic_operator()
           | :eq
@@ -38,10 +43,14 @@ defmodule BeamJQ.Program do
           | :lte
           | :gt
           | :gte
+
+  @typedoc false
   @type assignment_operator ::
           :assign | :update | {:compound, arithmetic_operator() | :alternative}
+  @typedoc false
   @type pattern_binding :: {[filter()], [reference()]}
 
+  @typedoc false
   @type filter ::
           :identity
           | :empty
@@ -129,5 +138,7 @@ defmodule BeamJQ.Program do
           | {:optional_access, filter()}
           | {:comma, [filter()]}
           | {:pipe, filter(), filter()}
+
+  @typedoc "Pass the compiled program to `BeamJQ.stream/3` for each input source."
   @opaque t :: %__MODULE__{filter: filter()}
 end
