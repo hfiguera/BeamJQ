@@ -36,7 +36,14 @@ defmodule BeamJQ.Evaluator.Projection do
   end
 
   defp prepare({:binary, operator, :identity, {:literal, right}}),
-    do: &Operators.binary(operator, &1, right)
+    do: Operators.with_literal(operator, right)
+
+  defp prepare({:binary, operator, left, {:literal, right}}) do
+    with lhs when is_function(lhs) <- prepare(left) do
+      apply_operator = Operators.with_literal(operator, right)
+      &pipe(&1, lhs, apply_operator)
+    end
+  end
 
   defp prepare({:binary, operator, left, right}) do
     with rhs when is_function(rhs) <- prepare(right),

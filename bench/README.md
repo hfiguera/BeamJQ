@@ -345,6 +345,48 @@ the 8,000 order records individually through
 down from 2.995 and 2.959 ms with M8. These checks used the orders fixture
 and collected all outputs from a precompiled program.
 
+## M10 entry output and arithmetic in array updates
+
+The [M10 report](baselines/m10.json) uses the same 91 cases, benchmark
+sources, machine, runtime, settings and jq executable as [M9](baselines/m9.json).
+HEAD was `be863ea` with the M10 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m9.json bench/baselines/m10.json`.
+
+| Scenario at size 8,000 | M9 median | M10 median | Speedup | M9 → M10 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| `to_entries` | 1.129 ms | 0.218 ms | 5.18× | 1.60 → 0.46 MB |
+| `.items[].count += 1` | 2.525 ms | 1.589 ms | 1.59× | 4.57 → 3.91 MB |
+| `map(. + 1)` | 0.692 ms | 0.445 ms | 1.55× | 1.03 → 0.77 MB |
+| `map_values(. + 1)` | 0.778 ms | 0.571 ms | 1.36× | 1.82 → 1.19 MB |
+| Numeric `add` | 0.286 ms | 0.280 ms | 1.02× | 0.64 → 0.39 MB |
+| `.items \|= map(.count += 1)` | 1.662 ms | 1.678 ms | 0.99× | 3.71 → 3.46 MB |
+
+When `to_entries` is the whole public filter, it builds Elixir maps directly.
+The same array traversal still produces ordered objects and wrapped indices
+for internal events and further jq processing. Prepared arithmetic converts
+a numeric right-hand literal to binary64 once, retaining the exact literal
+for other types and error messages. Inlining the finite arithmetic helper
+avoids allocating a closure for each operation. Single-result array edits
+skip the per-item deletion bookkeeping and still validate each write.
+
+The saved report is one complete run out of five. It ranked third by the
+geometric mean of M10/M9 time ratios at size 8,000 for seven controls
+(`navigation.indexed`, `collections.subtract`, `collections.concat`,
+`collections.sort`, `regex.literal`, `streaming.all` and `streaming.inputs`).
+Across the five runs, `to_entries` took 0.209–0.225 ms and the nested field
+update took 1.589–1.675 ms. At size 32, the nested update and arithmetic
+map took 3% and 2% longer in the saved report. Both improved at every
+larger size.
+
+Two 51-trial comparisons at size 8,000 against a clean build of `be863ea`
+reversed the run order. They measured 5.05–5.69× for `to_entries`, 1.55–1.57×
+for the nested update and 1.39–1.49× for the arithmetic map. The mapped
+field update took 8–9% less time in the paired runs. Streaming all IDs and
+concatenating arrays took 13% and 7% longer in the saved report, with
+unchanged reductions and allocation. Both were within 3% of M9 in each
+paired run. Peak observed heap rose 19% for the nested update and 17%
+for end-to-end JSON despite lower estimated allocation.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

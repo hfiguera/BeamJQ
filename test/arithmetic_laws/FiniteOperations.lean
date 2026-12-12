@@ -52,12 +52,14 @@ def arithmeticValue (negative : Bool) : Option Term.FiniteFloat → Term
   | some value => .float value
   | none => overflowValue negative
 
-private theorem finishes_rounded_operation (dispatcher : Dispatcher) (callback left right : Term)
+-- The inlined arithmetic guard chooses the sign only on a failed operation.
+private theorem finishes_rounded_operation (operation : Except Lynx.Exception Term)
+    (handler : Lynx.Exception → Except Lynx.Exception Term)
     (negative : Bool) (rounded : Option Term.FiniteFloat)
-    (overflow : «signed_infinity/2» left right = .ok (overflowValue negative))
-    (executes : dispatcher.pure callback #[] = primitiveResult rounded) :
-    «finite/3» dispatcher callback left right = .ok (arithmeticValue negative rounded) := by
-  unfold «finite/3»
+    (overflow : handler (.error (.atom "badarith")) = .ok (overflowValue negative))
+    (executes : operation = primitiveResult rounded) :
+    Lynx.Except.tryWith operation (fun value => .ok value) handler =
+      .ok (arithmeticValue negative rounded) := by
   rw [executes]
   cases rounded
   · exact overflow
@@ -67,10 +69,9 @@ private theorem add_finite_values (depth : Nat) (left right : Term.FiniteFloat) 
     «add/2» (Dispatcher.ofTable Erlang.program.fun_table depth) (.float left) (.float right) =
       .ok (arithmeticValue left.negative (left.add right)) := by
   unfold «add/2»
-  simp
+  simp [Term.false, «=:=/2»]
   apply finishes_rounded_operation
-  · exact signed_overflow_left left
-  rw [Erlang.program.«Elixir.BeamJQ.Number:-add/2-fun-0-/0».pure]
+  · simp [Lynx.Exception.classTerm, Lynx.Exception.reason, «map_get/2», «==/2», «or/2», signed_overflow_left]
   unfold «-add/2-fun-0-/2»
   rw [«+/2_floats»]
   cases left.add right <;> rfl
@@ -117,9 +118,7 @@ theorem calculate_finite_values (depth : Nat) (op : FiniteOperation) (left right
     delta «calculate/3»
     simp [Term.false, «=:=/2»]
     apply finishes_rounded_operation
-    · exact signed_overflow_floats left right
-    rw [Erlang.program.«Elixir.BeamJQ.Number:-calculate/3-fun-0-/0».pure]
-    change «*/2» (.float left) (.float right) = _
+    · simp [Lynx.Exception.classTerm, Lynx.Exception.reason, «map_get/2», «==/2», «or/2», signed_overflow_floats]
     change (left.mul right).elim _ _ = _
     cases left.mul right <;> rfl
   | divide =>
@@ -129,9 +128,7 @@ theorem calculate_finite_values (depth : Nat) (op : FiniteOperation) (left right
     delta «calculate/3»
     simp [divisor, Term.false, «=:=/2»]
     apply finishes_rounded_operation
-    · exact signed_overflow_floats left right
-    rw [Erlang.program.«Elixir.BeamJQ.Number:-calculate/3-fun-1-/0».pure]
-    change «//2» (.float left) (.float right) = _
+    · simp [Lynx.Exception.classTerm, Lynx.Exception.reason, «map_get/2», «==/2», «or/2», signed_overflow_floats]
     change (left.div right).elim _ _ = _
     cases left.div right <;> rfl
 

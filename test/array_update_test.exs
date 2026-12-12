@@ -11,6 +11,9 @@ defmodule BeamJQ.ArrayUpdateTest do
         edit <- [
           "= (false, null)",
           "|= .",
+          "|= (. + 9007199254740993)",
+          "|= (. / 0.000)",
+          "|= {v: (.n * 2)}",
           "|= empty",
           "|= select(.)",
           ~S'|= (.+1, error("unused"))',

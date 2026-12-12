@@ -16,21 +16,22 @@ defmodule BeamJQ.Operators do
   def negate(value) when is_numeric(value), do: {:ok, Number.negate(value)}
   def negate(value), do: {:error, RuntimeError.invalid_negation(value)}
 
-  def binary(operator, left, right)
-      when operator in @arithmetic and is_numeric(left) and is_numeric(right) do
-    case Number.binary(operator, left, right) do
-      {:error, :zero_divisor} ->
-        {:error,
-         RuntimeError.invalid_arithmetic(
-           left,
-           right,
-           description(operator) <> " because the divisor is zero"
-         )}
+  # Only numeric arithmetic can use a rounded operand. Other types may
+  # return the literal unchanged (null + x), repeat a string or report it.
+  def with_literal(operator, right) when operator in @arithmetic and is_numeric(right) do
+    rounded = {:number, Number.double(right)}
 
-      result ->
-        result
+    fn
+      left when is_numeric(left) -> arithmetic(operator, left, right, rounded)
+      left -> binary(operator, left, right)
     end
   end
+
+  def with_literal(operator, right), do: &binary(operator, &1, right)
+
+  def binary(operator, left, right)
+      when operator in @arithmetic and is_numeric(left) and is_numeric(right),
+      do: arithmetic(operator, left, right, right)
 
   def binary(:add, nil, right), do: {:ok, right}
   def binary(:add, left, nil), do: {:ok, left}
@@ -76,6 +77,22 @@ defmodule BeamJQ.Operators do
     case Comparison.compare_bounded(left, right) do
       :too_deep -> {:error, RuntimeError.comparison_too_deep()}
       order -> {:ok, matches?(operator, order)}
+    end
+  end
+
+  @compile {:inline, arithmetic: 4}
+  defp arithmetic(operator, left, right, operand) do
+    case Number.binary(operator, left, operand) do
+      {:error, :zero_divisor} ->
+        {:error,
+         RuntimeError.invalid_arithmetic(
+           left,
+           right,
+           description(operator) <> " because the divisor is zero"
+         )}
+
+      result ->
+        result
     end
   end
 

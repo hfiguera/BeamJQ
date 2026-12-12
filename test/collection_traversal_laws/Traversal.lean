@@ -63,29 +63,47 @@ private theorem reverse_into (values tail : List Term) :
   | cons first rest ih =>
     simpa [Term.list, «reverse/2», List.reverse_cons, List.append_assoc] using ih (first :: tail)
 
-def numbered (i : Int) (v : Term) :=
-  («entry/2» (.tuple #[.atom "number", .integer i]) v).toOption.getD Term.nil
+inductive EntryMode where
+  | ordered
+  | publicMap
 
-def entries : List Term → Int → List Term
+def EntryMode.encode : EntryMode → Term
+  | .ordered => .atom "ordered"
+  | .publicMap => .atom "public"
+
+def numbered (mode : EntryMode) (i : Int) (v : Term) :=
+  match mode with
+  | .ordered => («entry/2» (.tuple #[.atom "number", .integer i]) v).toOption.getD Term.nil
+  | .publicMap => («pair/2» (.integer i) v).toOption.getD Term.nil
+
+def entries (mode : EntryMode) : List Term → Int → List Term
   | [], _ => []
-  | x :: xs, i => numbered i x :: entries xs (i+1)
+  | x :: xs, i => numbered mode i x :: entries mode xs (i+1)
 
-theorem enumerate_in_order (xs rev : List Term) (i : Int) :
-    «enumerate/3» (.list xs) (.integer i) (.list rev) =
-      .ok (.list (rev.reverse ++ entries xs i)) := by
+theorem enumerate_in_order (mode : EntryMode) (xs rev : List Term) (i : Int) :
+    «enumerate/4» (.list xs) (.integer i) (.list rev) mode.encode =
+      .ok (.list (rev.reverse ++ entries mode xs i)) := by
   induction xs generalizing rev i with
-  | nil => unfold «enumerate/3»; exact reverse_into rev []
+  | nil => unfold «enumerate/4»; exact reverse_into rev []
   | cons x xs ih =>
-    have make : «entry/2» (.tuple #[.atom "number", .integer i]) x = .ok (numbered i x) := rfl
-    simp only [Term.list, «enumerate/3», «+/2_integers», Lynx.Except.ok_bind, make]
+    have make : «indexed/3» mode.encode (.integer i) x = .ok (numbered mode i x) := by
+      cases mode <;> rfl
+    simp only [Term.list, «enumerate/4», «+/2_integers», Lynx.Except.ok_bind, make]
     simpa only [Term.list, entries, List.reverse_cons, List.append_assoc, List.singleton_append]
-      using ih (numbered i x :: rev) (i+1)
+      using ih (numbered mode i x :: rev) (i+1)
 
 theorem entry_example (x y : Term) :
     «entries_keep_the_original_position:ensures/2» x y = .ok Term.true := by
   unfold «entries_keep_the_original_position:ensures/2»
-  change («enumerate/3» (.list [x,y]) (.integer 0) (.list []) >>= _) = _
+  change («enumerate/4» (.list [x,y]) (.integer 0) (.list []) EntryMode.ordered.encode >>= _) = _
   rw [enumerate_in_order, Lynx.Except.ok_bind]
-  simp [entries, numbered, «entry/2», Except.toOption, «=:=/2»]
+  simp [entries, numbered, «entry/2», «pair/2», Except.toOption, «=:=/2»]
+
+theorem public_entry_example (x y : Term) :
+    «public_entries_keep_the_original_position:ensures/2» x y = .ok Term.true := by
+  unfold «public_entries_keep_the_original_position:ensures/2»
+  change («enumerate/4» (.list [x,y]) (.integer 0) (.list []) EntryMode.publicMap.encode >>= _) = _
+  rw [enumerate_in_order, Lynx.Except.ok_bind]
+  simp [entries, numbered, «pair/2», Except.toOption, «=:=/2»]
 
 end Elixir.BeamJQ.CollectionTraversalLawsTest

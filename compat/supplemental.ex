@@ -6659,6 +6659,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp arithmetic_cases do
     [
       test(
+        "adding a literal to null preserves precision while numeric addition rounds",
+        "map(.v + 9007199254740993) | map(tostring)",
+        [["9007199254740993", "9007199254740992"]],
+        inputs: [[%{}, %{"v" => 1}]]
+      ),
+      test(
+        "a failed array update reports the original decimal divisor",
+        "try map_values(. / 0.000) catch .",
+        ["number (1) and number (0.000) cannot be divided because the divisor is zero"],
+        inputs: [[1, 2]]
+      ),
+      test(
         "array subtraction keeps exact and computed numeric comparisons separate",
         ~S'[[9007199254740992,9007199254740993,(9007199254740992+0)] - [9007199254740992,false], [9007199254740992,9007199254740993] - [(9007199254740992+0),null], ([nan,nan,0] - [nan,-0.0] | map(isnan))]',
         [[[9_007_199_254_740_993], [], [true, true]]]

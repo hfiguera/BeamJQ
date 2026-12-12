@@ -160,6 +160,7 @@ defmodule BeamJQ.Number do
 
   # Inspect sign bits only on overflow. Finite addition can overflow only
   # when the operands have the same sign, so the left sign alone suffices.
+  @compile {:inline, finite: 3}
   defp finite(calculate, left, right) do
     calculate.()
   rescue

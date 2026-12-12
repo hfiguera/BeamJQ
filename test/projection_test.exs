@@ -124,6 +124,23 @@ defmodule BeamJQ.ProjectionTest do
     assert Number.binary(:divide, 1, -0.0) == {:error, :zero_divisor}
   end
 
+  test "prepared operands agree with ordinary evaluation for numeric and overloaded operators" do
+    values = [nil, false, 0, -0.0, 2.5, 9_007_199_254_740_993, 1.0e308, "x", [], %{}]
+    inputs = [[], values] ++ Enum.map(values, &[&1])
+
+    for operator <- ~w(+ - * / % == <),
+        literal <- ~w(0.000 0.75 2 1.234567890123456789 9007199254740993 1e400 1e-400) do
+      body = ". #{operator} #{literal}"
+      assert run("map(#{body})", inputs) === run("map((., empty) | (#{body}))", inputs), body
+    end
+
+    assert run("map(.v + 9007199254740993) | map(tostring)", [[%{}, %{"v" => 1}]]) ==
+             [["9007199254740993", "9007199254740992"]]
+
+    assert run("try map_values(. / 0.000) catch .", [[1, 2]]) ==
+             ["number (1) and number (0.000) cannot be divided because the divisor is zero"]
+  end
+
   defp run(source, inputs) do
     {:ok, program} = BeamJQ.compile(source)
     Enum.to_list(BeamJQ.stream(program, inputs, on_error: :emit))

@@ -104,6 +104,29 @@ defmodule BeamJQ.CollectionFastPathsTest do
              ]
   end
 
+  test "direct entry output leaves internal events ordered and handles subsequent inputs" do
+    {:ok, program} = BeamJQ.compile("to_entries")
+    value = %{"nested" => [false, nil, %{"a" => 1}]}
+
+    assert [[%{"key" => 0, "value" => ^value}], {:error, %BeamJQ.RuntimeError{}}, []] =
+             results(program, [[value], nil, %{}])
+
+    assert [
+             {:value,
+              {:array,
+               [
+                 %Object{
+                   fields: %{"key" => {:number, 0}, "value" => ^value},
+                   reverse_keys: ["value", "key"]
+                 }
+               ]}}
+           ] =
+             Enum.to_list(BeamJQ.Evaluator.events(program, [[value]], false, []))
+
+    assert [{:error, %BeamJQ.RuntimeError{}}] =
+             Enum.to_list(BeamJQ.stream(program, [[value]], null_input: true, on_error: :emit))
+  end
+
   defp evaluate(filter, inputs) do
     {:ok, program} = BeamJQ.compile(filter)
     results(program, inputs)

@@ -56,7 +56,15 @@ defmodule BeamJQ.Evaluator do
   @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, keyword()) ::
           Enumerable.t()
   def stream(program, values, null_input, on_error, options) do
-    events = events(program, values, null_input, options)
+    filter = Program.filter(program)
+
+    # Only a complete to_entries program over public inputs can omit the
+    # internal ordered objects. Intermediate filters and events need them.
+    events =
+      case filter do
+        {:to_entries, _} when not null_input -> Input.project(values, &Entries.public/1)
+        _ -> filter_events(filter, values, null_input, options)
+      end
 
     # Each event produces at most one public result. Convert it in the
     # consumer so a raised error closes the cursor *after* the latest read.
@@ -69,8 +77,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
-  def events(program, values, null_input, options) do
-    filter = Program.filter(program)
+  def events(program, values, null_input, options),
+    do: filter_events(Program.filter(program), values, null_input, options)
+
+  defp filter_events(filter, values, null_input, options) do
     project = if null_input, do: :fallback, else: Projection.rows(filter)
 
     case project do
@@ -1343,12 +1353,9 @@ defmodule BeamJQ.Evaluator do
         end
 
       project ->
-        fn item, _path, source -> projected_edit(project.(item), source) end
+        project
     end
   end
-
-  defp projected_edit({:ok, value}, source), do: {{:ok, value, []}, source}
-  defp projected_edit({:error, _} = error, source), do: {error, source}
 
   defp finish_assignment(
          root,

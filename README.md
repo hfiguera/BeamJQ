@@ -431,6 +431,8 @@ The constructed-object cursor visits the stored insertion-order keys and reads e
 
 The [projection laws](test/array_collector_laws/Collection.lean) prove that the direct array collector preserves the order of retained results for any finite sequence of successful projections and skipped items. A separate law shows that a failure after one success discards the partial array without visiting the remaining items. [Differential tests](test/projection_test.exs) compare the supported filter shapes with the general collector.
 
+The [entry traversal proof](test/collection_traversal_laws/Traversal.lean) covers both forms of `to_entries` for finite arrays. Each value keeps its original zero-based index. A standalone `to_entries` filter can return Elixir maps directly. Internal events and intermediate results retain ordered objects and jq numeric indices.
+
 The ordered enumeration laws connect `Object.entries` and `keys_unsorted` to the stored insertion order. For any finite list of stored keys whose fields are present, they verify that production enumeration returns the matching key-value pairs, then projects the keys in the same order.
 
 The object constructor frame laws keep the original input for both computed keys and values. For finite key and value traces that complete successfully, the constructor model finishes each value branch and its remaining members before backtracking. This gives the ordered cross product and threads a single input cursor through all branches. The ordered object write laws cover repeated keys. A pinned jq case exercises both properties together with computed keys and values that call `input`.
