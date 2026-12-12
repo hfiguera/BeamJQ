@@ -8,7 +8,7 @@ defmodule BeamJQ.ArrayDifference do
 
   # Integer map keys are safe only when no other number representation
   # participates in the comparison.
-  defp direct?(value), do: plain?(value) or is_integer(value)
+  defguardp direct?(value) when plain?(value) or is_integer(value)
 
   # For one lookup or one exclusion, avoid building an index altogether.
   def run(left, right) do
@@ -24,15 +24,52 @@ defmodule BeamJQ.ArrayDifference do
   end
 
   defp indexed(left, right) do
-    if :lists.all(&direct?/1, right) and :lists.all(&direct?/1, left) do
-      keys = :maps.from_keys(right, true)
-      Enum.reject(left, &Map.has_key?(keys, &1))
-    else
-      {keys, rest} = Enum.split_with(right, &plain?(&1))
-      {numbers, containers} = Enum.split_with(rest, &is_numeric(&1))
-      index = {:maps.from_keys(keys, true), number_index(numbers), containers}
-      Enum.reject(left, &excluded?(&1, index))
+    cond do
+      separated?(left, right) ->
+        left
+
+      direct_keys?(left) and direct_keys?(right) ->
+        reject_keys(left, :maps.from_keys(right, true))
+
+      true ->
+        mixed(left, right)
     end
+  end
+
+  defp direct_keys?([]), do: true
+  defp direct_keys?([v | rest]) when direct?(v), do: direct_keys?(rest)
+  defp direct_keys?(_), do: false
+
+  # The first pair fixes the only possible direction of separation. Stop
+  # scanning as soon as the ranges touch or jq could coerce a numeric key.
+  defp separated?([a | xs], [b | ys]) when direct?(a) and direct?(b) and a < b,
+    do: below?(xs, a, b, ys)
+
+  defp separated?([a | xs], [b | ys]) when direct?(a) and direct?(b) and b < a,
+    do: below?(ys, b, a, xs)
+
+  defp separated?(_, _), do: false
+
+  defp below?([], high, _, rest), do: above?(rest, high)
+
+  defp below?([v | tail], high, limit, rest) when direct?(v) and v < limit,
+    do: below?(tail, max(v, high), limit, rest)
+
+  defp below?(_, _, _, _), do: false
+
+  defp above?([], _), do: true
+  defp above?([v | rest], limit) when direct?(v) and v > limit, do: above?(rest, limit)
+  defp above?(_, _), do: false
+
+  defp reject_keys([], _keys), do: []
+  defp reject_keys([v | rest], keys) when is_map_key(keys, v), do: reject_keys(rest, keys)
+  defp reject_keys([v | rest], keys), do: [v | reject_keys(rest, keys)]
+
+  defp mixed(left, right) do
+    {keys, rest} = Enum.split_with(right, &plain?(&1))
+    {numbers, containers} = Enum.split_with(rest, &is_numeric(&1))
+    index = {:maps.from_keys(keys, true), number_index(numbers), containers}
+    Enum.reject(left, &excluded?(&1, index))
   end
 
   defp excluded?(value, {keys, _, _}) when plain?(value), do: Map.has_key?(keys, value)

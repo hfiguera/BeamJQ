@@ -470,6 +470,21 @@ and 2.277 → 2.388 ms for case-insensitive alternatives. The latter uses
 OTP throughout. The saved mapped-update time rose 32% with unchanged
 reductions and allocation.
 
+## M14 array subtraction
+
+The [M14 report](baselines/m14.json) compares with M13 (`380ac34`).
+For direct scalar keys, the first pair determines which array might be
+entirely below the other. Strict separation allows reuse of the left
+array. Overlap uses exact map membership. Mixed numbers, containers and
+depth errors still go through the original jq comparison logic.
+
+At size 8,000 disjoint subtraction fell from 1.052 to 0.284 ms, with
+119,543 → 48,102 reductions and 499,568 → 128,536 estimated allocated bytes.
+Both 51-trial comparisons measured 3.9–4.0×. The supplemental 31-trial
+runs measured 1.113 → 0.948 ms for overlapping string IDs and 0.406 →
+0.369 ms for duplicate integers. The saved entries workload rose 16%
+with unchanged work. Paired mapped updates were within 2%.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

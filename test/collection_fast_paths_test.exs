@@ -3,6 +3,16 @@ defmodule BeamJQ.CollectionFastPathsTest do
 
   alias BeamJQ.{ArrayDifference, Comparison, Decimal, Object, Program, Resolver}
 
+  test "subtraction checks both bounds, holes, repeated keys and late numeric coercion" do
+    exclusions = [7, 2, 4, 7, 2]
+
+    for left <- [[0, 8, 1, 9], [0, 2, 7, 8, 3, 3], [0, 8, 2.0], [2, 3, {:number, 7.0}]],
+        right <- [exclusions, Enum.reverse(exclusions), exclusions ++ [{:number, 3.0}]] do
+      expected = Enum.reject(left, fn x -> Enum.any?(right, &Comparison.equal_bounded(x, &1)) end)
+      assert ArrayDifference.run(left, right) === {:ok, {:array, expected}}
+    end
+  end
+
   test "subtraction matches ordered pairwise jq equality across numeric representations" do
     literals =
       for text <- ~w(-0.0 1.00 0.1 1e-400 1e400 9007199254740993 1.234567890123456789) do

@@ -3,10 +3,24 @@ defmodule BeamJQ.Bench.Workloads do
 
   def all do
     [
+      {"subtract.overlap", ".a - .b"},
+      {"subtract.duplicates", ".a - .b"},
       {"regex.ids", ~S'map(test("^sku-[0-9]+$"))'},
       {"regex.contains", ~S'map(test("warning"))'},
       {"regex.general", ~S'map(test("^(app|db)-[0-9]+: (ok|error)$"; "i"))'}
     ]
+  end
+
+  def fixture("subtract.overlap", n) do
+    left = for i <- 1..n, do: "id-#{i}"
+    right = for i <- 1..n, do: "id-#{i * 2}"
+    {%{"a" => left, "b" => right}, Enum.take_every(left, 2)}
+  end
+
+  def fixture("subtract.duplicates", n) do
+    left = for i <- 1..n, do: rem(i, 100)
+    right = for i <- 1..n, do: rem(i, 50)
+    {%{"a" => left, "b" => right}, Enum.filter(left, &(&1 >= 50))}
   end
 
   def fixture("regex.ids", n) do
@@ -18,12 +32,14 @@ defmodule BeamJQ.Bench.Workloads do
         3 -> {"sku-#{i}00", true}
       end
     end
+    |> Enum.unzip()
   end
 
   def fixture("regex.contains", n) do
     for i <- 1..n do
       if rem(i, 3) == 0, do: {"⚠ warning #{i}", true}, else: {"info #{i} ✓", false}
     end
+    |> Enum.unzip()
   end
 
   def fixture("regex.general", n) do
@@ -34,10 +50,11 @@ defmodule BeamJQ.Bench.Workloads do
         2 -> {"db-#{i}: busy", false}
       end
     end
+    |> Enum.unzip()
   end
 
   def prepare({name, source}, n) do
-    {input, expected} = name |> fixture(n) |> Enum.unzip()
+    {input, expected} = fixture(name, n)
     {:ok, program} = BeamJQ.compile(source)
     run = fn -> Enum.to_list(BeamJQ.stream(program, [input])) end
 
