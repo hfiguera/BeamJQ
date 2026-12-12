@@ -107,7 +107,7 @@ theorem writes_signed_alias (left right : List Term) (old new : Term) (selector 
     rw [inRange, Lynx.Except.ok_bind]
     change («normalize_index/2» (.integer selector) (.integer values.length) >>= _) = _
     rw [normalized, Lynx.Except.ok_bind]
-    simp [«</2_integers», «>/2_integers», nonnegative, withinLimit, Term.false, okResult]
+    simp [«write_position/1», «</2_integers», «>/2_integers», nonnegative, withinLimit, Term.false, okResult]
   have replaced : Elixir.List.«replace_at/3» (Term.list values) (.integer left.length) new =
       .ok (Term.list (left ++ new :: right)) := by
     unfold Elixir.List.«replace_at/3»

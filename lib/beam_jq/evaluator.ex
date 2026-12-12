@@ -27,6 +27,7 @@ defmodule BeamJQ.Evaluator do
 
   alias BeamJQ.Evaluator.{
     ArrayCollector,
+    ArrayUpdate,
     Assignment,
     Bindings,
     Core,
@@ -1142,9 +1143,7 @@ defmodule BeamJQ.Evaluator do
     do: %{state | path: Navigation.append(state.path, key, value)}
 
   defp run_assignment(target, current, operation, pipeline, state) do
-    paths = isolate({:path, target}, current, [], state)
-
-    case Assignment.apply_paths(paths, current, operation, [], &advance/1, &assign_path/5) do
+    case apply_assignment(target, current, operation, state) do
       {{:ok, root, deletions}, source} ->
         finish_assignment(root, deletions, operation, pipeline, %{state | source: source})
 
@@ -1153,6 +1152,25 @@ defmodule BeamJQ.Evaluator do
 
       {source_failure, source} ->
         {[source_failure], %{state | source: source, pending: []}}
+    end
+  end
+
+  defp apply_assignment(target, current, operation, state) do
+    # Path tracking can observe the intermediate root and deferred deletions.
+    plan =
+      if is_nil(state.path) and (target == :iterate or match?({:pipe, _, _}, target)),
+        do: ArrayUpdate.plan(target, current),
+        else: :fallback
+
+    case plan do
+      :fallback ->
+        paths = isolate({:path, target}, current, [], state)
+        Assignment.apply_paths(paths, current, operation, [], &advance/1, &assign_path/5)
+
+      plan ->
+        ArrayUpdate.run(plan, current, state.source, fn item, suffix, source ->
+          assign_path(item, suffix, operation, [], %{state | source: source})
+        end)
     end
   end
 

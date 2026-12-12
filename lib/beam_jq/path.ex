@@ -240,13 +240,13 @@ defmodule BeamJQ.Path do
         error("Cannot set array element at NaN index")
 
       index ->
-        case normalize_index(index, size) do
-          pos when pos < 0 -> error("Out of bounds negative array index")
-          pos when pos > @max_array_index -> error("Array index too large")
-          pos -> {:ok, pos}
-        end
+        write_position(normalize_index(index, size))
     end
   end
+
+  def write_position(pos) when pos < 0, do: error("Out of bounds negative array index")
+  def write_position(pos) when pos > @max_array_index, do: error("Array index too large")
+  def write_position(pos), do: {:ok, pos}
 
   defp delete_keys(value, []), do: {:ok, value}
   defp delete_keys(nil, _keys), do: {:ok, nil}

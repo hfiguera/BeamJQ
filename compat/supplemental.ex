@@ -5721,6 +5721,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp update_assignment_cases do
     [
       test(
+        "array field updates delete just the selected field and only read first results",
+        ~S'(.items[].n |= if . == 0 then empty else (input, error("later")) end), [inputs]',
+        [%{"items" => [%{"id" => 1}, %{"n" => false}, %{"n" => nil}, %{"n" => 3}]}, [4]],
+        inputs: [%{"items" => [%{"n" => 0, "id" => 1}, %{"n" => 2}, %{}, nil]}, false, nil, 3, 4]
+      ),
+      test(
+        "an invalid array field stops before its update reads the next input",
+        "(try (.items[].n |= input) catch .), [inputs]",
+        [~S'Cannot index boolean with string ("n")', [5, 6]],
+        inputs: [%{"items" => [%{"n" => 1}, false, %{"n" => 3}]}, 4, 5, 6]
+      ),
+      test(
+        "each compound array update branch starts from the saved document",
+        "(.items[].n += (input,input)), [inputs]",
+        [
+          %{"items" => [%{"n" => 3}, %{"n" => 6}]},
+          %{"items" => [%{"n" => 4}, %{"n" => 7}]},
+          [9]
+        ],
+        inputs: [%{"items" => [%{"n" => 1}, %{"n" => 4}]}, 2, 3, 9]
+      ),
+      test(
         "an aliased update reads the earlier write before applying deferred deletions",
         ~S'((.[0], .[1], .[-2]) |= (if . == "first" then empty elif . == "second" then input else . end)), [inputs]',
         [["new", "third"], ["unread"]],

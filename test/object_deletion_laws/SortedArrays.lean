@@ -99,7 +99,7 @@ private theorem replace_inner (other old new : Term) :
 private theorem replace_last (other old new : Term) :
     «put/3» (arrayList [other, old]) (.integer (-1)) new = .ok (okValue (arrayList [other, new])) := by
   conv => lhs; unfold «put/3» arrayList array
-  unfold «put/3» «put_index/3» «write_index/2»
+  unfold «put/3» «put_index/3» «write_index/2» «write_position/1»
   simp only [index_negative]
   have upper : compare (1 : Int) 536870911 = .lt := by decide +kernel
   simp [«normalize_index/2», «position/2», Elixir.List.«replace_at/3»,
@@ -112,7 +112,7 @@ private theorem replace_last (other old new : Term) :
 private theorem replace_second (other old new : Term) :
     «put/3» (arrayList [other, old]) (.integer 1) new = .ok (okValue (arrayList [other, new])) := by
   conv => lhs; unfold «put/3» arrayList array
-  unfold «put/3» «put_index/3» «write_index/2»
+  unfold «put/3» «put_index/3» «write_index/2» «write_position/1»
   simp only [index_one]
   have upper : compare (1 : Int) 536870911 = .lt := by decide +kernel
   simp [«normalize_index/2», «position/2», Elixir.List.«replace_at/3»,

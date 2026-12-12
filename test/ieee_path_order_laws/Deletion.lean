@@ -657,7 +657,7 @@ private theorem put_alias_last (unrelated old new : Term) (index : Int)
   have upper : compare (1 : Int) 536870911 = .lt := by decide +kernel
   rcases isAlias with rfl | rfl <;>
     (conv => lhs; unfold «put/3» arr array) <;>
-    simp [«put/3», «put_index/3», «write_index/2», index_one, index_neg_one, «is_number/1»,
+    simp [«put/3», «put_index/3», «write_index/2», «write_position/1», index_one, index_neg_one, «is_number/1»,
       «is_list/1», «is_map/1», «==/2», «=:=/2», «is_integer/1», «normalize_index/2»,
       Elixir.BeamJQ.ArrayDeletion.«position/2», «length/1», «</2_integers», «>/2», «+/2_integers»,
       arr, array, ok, Term.true, Term.false, Elixir.List.«replace_at/3», upper]
@@ -969,7 +969,7 @@ private theorem head_write (head value : Term) (siblings : List Term) (selector 
   unfold halfKey at halfIndex
   rcases aliasKey with rfl | rfl <;>
     (conv => lhs; unfold «put/3» arr array) <;>
-    simp [«put/3», «put_index/3», «write_index/2», halfKey, halfIndex, zero_index, «is_number/1», «is_list/1»,
+    simp [«put/3», «put_index/3», «write_index/2», «write_position/1», halfKey, halfIndex, zero_index, «is_number/1», «is_list/1»,
       «is_map/1», «==/2», «=:=/2», «is_integer/1», «normalize_index/2», «is_tuple/1», «tuple_size/1»,
       «element/2», Elixir.BeamJQ.ArrayDeletion.«position/2», «</2_integers», «>/2»,
       arr, array, ok, Term.true, Term.false, Elixir.List.«replace_at/3», Elixir.List.«do_replace_at/3»,

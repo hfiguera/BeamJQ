@@ -43,6 +43,32 @@ Median elapsed milliseconds on an Apple M4 Max, Elixir 1.20.5, OTP 29.1.3 and 16
 
 The nested and mapped updates both increment every record's count on the same generated data. At 8,000 records, the nested expression used 139 million reductions and the mapped expression used 2 million. Subtraction uses two disjoint arrays of **each** specified size, forcing all membership misses. These are workload-specific measurements. Do not use the times as cross-machine pass thresholds.
 
+## M2 single-pass array updates
+
+The [M2 report](baselines/m2.json) uses the same machine, benchmark sources,
+settings and jq executable as M1. Compare all 91 rows with
+`elixir bench/compare.exs bench/baselines/m1.json bench/baselines/m2.json`.
+The report records the M1 commit as HEAD and hashes the updated library in
+the working tree.
+
+| Filter at 8,000 elements | M1 median | M2 median | M1 → M2 estimated allocation |
+| --- | ---: | ---: | ---: |
+| `map_values(. + 1)` | 334.62 ms | 1.71 ms | 526.15 → 7.88 MB |
+| `.items[].count += 1` | 372.84 ms | 3.80 ms | 535.87 → 14.85 MB |
+| `.items \|= map(.count += 1)` | 5.54 ms | 5.72 ms | 27.89 → 27.89 MB |
+
+From 1,000 to 8,000 elements the first two filters used about eight times as
+many reductions in M2, compared with roughly sixty times as many in M1.
+The nested update's peak observed heap grew from 2.90 to 3.27 MB even as its
+cumulative allocations fell. The mapped control used 0.8% more reductions and
+took 3.3% longer in this run.
+
+The evaluator visits each original slot once for `.[]`, `.items[]`, `.[].count`
+and `.items[].count` with any static field names. It builds the surviving
+values in reverse order and reverses them once. The cost of the update filter
+itself still applies per slot. Tracked paths, object iteration, computed
+selectors, overlaps and deeper targets continue through the general evaluator.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

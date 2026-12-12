@@ -109,7 +109,7 @@ private theorem write_index_value {key : Term} {index size : Int}
     «write_index/2» key (.integer size) = .ok (okTerm (.integer (arraySlot index size))) := by
   have nonnegative : ¬ arraySlot index size < 0 := by omega
   have withinLimit : ¬ arraySlot index size > 536870911 := by omega
-  simp [«write_index/2», keyIndex, normalize_slot, nonnegative, withinLimit, Term.false, okTerm]
+  simp [«write_index/2», «write_position/1», keyIndex, normalize_slot, nonnegative, withinLimit, Term.false, okTerm]
 
 private theorem array_at_position (items : List Term) (position : Nat) :
     «array_at_position/2» (Term.list items) (.integer position) = .ok ((items[position]?).getD null) := by
