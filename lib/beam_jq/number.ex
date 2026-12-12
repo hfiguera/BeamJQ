@@ -132,7 +132,7 @@ defmodule BeamJQ.Number do
     do: signed_infinity(left, right)
 
   defp calculate(:multiply, left, right),
-    do: finite(fn -> left * right end, signed_infinity(left, right))
+    do: finite(fn -> left * right end, left, right)
 
   defp calculate(:divide, left, right) when left in @infinities and right in @infinities, do: :nan
   defp calculate(:divide, left, right) when left in @infinities, do: signed_infinity(left, right)
@@ -142,7 +142,7 @@ defmodule BeamJQ.Number do
   end
 
   defp calculate(:divide, left, right),
-    do: finite(fn -> left / right end, signed_infinity(left, right))
+    do: finite(fn -> left / right end, left, right)
 
   defp calculate(:remainder, left, right) do
     case truncate_int64(right) do
@@ -156,12 +156,14 @@ defmodule BeamJQ.Number do
 
   defp add(left, _right) when left in @infinities, do: left
   defp add(_left, right) when right in @infinities, do: right
-  defp add(left, right), do: finite(fn -> left + right end, signed_infinity(left, 1))
+  defp add(left, right), do: finite(fn -> left + right end, left, 1)
 
-  defp finite(calculate, infinity) do
+  # Inspect sign bits only on overflow. Finite addition can overflow only
+  # when the operands have the same sign, so the left sign alone suffices.
+  defp finite(calculate, left, right) do
     calculate.()
   rescue
-    ArithmeticError -> infinity
+    ArithmeticError -> signed_infinity(left, right)
   end
 
   defp opposite(:positive_infinity), do: :negative_infinity

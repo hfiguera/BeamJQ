@@ -262,6 +262,46 @@ A paired 51-trial run measured 0.250 µs for both versions. The saved
 with unchanged reductions and allocation. Both timing differences reversed
 when M7 ran first.
 
+## M8 array maps, updates and addition
+
+The [M8 report](baselines/m8.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M7](baselines/m7.json).
+HEAD was `b709def` with the M8 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m7.json bench/baselines/m8.json`.
+
+| Scenario at size 8,000 | M7 median | M8 median | Speedup | M7 → M8 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| `map(. + 1)` | 1.070 ms | 0.650 ms | 1.65× | 3.66 → 1.03 MB |
+| `map_values(. + 1)` | 1.379 ms | 0.807 ms | 1.71× | 6.03 → 1.82 MB |
+| `.items[].count += 1` | 3.346 ms | 2.558 ms | 1.31× | 10.31 → 4.57 MB |
+| `.items \|= map(.count += 1)` | 5.000 ms | 1.756 ms | 2.85× | 22.34 → 3.71 MB |
+| Numeric `add` | 0.839 ms | 0.280 ms | 3.00× | 4.48 → 0.64 MB |
+| Array concatenation with `add` | 0.747 ms | 0.252 ms | 2.96× | 4.10 → 0.77 MB |
+
+The mapped update previously scheduled a separate field path and update
+for each record. M8 prepares supported one-result operations once per array
+and reuses the field read for the update. The general evaluator still runs
+filters that can emit multiple results, delete a slot, read input or call
+user code. Path tracking also keeps the general evaluator. Materialized
+arrays feed the existing `add` accumulator directly. Finite arithmetic now
+checks the overflow sign only when the operation overflows.
+
+All six workloads improved at every measured size. In a second full run,
+the mapped update took 2.225 ms and the two `add` workloads took 0.294 and
+0.257 ms. Two paired 51-trial checks against `b709def`, reversing the run
+order between checks, measured 5.073 → 1.734 ms and 5.061 → 1.754 ms for
+the mapped update. Its reductions fell from 1,621,946 to 406,126 in the
+saved reports.
+
+Peak observed heap rose about 16% for both `map(. + 1)` and the mapped
+field update despite lower total estimated allocation. At size 8,000 the
+saved `sort_by(.count)` median rose from 0.587 to 0.689 ms with unchanged
+reductions and allocation. Both paired checks measured faster sorting in
+M8 (0.662 → 0.624 ms and 0.641 → 0.634 ms). The paired `streaming.inputs`
+medians rose 1–3% and `to_entries` ranged from essentially unchanged to
+8% slower. The end-to-end JSON workload was close to M7 at 7.603 ms
+against 7.815 ms, with 7.926 ms in the repeat.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

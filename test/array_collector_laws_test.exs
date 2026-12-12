@@ -2,11 +2,12 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias BeamJQ.Evaluator.ArrayCollector
+  alias BeamJQ.Evaluator.{ArrayCollector, Projection}
 
   laws "array collector" do
     postlude("array_collector_laws")
     termination_suffix(&ArrayCollector.collect/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Projection.collect/3, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.proper_list?/1, ~LEAN"partial_fixpoint")
 
     law(collects_list(items),
@@ -25,7 +26,22 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
       exact ⟨0, fun depth _ => discards_partial_array_law depth first error rest⟩
       """
     )
+
+    law(projection_preserves_list(items),
+      requires: proper_list?(items),
+      expects: Projection.map(items, &success/1) === {:ok, {:array, items}},
+      proof: ~LEAN"exact ⟨0, fun depth _ => projection_list_law depth items requires⟩"
+    )
+
+    law(projection_stops_at_error(first, reason, rest),
+      expects:
+        Projection.map([{:ok, first}, {:error, reason} | rest], &result/1) === {:error, reason},
+      proof: ~LEAN"exact ⟨0, fun depth _ => projection_error_law depth first reason rest⟩"
+    )
   end
+
+  defp success(value), do: {:ok, value}
+  defp result(value), do: value
 
   defp proper_list?([]), do: true
   defp proper_list?([_ | rest]), do: proper_list?(rest)

@@ -9,11 +9,10 @@ defmodule BeamJQ.PathLawsTest do
   laws "object and array paths" do
     postlude("path_laws")
 
-    # Cutoffs cover slices, array search, raw map conversion, and decimal rounding.
+    # Cutoffs cover slices, array search, diagnostics, and decimal rounding.
     # A successful proof cannot reach a cutoff.
     cutoff(&Path.array_indexes/4)
     cutoff(&Path.slice_range/2)
-    cutoff(&Enum.reduce/3)
     cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&Enum.slice/3)
     cutoff(&Enum.split/2)
@@ -61,6 +60,17 @@ defmodule BeamJQ.PathLawsTest do
         Erlang.erlang.«=:=/2», Erlang.erlang.«is_binary/1», Erlang.erlang.«is_map/1»,
         Erlang.erlang.«is_list/1», Lynx.Except.andAlso, Lynx.Except.orElse]
       """
+    )
+
+    law(projected_field_matches_path_write(root, key),
+      requires: is_binary(key) and valid_path?(root, [key]),
+      expects:
+        case Path.access(root, key) do
+          {:ok, value} ->
+            Path.update_field(root, key, &wrap_field/1) ===
+              Path.set(root, {:array, [key]}, {:array, [value]})
+        end,
+      proof: ~LEAN"exact ⟨0, fun depth _ => projected_field_law depth root key requires⟩"
     )
 
     law(
@@ -124,6 +134,8 @@ defmodule BeamJQ.PathLawsTest do
       """
     )
   end
+
+  defp wrap_field(value), do: {:ok, {:array, [value]}}
 
   defp updated_path(root, path, value, deletions, source) do
     case Assignment.update(

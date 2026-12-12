@@ -52,20 +52,24 @@ def arithmeticValue (negative : Bool) : Option Term.FiniteFloat → Term
   | some value => .float value
   | none => overflowValue negative
 
-private theorem finishes_rounded_operation (dispatcher : Dispatcher) (callback : Term)
+private theorem finishes_rounded_operation (dispatcher : Dispatcher) (callback left right : Term)
     (negative : Bool) (rounded : Option Term.FiniteFloat)
+    (overflow : «signed_infinity/2» left right = .ok (overflowValue negative))
     (executes : dispatcher.pure callback #[] = primitiveResult rounded) :
-    «finite/2» dispatcher callback (overflowValue negative) = .ok (arithmeticValue negative rounded) := by
-  unfold «finite/2»
+    «finite/3» dispatcher callback left right = .ok (arithmeticValue negative rounded) := by
+  unfold «finite/3»
   rw [executes]
-  cases rounded <;> rfl
+  cases rounded
+  · exact overflow
+  · rfl
 
 private theorem add_finite_values (depth : Nat) (left right : Term.FiniteFloat) :
     «add/2» (Dispatcher.ofTable Erlang.program.fun_table depth) (.float left) (.float right) =
       .ok (arithmeticValue left.negative (left.add right)) := by
   unfold «add/2»
-  simp [signed_overflow_left]
+  simp
   apply finishes_rounded_operation
+  · exact signed_overflow_left left
   rw [Erlang.program.«Elixir.BeamJQ.Number:-add/2-fun-0-/0».pure]
   unfold «-add/2-fun-0-/2»
   rw [«+/2_floats»]
@@ -111,8 +115,9 @@ theorem calculate_finite_values (depth : Nat) (op : FiniteOperation) (left right
   | multiply =>
     unfold FiniteOperation.encode FiniteOperation.overflowNegative FiniteOperation.round
     delta «calculate/3»
-    simp [signed_overflow_floats, Term.false, «=:=/2»]
+    simp [Term.false, «=:=/2»]
     apply finishes_rounded_operation
+    · exact signed_overflow_floats left right
     rw [Erlang.program.«Elixir.BeamJQ.Number:-calculate/3-fun-0-/0».pure]
     change «*/2» (.float left) (.float right) = _
     change (left.mul right).elim _ _ = _
@@ -122,8 +127,9 @@ theorem calculate_finite_values (depth : Nat) (op : FiniteOperation) (left right
       simp [«==/2», Term.float_compare_float_eq, nonzero rfl]
     unfold FiniteOperation.encode FiniteOperation.overflowNegative FiniteOperation.round
     delta «calculate/3»
-    simp [divisor, signed_overflow_floats, Term.false, «=:=/2»]
+    simp [divisor, Term.false, «=:=/2»]
     apply finishes_rounded_operation
+    · exact signed_overflow_floats left right
     rw [Erlang.program.«Elixir.BeamJQ.Number:-calculate/3-fun-1-/0».pure]
     change «//2» (.float left) (.float right) = _
     change (left.div right).elim _ _ = _

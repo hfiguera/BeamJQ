@@ -30,7 +30,7 @@ defmodule BeamJQ.Object do
   def from_map(map) do
     %__MODULE__{
       fields: map,
-      reverse_keys: Enum.reduce(map, [], fn {key, _}, keys -> [key | keys] end)
+      reverse_keys: :lists.reverse(Map.keys(map), [])
     }
   end
 

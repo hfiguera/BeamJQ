@@ -2,6 +2,7 @@ module
 
 public import Elixir.BeamJQ.ArrayCollectorLawsTest
 public import Elixir.BeamJQ.Evaluator.ArrayCollector
+public import Elixir.BeamJQ.Evaluator.Projection
 public import Erlang.program
 
 @[expose] public section
@@ -153,5 +154,64 @@ theorem discards_partial_array_law (depth : Nat) (first error rest : Term) :
   change («collect/3» dispatch advanceEvents state (Term.list []) >>= _) = _
   rw [collected, Lynx.Except.ok_bind]
   simp [Erlang.erlang.«=:=/2», failure]
+
+private def success : Term :=
+  .function false "Elixir.BeamJQ.ArrayCollectorLawsTest" "success" 1 #[]
+
+def projected (values : List Term) : Term :=
+  .tuple #[.atom "ok", .tuple #[.atom "array", .list values]]
+
+inductive ProjectedSteps (dispatch : Dispatcher) (project : Term) : List Term → List Term → Prop
+  | nil : ProjectedSteps dispatch project [] []
+  | cons {item value : Term} {items output : List Term}
+      (step : dispatch.pure project #[item] = .ok (.tuple #[.atom "ok", value]))
+      (rest : ProjectedSteps dispatch project items output) :
+      ProjectedSteps dispatch project (item :: items) (value :: output)
+
+-- Every successful projection emits one result in input order.
+theorem projects_in_order (dispatch : Dispatcher) (project : Term) (items output reversed : List Term)
+    (steps : ProjectedSteps dispatch project items output) :
+    Elixir.BeamJQ.Evaluator.Projection.«collect/3» dispatch (Term.list items) project (Term.list reversed) =
+      .ok (projected (reversed.reverse ++ output)) := by
+  induction steps generalizing reversed with
+  | nil =>
+    unfold Elixir.BeamJQ.Evaluator.Projection.«collect/3»
+    change (Erlang.lists.«reverse/2» (Term.list reversed) (Term.list []) >>= _) = _
+    rw [reverses_into reversed []]
+    rfl
+  | @cons item value items output step _ ih =>
+    unfold Elixir.BeamJQ.Evaluator.Projection.«collect/3»
+    rw [step, Lynx.Except.ok_bind]
+    simpa only [Term.list, List.reverse_cons, List.append_assoc, List.singleton_append] using ih (value :: reversed)
+
+theorem projection_list_law (depth : Nat) (items : Term)
+    (required : «projection_preserves_list:requires/1» items = .ok Term.true) :
+    Lynx.apply «projection_preserves_list:ensures/1» Erlang.program.fun_table depth items = .ok Term.true := by
+  obtain ⟨values, rfl⟩ := proper_list_decodes items required
+  let dispatch := Dispatcher.ofTable Erlang.program.fun_table depth
+  clear required
+  have steps : ProjectedSteps dispatch success values values := by
+    induction values with
+    | nil => exact .nil
+    | cons item rest ih =>
+      refine .cons ?_ ih
+      unfold dispatch success
+      rw [Erlang.program.«Elixir.BeamJQ.ArrayCollectorLawsTest:success/1».pure]
+      rfl
+  have collected := projects_in_order dispatch success values values [] steps
+  unfold Lynx.apply «projection_preserves_list:ensures/1»
+  have start : Elixir.BeamJQ.Evaluator.Projection.«map/2» dispatch (Term.list values) success =
+      Elixir.BeamJQ.Evaluator.Projection.«collect/3» dispatch (Term.list values) success (Term.list []) := by
+    cases values <;> rfl
+  simp only [Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind]
+  change (Elixir.BeamJQ.Evaluator.Projection.«map/2» dispatch (Term.list values) success >>= _) = _
+  rw [start, collected, Lynx.Except.ok_bind]
+  simp [projected, Erlang.erlang.«=:=/2»]
+
+theorem projection_error_law (depth : Nat) (first reason rest : Term) :
+    Lynx.apply «projection_stops_at_error:ensures/3» Erlang.program.fun_table depth first reason rest =
+      .ok Term.true := by
+  unfold Lynx.apply «projection_stops_at_error:ensures/3» Elixir.BeamJQ.Evaluator.Projection.«map/2»
+  simp [Elixir.BeamJQ.Evaluator.Projection.«collect/3», «result/1», Erlang.erlang.«=:=/2»]
 
 end Elixir.BeamJQ.ArrayCollectorLawsTest

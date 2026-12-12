@@ -5468,6 +5468,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp compound_assignment_cases do
     [
       test(
+        "mapped updates preserve field order and create missing fields on null",
+        "[{z:1,n:2,a:3}, null, {x:0}] | map(.n += 1) | map([keys_unsorted, .n])",
+        [[[["z", "n", "a"], 3], [["n"], 1], [["x", "n"], 1]]]
+      ),
+      test(
+        "a failed mapped update discards earlier results and leaves the next input unread",
+        "(try map(.n += 1) catch .), [inputs]",
+        [~S'Cannot index boolean with string ("n")', [4, 5]],
+        inputs: [[%{"n" => 2}, false, 3], 4, 5]
+      ),
+      test(
         "compound right-hand branches share input and each starts at the original root",
         "input | (((.a,.b,.b) += (input,input)), [inputs])",
         [%{"a" => 3, "b" => 14}, %{"a" => 4, "b" => 16}, [9]],

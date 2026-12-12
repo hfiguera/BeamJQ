@@ -358,6 +358,45 @@ private theorem validate_path_limit {path : Term}
   simp [«is_list/1», «is_tuple/1», «tuple_size/1», «element/2», «items/1»,
     «==/2», depth, okTerm, Term.true]
 
+-- A one-field projection can reuse the read already performed for the update.
+private theorem projected_write (dispatch : Lynx.Dispatcher) (root key child project value : Term)
+    (binary : «is_binary/1» key = .ok Term.true)
+    (step : Step root key child)
+    (result : dispatch.pure project #[child] = .ok (okTerm value)) :
+    «update_field/3» dispatch root key project =
+      «set/3» root (arrayTerm (.list [key])) value := by
+  have validated := validate_path_limit (path := .list [key]) (by rfl)
+  have leaf : «replace/3» child .nil value = .ok (okTerm value) := by rw [«replace/3»]; rfl
+  have replaced := replace_step step leaf
+  obtain ⟨bytes, valid, rfl⟩ := (binary_spec key).mp binary
+  simp [«update_field/3», step.access, result, «set/3», validated, replaced, okTerm, Term.list]
+
+theorem projected_field_law (depth : Nat) (root key : Term)
+    (required : «projected_field_matches_path_write:requires/2» root key = .ok Term.true) :
+    Lynx.apply «projected_field_matches_path_write:ensures/2» Erlang.program.fun_table depth root key =
+      .ok Term.true := by
+  unfold «projected_field_matches_path_write:requires/2» at required
+  obtain ⟨binary, valid⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp required
+  obtain ⟨child, _, step, _⟩ := valid_step valid
+  let dispatch := Lynx.Dispatcher.ofTable Erlang.program.fun_table depth
+  let project := Term.function false "Elixir.BeamJQ.PathLawsTest" "wrap_field" 1 #[]
+  let value := arrayTerm (.list [child])
+  have projected : dispatch.pure project #[child] = .ok (okTerm value) := by
+    unfold dispatch project
+    rw [Erlang.program.«Elixir.BeamJQ.PathLawsTest:wrap_field/1».pure]
+    rfl
+  have same := projected_write dispatch root key child project value binary step projected
+  obtain ⟨updated, written, _⟩ := step.write value
+  have validated := validate_path_limit (path := .list [key]) (by rfl)
+  have leaf : «replace/3» child .nil value = .ok (okTerm value) := by rw [«replace/3»]; rfl
+  have replaced := (replace_step step leaf).trans written
+  have success : «set/3» root (arrayTerm (.list [key])) value = .ok (okTerm updated) := by
+    simp [«set/3», validated, replaced, okTerm, Term.list]
+  rw [success] at same
+  unfold dispatch project at same
+  unfold value arrayTerm at success
+  simp [Lynx.apply, «projected_field_matches_path_write:ensures/2», step.access, okTerm, same, success, «=:=/2»]
+
 theorem read_back_law (root path value : Term)
     (required : «reads_back:requires/3» root path value = .ok Term.true) :
     «reads_back:ensures/3» root path value = .ok Term.true := by

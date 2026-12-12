@@ -76,6 +76,15 @@ defmodule BeamJQ.Path do
     with {:ok, path} <- validate_path(path), do: replace(root, path, value)
   end
 
+  # A single binary key needs no depth or array-position check. Read before
+  # projecting so a container error wins over any error in the update.
+  def update_field(root, key, project) when is_binary(key) do
+    with {:ok, current} <- access(root, key),
+         {:ok, value} <- project.(current) do
+      put(root, key, value)
+    end
+  end
+
   def delete(root, paths) when is_array(paths) do
     paths = items(paths)
 

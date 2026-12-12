@@ -39,6 +39,7 @@ defmodule BeamJQ.Evaluator do
     Input,
     Limit,
     Navigation,
+    Projection,
     Search
   }
 
@@ -457,8 +458,8 @@ defmodule BeamJQ.Evaluator do
     match_pattern(item, binding, next, pipeline, state)
   end
 
-  # Recognize the null-seeded fold produced by add/0 and add/1. Leave the
-  # generator on the normal pipeline so errors stop reads at the same point.
+  # Only .[] on a materialized array has no generator effects. Other add/1
+  # sources stay on the ordinary pipeline so errors stop reads at the same point.
   defp evaluate(
          {:fold, source, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
           :reduce},
@@ -467,9 +468,13 @@ defmodule BeamJQ.Evaluator do
          %{path: nil} = state
        )
        when is_reference(slot) do
-    id = make_ref()
-    pending = [{id, {:add_finish, nil, pipeline, context(state)}} | state.pending]
-    evaluate(source, current, [{:add_item, id} | pipeline], %{state | pending: pending})
+    if source == :iterate and is_array(current) do
+      emit_operation(Add.array_sum(current), pipeline, state)
+    else
+      id = make_ref()
+      pending = [{id, {:add_finish, nil, pipeline, context(state)}} | state.pending]
+      evaluate(source, current, [{:add_item, id} | pipeline], %{state | pending: pending})
+    end
   end
 
   defp evaluate({:fold, source, slot, initial, update, :reduce}, current, pipeline, state) do
@@ -569,17 +574,21 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
-  defp evaluate({:array, filter}, current, pipeline, state) do
-    collection = isolate(filter, current, [], state, context(state))
-    {result, collected} = ArrayCollector.collect(&advance/1, collection)
-    state = resume_collector(state, collected)
-
-    case result do
-      {:value, array} -> emit_changed(array, pipeline, state)
-      {:error, error} -> handle_error(error, pipeline, state)
-      source_failure -> {[source_failure], %{state | pending: []}}
+  defp evaluate(
+         {:array, {:pipe, :iterate, body} = filter},
+         current,
+         pipeline,
+         %{path: nil} = state
+       )
+       when is_array(current) do
+    case Projection.prepare(body) do
+      :fallback -> collect_array(filter, current, pipeline, state)
+      project -> emit_operation(Projection.map(current, project), pipeline, state)
     end
   end
+
+  defp evaluate({:array, filter}, current, pipeline, state),
+    do: collect_array(filter, current, pipeline, state)
 
   defp evaluate({:object, members}, current, pipeline, state) do
     build_object(members, %Object{}, current, pipeline, state)
@@ -1275,6 +1284,18 @@ defmodule BeamJQ.Evaluator do
   defp append_path(state, key, value),
     do: %{state | path: Navigation.append(state.path, key, value)}
 
+  defp collect_array(filter, current, pipeline, state) do
+    collection = isolate(filter, current, [], state, context(state))
+    {result, collected} = ArrayCollector.collect(&advance/1, collection)
+    state = resume_collector(state, collected)
+
+    case result do
+      {:value, array} -> emit_changed(array, pipeline, state)
+      {:error, error} -> handle_error(error, pipeline, state)
+      source_failure -> {[source_failure], %{state | pending: []}}
+    end
+  end
+
   defp run_assignment(target, current, operation, pipeline, state) do
     case apply_assignment(target, current, operation, state) do
       {{:ok, root, deletions}, source} ->
@@ -1288,6 +1309,12 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
+  # A static field has exactly one path. Path.get/set still validate the
+  # container before the update can run, including missing and null fields.
+  defp apply_assignment({:access, key}, current, operation, %{path: nil} = state)
+       when is_binary(key),
+       do: assign_path(current, [key], operation, [], state)
+
   defp apply_assignment(target, current, operation, state) do
     # Path tracking can observe the intermediate root and deferred deletions.
     plan =
@@ -1300,12 +1327,25 @@ defmodule BeamJQ.Evaluator do
         paths = isolate({:path, target}, current, [], state)
         Assignment.apply_paths(paths, current, operation, [], &advance/1, &assign_path/5)
 
-      plan ->
-        ArrayUpdate.run(plan, current, state.source, fn item, suffix, source ->
-          assign_path(item, suffix, operation, [], %{state | source: source})
-        end)
+      {:array, _, _, suffix} = plan ->
+        ArrayUpdate.run(plan, current, state.source, array_edit(operation, suffix, state))
     end
   end
+
+  defp array_edit(operation, suffix, state) do
+    case Projection.edit(operation, suffix) do
+      :fallback ->
+        fn item, path, source ->
+          assign_path(item, path, operation, [], %{state | source: source})
+        end
+
+      project ->
+        fn item, _path, source -> projected_edit(project.(item), source) end
+    end
+  end
+
+  defp projected_edit({:ok, value}, source), do: {{:ok, value, []}, source}
+  defp projected_edit({:error, _} = error, source), do: {error, source}
 
   defp finish_assignment(
          root,
@@ -1318,6 +1358,8 @@ defmodule BeamJQ.Evaluator do
     pair = {:array, [root, {:array, Enum.reverse(deletions)}]}
     handle_error(RuntimeError.invalid_path(pair, {:index, 0}), pipeline, state)
   end
+
+  defp finish_assignment(root, [], _operation, pipeline, state), do: emit(root, pipeline, state)
 
   defp finish_assignment(root, deletions, _operation, pipeline, state) do
     # Keep array positions stable until every update has run.
