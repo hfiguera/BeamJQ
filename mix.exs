@@ -5,6 +5,8 @@ defmodule BeamJQ.MixProject do
     [
       app: :beamjq,
       version: "0.1.0",
+      description: "Run jq filters on Elixir values and streams in pure Elixir.",
+      package: [licenses: ["MIT"]],
       elixir: "~> 1.20.5",
       elixirc_paths: elixirc_paths(Mix.env()),
       dialyzer: [plt_add_apps: [:mix]],

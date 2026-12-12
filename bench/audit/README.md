@@ -100,7 +100,7 @@ for those three columns. Raw samples and all sizes are in the reports.
 
 ## Reproduce
 
-Run from the project root with the [pinned jq executable](../../README.md#run-locally).
+Run from the project root with the [pinned jq executable](../../docs/compatibility.md#run-locally).
 Choose fresh worktree paths and run on an idle machine. Both suites use the
 same M18 scripts. Checkout paths under `tmp/bench` are ignored by Git.
 

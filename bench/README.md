@@ -6,7 +6,7 @@ See the [M19 audit](audit/README.md) for a matched replay of M1 and M18, scaling
 
 ## Reproduce the baseline
 
-Run from the project root on an otherwise idle machine, with the same power settings and scheduler count for each run. Use the [compatibility setup](../README.md#run-locally) for the optional jq executable. The benchmark checks its version and records its SHA-256 digest. It does not need the upstream fixture checkout.
+Run from the project root on an otherwise idle machine, with the same power settings and scheduler count for each run. Use the [compatibility setup](../docs/compatibility.md#run-locally) for the optional jq executable. The benchmark checks its version and records its SHA-256 digest. It does not need the upstream fixture checkout.
 
 ```sh
 MIX_ENV=prod mix run --no-start bench/run.exs --jq .compat/jq --output tmp/bench/current.json

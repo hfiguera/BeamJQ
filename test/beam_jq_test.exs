@@ -1,6 +1,8 @@
 defmodule BeamJQTest do
   use ExUnit.Case, async: true
 
+  doctest BeamJQ
+
   test "a compiled program can be reused across independent streams" do
     assert {:ok, program} = BeamJQ.compile("., inputs, .")
     first = BeamJQ.stream(program, [1, 2])

@@ -1,23 +1,26 @@
 defmodule BeamJQ do
   @moduledoc """
-  Compile jq filters and stream their results over Elixir values.
+  Runs jq filters on JSON-compatible Elixir values.
 
-  Supports scalar literals, array and object constructors, field access,
-  indexing, iteration, slicing, optional filters, arithmetic, comparisons,
-  boolean operators, conditionals, alternatives, error handlers, variable
-  bindings, user-defined filters, reduce, foreach, assignments, explicit path
-  operations, recursive descent, recurse, select, map, map_values, length, type,
-  keys, has, sorting, grouping, uniqueness filters, minima and maxima, add,
-  any, all, flatten, range, limit, first, last, nth, index, rindex, indices,
-  contains, inside, startswith, endswith, ltrimstr, rtrimstr, trimstr, trim,
-  ltrim, rtrim, explode, implode, split, join, ascii_downcase, ascii_upcase,
-  tonumber, tostring, tojson, fromjson, formatters, string interpolation,
-  comma and pipe expressions, input streams, collection transforms, and
-  generators from jq's standard library.
+  Compile a filter once with `compile/2` and reuse it with `stream/3`.
+  Each input can produce zero, one, or many results in filter order.
+
+      iex> {:ok, program} = BeamJQ.compile(".items[] | .name")
+      iex> cart = %{"items" => [%{"name" => "Tea"}, %{"name" => "Coffee"}]}
+      iex> Enum.to_list(BeamJQ.stream(program, [cart]))
+      ["Tea", "Coffee"]
+
+  Only compile trusted filters. Filters can read environment variables,
+  load files through imports, and run indefinitely. Use `:bindings` to
+  pass application data separately from the filter source.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
 
+  @typedoc """
+  A JSON value represented in Elixir. Objects use string keys, arrays use
+  lists, and JSON `null` becomes `nil`.
+  """
   @type value ::
           nil
           | boolean()
@@ -28,13 +31,28 @@ defmodule BeamJQ do
           | %{optional(String.t()) => value()}
 
   @doc """
-  Compiles a filter for reuse with any number of input streams.
+  Compiles a jq filter into a reusable `BeamJQ.Program`.
 
-  Returns an error message if the source is outside the supported grammar.
+  Returns `{:ok, program}` on success or `{:error, message}` if the filter
+  cannot be compiled. BeamJQ resolves imports and captures `$ENV` at compile
+  time. The `env` filter reads the environment during evaluation.
 
-  Pass :module_paths to look up imports in additional directories, :source_name
-  to identify the program source, or :bindings to supply named jq variables.
-  Pass :arguments to populate $ARGS.positional.
+  ## Options
+
+    * `:bindings` — a map of named variables with string keys. The variables
+      are also available in `$ARGS.named`. Defaults to `%{}`.
+    * `:arguments` — a list of values for `$ARGS.positional`. Defaults to `[]`.
+    * `:module_paths` — additional directories to search for imports and
+      includes. Defaults to `[]`. By default, jq searches the current working
+      directory first. Import metadata can override the search path.
+    * `:source_name` — the filename reported by `$__loc__`. Defaults to
+      `"<top-level>"`.
+
+  ## Example
+
+      iex> {:ok, program} = BeamJQ.compile(".[$key]", bindings: %{"key" => "id"})
+      iex> Enum.to_list(BeamJQ.stream(program, [%{"id" => 42}]))
+      [42]
   """
   @spec compile(String.t(), keyword()) :: {:ok, Program.t()} | {:error, String.t()}
   def compile(source, options \\ []) when is_binary(source) do
@@ -42,24 +60,37 @@ defmodule BeamJQ do
   end
 
   @doc """
-  Returns a lazy stream of results for a compiled filter and an enumerable of
-  JSON-compatible Elixir values. Wrap a single input value in a list.
+  Returns a lazy stream of results for a compiled program.
 
-  By default, each value becomes the current input in turn. The inputs builtin
-  emits and consumes all remaining values from the same enumerable. The input
-  builtin consumes one value and raises a catchable error at end of input.
+  Each element of `values` is a separate input. Wrap a single document in
+  a list, including when the document is itself an array. The jq filter
+  `input` consumes the next value and raises a catchable error at the end
+  of the source. `inputs` emits all remaining values.
 
-  Pass the null_input option to evaluate once with nil as the current input.
-  The supplied values are then available to input and inputs.
+  ## Options
 
-  Pass a time_zone name to use for local date and time filters.
+    * `:null_input` — set to `true` to run once with `nil` and reserve all
+      values for `input` and `inputs`. Defaults to `false`.
+    * `:on_error` — defaults to `:raise`, which raises `BeamJQ.RuntimeError`
+      during enumeration. Use `:emit` to receive `{:error, exception}` and
+      continue with the next input. `halt_error` still ends the stream.
+      Exceptions from the input enumerable propagate in either mode.
+    * `:input_filename` — the name returned by `input_filename` after a read.
+      Defaults to `"<stdin>"`.
+    * `:time_zone` — the zone for local time filters, such as `"Asia/Tokyo"`.
+      Defaults to the `TZ` environment variable or the system's local zone.
+    * `:on_debug` and `:on_stderr` — optional one-argument functions that
+      receive values sent to `debug` and `stderr`, respectively.
 
-  Pass unary functions as on_debug and on_stderr to receive values from the
-  corresponding jq filters. Set input_filename to describe the input source.
+  ## Examples
 
-  Evaluation errors raise BeamJQ.RuntimeError as the stream is consumed. With
-  on_error: :emit, errors are emitted as {:error, exception} and evaluation
-  continues with the next input value.
+      iex> {:ok, program} = BeamJQ.compile(".[]")
+      iex> Enum.to_list(BeamJQ.stream(program, [[1, 2, 3]]))
+      [1, 2, 3]
+
+      iex> {:ok, program} = BeamJQ.compile("inputs")
+      iex> Enum.take(BeamJQ.stream(program, 1..1_000_000, null_input: true), 3)
+      [1, 2, 3]
   """
   @spec stream(Program.t(), Enumerable.t(value()), keyword()) ::
           Enumerable.t(value() | {:error, RuntimeError.t()})
