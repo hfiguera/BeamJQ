@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fix `strptime` ignoring week numbers and weekdays in `%W` and `%U` dates.
+  For example, `"2024 02 1" | strptime("%Y %W %w") | mktime | todate`
+  now returns `"2024-01-08T00:00:00Z"`.
+
 ## 0.2.0 — 2026-12-12
 
 - Pass `env: %{}` or a map of string pairs to `BeamJQ.compile/2` to replace

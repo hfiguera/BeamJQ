@@ -5,6 +5,8 @@ defmodule BeamJQ.TimeFormat do
 
   @months ~w(January February March April May June July August September October November December)
   @days ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+  # Don't let an invalid week like 54 backtrack into week 5 and weekday 4.
+  @week_pattern ~S'5[0-3]|[0-4]\d|\d(?!\d)'
   @directives ~r/%(?:[EO])?.|[ \t\r\n]+/s
   @formats %{
     "c" => "%a %b %e %T %Y",
@@ -32,8 +34,8 @@ defmodule BeamJQ.TimeFormat do
     "j" => {:year_day, ~S(36[0-6]|3[0-5]\d|[0-2]?\d\d?)},
     "w" => {:week_day, "[0-6]"},
     "u" => {:week_day_iso, "[1-7]"},
-    "U" => {:week_sunday, ~S(5[0-3]|[0-4]?\d)},
-    "W" => {:week_monday, ~S(5[0-3]|[0-4]?\d)},
+    "U" => {{:week, 0}, @week_pattern},
+    "W" => {{:week, 1}, @week_pattern},
     "s" => {:epoch, ~S(-?\d+)}
   }
   @iso8601 "%Y-%m-%dT%H:%M:%SZ"
@@ -79,7 +81,7 @@ defmodule BeamJQ.TimeFormat do
     date = DateTime.to_date(datetime)
     weekday = Date.day_of_week(date)
     offset = if directive == "W", do: weekday - 1, else: rem(weekday, 7)
-    pad(div(Date.day_of_year(date) + 6 - offset, 7), 2, "0")
+    pad(week_number(Date.day_of_year(date), offset), 2, "0")
   end
 
   defp format_directive(directive, datetime) when directive in ["G", "g", "V"] do
@@ -103,6 +105,8 @@ defmodule BeamJQ.TimeFormat do
 
   defp pad(number, width, fill),
     do: number |> Integer.to_string() |> String.pad_leading(width, fill)
+
+  defp week_number(ordinal, offset), do: div(ordinal + 6 - offset, 7)
 
   def parse(input, pattern, zone) do
     input = before_null(input)
@@ -178,19 +182,21 @@ defmodule BeamJQ.TimeFormat do
        do: :error
 
   defp parse_result(rest, captures, zone) do
-    fields = Map.new(captures, fn {field, text} -> {field, parsed_field(field, text)} end)
+    fields = Map.new(captures, &parsed_field/1)
 
     with {:ok, parts} <- complete_fields(fields, zone) do
       {:ok, if(rest == "", do: parts, else: parts ++ [rest])}
     end
   end
 
-  defp parsed_field(field, text) when field in [:period, :zone_offset, :zone_name],
-    do: String.upcase(text)
+  defp parsed_field({field, text}) when field in [:period, :zone_offset, :zone_name],
+    do: {field, String.upcase(text)}
 
-  defp parsed_field(:month_name, text), do: word_index(text, @months) + 1
-  defp parsed_field(:day_name, text), do: word_index(text, @days) + 1
-  defp parsed_field(_field, text), do: text |> String.trim() |> String.to_integer()
+  defp parsed_field({:month_name, text}), do: {:month_name, word_index(text, @months) + 1}
+  defp parsed_field({:day_name, text}), do: {:week_day, rem(word_index(text, @days) + 1, 7)}
+  defp parsed_field({:week_day_iso, text}), do: {:week_day, rem(String.to_integer(text), 7)}
+  defp parsed_field({{:week, start}, text}), do: {:week, {start, String.to_integer(text)}}
+  defp parsed_field({field, text}), do: {field, text |> String.trim() |> String.to_integer()}
 
   defp word_index(text, names) do
     normalized = String.downcase(text)
@@ -209,25 +215,60 @@ defmodule BeamJQ.TimeFormat do
   end
 
   defp complete_fields(values, zone) do
-    year = year(values)
-    {month, day} = month_day(values, year)
-    hour = hour(values)
-    minute = Map.get(values, :minute, 0)
-    second = Map.get(values, :second, 0)
-    iso_day = Calendar.ISO.date_to_iso_days(year, month, 1) + day - 1
-    yday = iso_day - Calendar.ISO.date_to_iso_days(year, 1, 1)
-    wday = Integer.mod(iso_day - @epoch + 4, 7)
-    parts = [year, month - 1, day, hour, minute, second, wday, yday]
-    with_zone(parts, values, iso_day, zone)
+    with {year, month, day} <- calendar_date(values, year(values)) do
+      hour = hour(values)
+      minute = Map.get(values, :minute, 0)
+      second = Map.get(values, :second, 0)
+      iso_day = Calendar.ISO.date_to_iso_days(year, month, 1) + day - 1
+      yday = iso_day - Calendar.ISO.date_to_iso_days(year, 1, 1)
+      wday = Integer.mod(iso_day - @epoch + 4, 7)
+      parts = [year, month - 1, day, hour, minute, second, wday, yday]
+      with_zone(parts, values, iso_day, zone)
+    end
   end
 
-  defp month_day(%{year_day: yday} = values, year) when not is_map_key(values, :day) do
+  defp calendar_date(%{year_day: yday} = values, year) when not is_map_key(values, :day) do
     date = Date.add(Date.new!(year, 1, 1), yday - 1)
-    {date.month, date.day}
+    {year, date.month, date.day}
   end
 
-  defp month_day(values, _year),
-    do: {Map.get(values, :month, Map.get(values, :month_name, 1)), Map.get(values, :day, 0)}
+  defp calendar_date(%{week: {start, week}} = values, year) when not is_map_key(values, :day) do
+    if week_fields_present?(values) do
+      week_date(year, start, week, Map.get(values, :week_day, start))
+    else
+      default_date(values, year)
+    end
+  end
+
+  defp calendar_date(values, year), do: default_date(values, year)
+
+  defp default_date(values, year),
+    do: {year, Map.get(values, :month, Map.get(values, :month_name, 1)), Map.get(values, :day, 0)}
+
+  # Darwin defaults to the first weekday when a year is present. glibc
+  # requires a weekday and can use the default year.
+  defp week_fields_present?(values) do
+    case :os.type() do
+      {:unix, :darwin} ->
+        is_map_key(values, :year) or is_map_key(values, :year_short) or
+          is_map_key(values, :century)
+
+      _ ->
+        is_map_key(values, :week_day)
+    end
+  end
+
+  defp week_date(year, start, week, weekday) do
+    january = Date.new!(year, 1, 1)
+    first = 1 + Integer.mod(start - Date.day_of_week(january), 7)
+    offset = Integer.mod(weekday - start, 7)
+    ordinal = week_ordinal(first, week, offset)
+
+    # Week zero contains only days in this year. Week 53 can spill into January.
+    if ordinal < 1, do: :error, else: Date.to_erl(Date.add(january, ordinal - 1))
+  end
+
+  defp week_ordinal(first, week, offset), do: first + (week - 1) * 7 + offset
 
   defp year(%{year: year}), do: year
   defp year(%{century: century} = fields), do: century * 100 + Map.get(fields, :year_short, 0)
