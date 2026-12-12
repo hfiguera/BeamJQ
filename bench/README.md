@@ -504,6 +504,21 @@ and grouping alongside a 32% slower subtraction control. Two reverse-order
 string sorting, 4–7% less for grouping, 20–22% less for deduplication
 and 51–56% less for sorting optional priorities.
 
+## M16 compilation and resolution
+
+The [M16 report](baselines/m16.json) compares with M15 (`73067de`).
+The compiler scans ordinary ASCII identifiers directly and stops operator
+lookup at closing delimiters. Standalone filters without `ENV` in the
+source can skip copying the process environment. Imports still get one
+shared snapshot, explicit bindings take priority and `env` remains live.
+
+`compile.orders` fell from 163.6 to 39.1 µs, 7,591 to 1,064 reductions
+and 56,480 to 19,984 estimated allocated bytes. Both paired comparisons
+measured 4.5–4.6×. Compilation cost depends on the host environment.
+The full JSON workflow remained near 5 ms (1.6–3.0% slower in the paired
+runs). Mapped updates and streaming inputs rose 18% and 11% in the saved
+report with unchanged reductions and allocation.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

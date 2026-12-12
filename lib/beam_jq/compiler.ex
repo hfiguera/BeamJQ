@@ -15,7 +15,8 @@ defmodule BeamJQ.Compiler do
     RuntimeError
   }
 
-  @identifier ~r/\A[A-Za-z_][A-Za-z_0-9]*/
+  defguardp identifier_start?(c) when c in ?A..?Z or c in ?a..?z or c == ?_
+
   @qualified ~r/\A[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/
   @number ~r/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
   @formatter ~r/\A[A-Za-z_0-9]+/
@@ -490,6 +491,10 @@ defmodule BeamJQ.Compiler do
 
   def infix_filter(operator, left, right), do: {:binary, operator, left, right}
 
+  # Closing delimiters unwind every precedence level.
+  defp take_operator("", _), do: nil
+  defp take_operator(<<c, _::binary>>, _) when c in [?), ?], ?}, ?,, ?;], do: nil
+
   defp take_operator(source, operators) do
     Enum.find_value(operators, &read_operator(source, &1))
   end
@@ -924,16 +929,18 @@ defmodule BeamJQ.Compiler do
     end
   end
 
-  defp take_identifier(source) do
-    case Regex.run(@identifier, source, return: :index) do
-      [{0, length}] ->
-        <<key::binary-size(^length), rest::binary>> = source
-        {:ok, key, rest}
-
-      nil ->
-        :none
-    end
+  defp take_identifier(<<first, tail::binary>> = source) when identifier_start?(first) do
+    size = identifier_size(tail, 1)
+    <<key::binary-size(^size), rest::binary>> = source
+    {:ok, key, rest}
   end
+
+  defp take_identifier(_), do: :none
+
+  defp identifier_size(<<c, tail::binary>>, size) when identifier_start?(c) or c in ?0..?9,
+    do: identifier_size(tail, size + 1)
+
+  defp identifier_size(_, size), do: size
 
   defp read_dot_suffix(filter, <<start, _::binary>> = source) when start in [?", ?@] do
     case read_quoted(source) do

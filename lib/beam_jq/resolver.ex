@@ -192,11 +192,16 @@ defmodule BeamJQ.Resolver do
     bindings = Keyword.fetch!(options, :bindings)
     arguments = Keyword.fetch!(options, :arguments)
 
+    globals = Map.put_new(bindings, "ARGS", %{"named" => bindings, "positional" => arguments})
+
+    # A module can reference $ENV even when the main source does not.
+    # Snapshot once for the entire compilation. The env builtin stays live.
     globals =
-      Map.merge(
-        %{"ENV" => System.get_env(), "ARGS" => %{"named" => bindings, "positional" => arguments}},
-        bindings
-      )
+      if match?({:import, _, _}, filter) or String.contains?(source, "ENV") do
+        Map.put_new_lazy(globals, "ENV", &System.get_env/0)
+      else
+        globals
+      end
 
     resolve(filter, module_scope(globals, Modules.context(source, options)))
   end
