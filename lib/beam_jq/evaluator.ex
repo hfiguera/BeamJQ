@@ -26,11 +26,13 @@ defmodule BeamJQ.Evaluator do
   }
 
   alias BeamJQ.Evaluator.{
+    Add,
     ArrayCollector,
     ArrayUpdate,
     Assignment,
     Bindings,
     Core,
+    Entries,
     ErrorHandler,
     Fold,
     Limit,
@@ -94,6 +96,10 @@ defmodule BeamJQ.Evaluator do
   defp advance(%{pending: [{_id, {frame, _value}} | pending]} = state)
        when frame in [:reduce_input, :limit_remaining] do
     advance(%{state | pending: pending})
+  end
+
+  defp advance(%{pending: [{_id, {:add_finish, sum, pipeline, context}} | pending]} = state) do
+    emit(Add.finish(sum), pipeline, resume(state, pending, context))
   end
 
   defp advance(
@@ -392,6 +398,21 @@ defmodule BeamJQ.Evaluator do
     match_pattern(item, binding, next, pipeline, state)
   end
 
+  # Recognize the null-seeded fold produced by add/0 and add/1. Leave the
+  # generator on the normal pipeline so errors stop reads at the same point.
+  defp evaluate(
+         {:fold, source, slot, {:literal, nil}, {:binary, :add, :identity, {:variable, slot}},
+          :reduce},
+         current,
+         pipeline,
+         %{path: nil} = state
+       )
+       when is_reference(slot) do
+    id = make_ref()
+    pending = [{id, {:add_finish, nil, pipeline, context(state)}} | state.pending]
+    evaluate(source, current, [{:add_item, id} | pipeline], %{state | pending: pending})
+  end
+
   defp evaluate({:fold, source, slot, initial, update, :reduce}, current, pipeline, state) do
     id = make_ref()
     initialize = {:fold_initial, source, slot, update, :reduce, id}
@@ -475,6 +496,12 @@ defmodule BeamJQ.Evaluator do
 
     emit(value, pipeline, %{state | pending: pending})
   end
+
+  defp evaluate({:to_entries, _}, current, pipeline, %{path: nil} = state),
+    do: emit_operation(Entries.run(current), pipeline, state)
+
+  defp evaluate({:to_entries, fallback}, current, pipeline, state),
+    do: evaluate(fallback, current, pipeline, state)
 
   defp evaluate({:reverse_array, fallback}, current, pipeline, state) do
     case Value.reverse_array(current) do
@@ -684,6 +711,19 @@ defmodule BeamJQ.Evaluator do
   defp emit({:array, values}, [{:pattern_values, slots, next} | pipeline], state) do
     vars = Enum.zip_reduce(slots, values, state.scope.variables, &Map.put(&3, &1, {&2, nil}))
     run_pattern_body(next, %{state.scope | variables: vars}, pipeline, state)
+  end
+
+  defp emit(item, [{:add_item, id} | pipeline], state) do
+    {^id, {:add_finish, sum, outer, context}} = List.keyfind(state.pending, id, 0)
+
+    case Add.push(sum, item) do
+      {:ok, updated} ->
+        frame = {id, {:add_finish, updated, outer, context}}
+        advance(%{state | pending: List.keyreplace(state.pending, id, 0, frame)})
+
+      {:error, error} ->
+        handle_error(error, pipeline, state)
+    end
   end
 
   defp emit(initial, [{:fold_initial, source, slot, update, mode, input} | pipeline], state) do

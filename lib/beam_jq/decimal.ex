@@ -256,17 +256,17 @@ defmodule BeamJQ.Decimal do
     end
   end
 
-  defp ordering_key(value) when is_integer(value),
+  def ordering_key(value) when is_integer(value),
     do: ordering_key(new(Integer.to_string(value), 0.0))
 
-  defp ordering_key(value) when is_float(value), do: ordering_key(from_float(value))
-  defp ordering_key({:decimal, "0", _exponent, _negative?, _value}), do: {0, nil}
+  def ordering_key(value) when is_float(value), do: ordering_key(from_float(value))
+  def ordering_key({:decimal, "0", _exponent, _negative?, _value}), do: {0, nil}
 
-  defp ordering_key({:decimal, :infinity, _, negative?, _}) do
+  def ordering_key({:decimal, :infinity, _, negative?, _}) do
     {if(negative?, do: -1, else: 1), {@max_adjusted_exponent + 2, ""}}
   end
 
-  defp ordering_key({:decimal, digits, exponent, negative?, _value}) do
+  def ordering_key({:decimal, digits, exponent, negative?, _value}) do
     {if(negative?, do: -1, else: 1),
      {byte_size(digits) + exponent, trim_coefficient_zeros(digits)}}
   end

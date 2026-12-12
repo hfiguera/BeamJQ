@@ -6586,6 +6586,44 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp arithmetic_cases do
     [
       test(
+        "array subtraction keeps exact and computed numeric comparisons separate",
+        ~S'[[9007199254740992,9007199254740993,(9007199254740992+0)] - [9007199254740992,false], [9007199254740992,9007199254740993] - [(9007199254740992+0),null], ([nan,nan,0] - [nan,-0.0] | map(isnan))]',
+        [[[9_007_199_254_740_993], [], [true, true]]]
+      ),
+      test(
+        "indexed subtraction keeps all surviving duplicates in order",
+        ".a - .b",
+        [["β", false, "β", 2]],
+        inputs: [
+          %{"a" => ["β", nil, false, "x", "β", true, 2, "x"], "b" => [nil, "x", true, "x"]}
+        ]
+      ),
+      test(
+        "add reports the combined prefix and leaves later inputs unread on a type error",
+        "(try add(inputs) catch .), [inputs]",
+        ["array ([1,[2],3]) and boolean (false) cannot be added", [[4]]],
+        inputs: [[1, [2]], nil, [], [3], false, [4]],
+        null_input: true
+      ),
+      test(
+        "array addition stops at the limit without flattening nested values",
+        "add(limit(3; inputs)), [inputs]",
+        [[1, 2, [3]], [[4]]],
+        inputs: [[1], [], [2, [3]], [4]],
+        null_input: true
+      ),
+      test(
+        "array entries retain numeric positions and key before value",
+        ~S'[{z:1,a:2},null,[3]] | to_entries | map([keys_unsorted,.key,.value])',
+        [
+          [
+            [["key", "value"], 0, %{"z" => 1, "a" => 2}],
+            [["key", "value"], 1, nil],
+            [["key", "value"], 2, [3]]
+          ]
+        ]
+      ),
+      test(
         "value addition and computed negation preserve jq representations",
         ~S'[("e"+null), (null+["x"]), ("é"+"💡"), ([1,null]+[false,2]), ((0.0+0.0)|-.|tostring), ((-0.0+(-0.0))|-.|tostring), ((0*infinite)|-.|isnan), (infinite|-.|.<0)]',
         [["e", ["x"], "é💡", [1, nil, false, 2], "-0", "-0", true, true]]

@@ -2,7 +2,7 @@ defmodule BeamJQ.Operators do
   @moduledoc false
 
   import BeamJQ.Number, only: [is_numeric: 1]
-  alias BeamJQ.{Comparison, Number, Object, RuntimeError, Value}
+  alias BeamJQ.{ArrayDifference, Comparison, Number, Object, RuntimeError, Value}
 
   @arithmetic [:add, :subtract, :multiply, :divide, :remainder]
   @max_repeat 2_147_483_647
@@ -44,18 +44,8 @@ defmodule BeamJQ.Operators do
   def binary(:add, left, right) when is_map(left) and is_map(right),
     do: {:ok, Enum.reduce(Object.entries(right), Object.from_map(left), &put_member/2)}
 
-  def binary(:subtract, left, right) when is_array(left) and is_array(right) do
-    excluded = items(right)
-
-    remaining =
-      Enum.reject(items(left), fn value ->
-        Enum.any?(excluded, &equal_or_throw(value, &1))
-      end)
-
-    {:ok, {:array, remaining}}
-  catch
-    :equality_too_deep -> {:error, RuntimeError.equality_too_deep()}
-  end
+  def binary(:subtract, left, right) when is_array(left) and is_array(right),
+    do: ArrayDifference.run(items(left), items(right))
 
   def binary(:multiply, string, count) when is_binary(string) and is_numeric(count),
     do: repeat(string, count)
@@ -115,13 +105,6 @@ defmodule BeamJQ.Operators do
     do: {:error, %RuntimeError{message: "Repeat string result too long"}}
 
   defp copy_string(string, times), do: {:ok, :binary.copy(string, times)}
-
-  defp equal_or_throw(left, right) do
-    case Comparison.equal_bounded(left, right) do
-      :too_deep -> throw(:equality_too_deep)
-      equal? -> equal?
-    end
-  end
 
   defp put_member({key, value}, object), do: Object.put(object, key, value)
 

@@ -69,6 +69,37 @@ values in reverse order and reverses them once. The cost of the update filter
 itself still applies per slot. Tracked paths, object iteration, computed
 selectors, overlaps and deeper targets continue through the general evaluator.
 
+## M3 collection operations
+
+The [M3 report](baselines/m3.json) uses the same 91 workload and size combinations,
+machine, benchmark sources, runtime and jq binary as [M2](baselines/m2.json).
+HEAD was `e0ee1f8` with the M3 library in the working tree. Run
+`elixir bench/compare.exs bench/baselines/m2.json bench/baselines/m3.json`
+to compare all rows.
+
+| Workload at 8,000 elements | M2 median | M3 median | Speedup | M2 → M3 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Subtract disjoint string arrays | 1,182.064 ms | 1.060 ms | 1,115× | 0.45 → 0.50 MB |
+| `add` on singleton arrays | 64.985 ms | 0.900 ms | 72.2× | 440.24 → 5.12 MB |
+| `to_entries` on an array | 53.921 ms | 1.286 ms | 41.9× | 15.95 → 3.46 MB |
+
+A second full M3 run measured 1.088, 0.915 and 1.644 ms respectively.
+Some unrelated workloads also varied between runs. For example, indexed
+navigation took 29.93 ms in the saved M2 report and 37.04 ms in M3.
+Repeating that case back to back with the M2 and M3 libraries gave 35.88
+and 35.60 ms with identical reduction counts.
+
+- Subtraction indexes scalar exclusions, preserving the order and duplicates
+  of survivors. The lookup table raised observed peak heap from 0.96 to
+  1.14 MB for this workload. Two arrays of nested containers can still require
+  pairwise comparisons to preserve jq's equality errors and shared identities.
+- `add` collects array segments in reverse order and joins them once, keeping
+  nested elements intact. A failed addition still reports the prefix accumulated
+  so far and stops before reading another input.
+- `to_entries` pairs each array element with its index in one traversal and
+  uses the existing enumeration order for objects. Both `add` and `to_entries`
+  retain the general evaluator during path tracking.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

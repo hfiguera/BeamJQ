@@ -555,7 +555,9 @@ defmodule BeamJQ.Resolver do
     {:ok, recurse_filter(step, condition)}
   end
 
-  defp resolve_builtin({"to_entries", 0}, []), do: {:ok, to_entries_filter(make_ref())}
+  defp resolve_builtin({"to_entries", 0}, []),
+    do: {:ok, {:to_entries, to_entries_filter(make_ref())}}
+
   defp resolve_builtin({"from_entries", 0}, []), do: {:ok, from_entries_filter(make_ref())}
 
   defp resolve_builtin({"reverse", 0} = signature, []) do
