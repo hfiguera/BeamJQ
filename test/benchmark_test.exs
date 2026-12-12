@@ -1,10 +1,19 @@
+Code.require_file("../bench/extended/workloads.exs", __DIR__)
 Code.require_file("../bench/runner.exs", __DIR__)
 
 defmodule BeamJQ.BenchmarkTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureIO
 
-  alias BeamJQ.Bench.{Measure, Runner, Scenarios}
+  alias BeamJQ.Bench.{Measure, Runner, Scenarios, Workloads}
+
+  test "extended fixtures check each output against independent expected values" do
+    for workload <- Workloads.all() do
+      {run, verify} = Workloads.prepare(workload, 11)
+      verify.(run.())
+      assert_raise RuntimeError, ~r/unexpected output/, fn -> verify.([]) end
+    end
+  end
 
   test "every in-process scenario validates its results and emits a JSON report" do
     config = Runner.parse!(~w(--sizes 1,8 --samples 2 --warmup 0))

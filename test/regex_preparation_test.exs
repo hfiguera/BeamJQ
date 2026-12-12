@@ -3,6 +3,38 @@ defmodule BeamJQ.RegexPreparationTest do
 
   alias BeamJQ.{RegexEngine, RuntimeError}
 
+  test "short boolean predicates agree with the general regex engine" do
+    patterns = ["abc", "^abc", "^abc$", "^abc[0-9]+$", "^abc[A-z]+$", "^abc[0-9]+", "a.c"]
+
+    subjects = [
+      "",
+      "abc",
+      "xabc",
+      "abc0",
+      "abc123",
+      "abcZ",
+      "abc_",
+      "abc9z",
+      "abcé",
+      "✓abc",
+      "abc\n",
+      "abc1\n",
+      "abc1\r\n",
+      "abc\nabc2",
+      "abc" <> String.duplicate("9", 126)
+    ]
+
+    for pattern <- patterns, flags <- [nil, "i", "n"] do
+      prepared = RegexEngine.prepare(pattern, flags)
+      reference = RegexEngine.prepare("(?:#{pattern})", flags)
+
+      for subject <- subjects do
+        assert RegexEngine.run(subject, prepared, true) ==
+                 RegexEngine.run(subject, reference, true)
+      end
+    end
+  end
+
   test "literal test and match each compile once across repeated enumerations" do
     calls =
       compilations(fn ->

@@ -25,6 +25,7 @@ defmodule BeamJQ.RegexEngine do
 
   @typep prepared :: %{
            compiled: :re.mp(),
+           predicate: (binary() -> boolean()) | nil,
            continuation: {binary(), :re.compile_options(), [non_neg_integer()]},
            names: [binary() | nil],
            run: [:notempty],
@@ -51,6 +52,7 @@ defmodule BeamJQ.RegexEngine do
       {:ok,
        %{
          compiled: compiled,
+         predicate: predicate(pattern, flags),
          continuation: {translated, options, positions},
          names: names,
          run: run,
@@ -63,13 +65,15 @@ defmodule BeamJQ.RegexEngine do
   def run(string, _preparation, _test?) when not is_binary(string), do: subject_error(string)
   def run(_string, {:error, _} = error, _test?), do: error
 
-  def run(string, {:ok, %{longest?: false} = regex}, true) do
-    case :re.run(string, regex.compiled, [{:capture, :none}, :report_errors | regex.run]) do
-      :match -> {:ok, true}
-      :nomatch -> {:ok, false}
-      {:error, reason} -> regex_error(to_string(reason))
-    end
+  def run(string, {:ok, %{predicate: predicate} = regex}, true)
+      when is_function(predicate) and byte_size(string) <= 128 do
+    # Delegate invalid UTF-8 and the final newline exception of $ to OTP.
+    if valid_subject?(string) and (string == "" or :binary.last(string) != ?\n),
+      do: {:ok, predicate.(string)},
+      else: boolean_match(string, regex)
   end
+
+  def run(string, {:ok, %{longest?: false} = regex}, true), do: boolean_match(string, regex)
 
   def run(string, {:ok, regex}, test?) do
     {pattern, options, _positions} = regex.continuation
@@ -81,6 +85,14 @@ defmodule BeamJQ.RegexEngine do
       if test?,
         do: {:ok, matches != []},
         else: {:ok, {:array, Enum.map(matches, &match_object(string, &1, regex.names))}}
+    end
+  end
+
+  defp boolean_match(string, regex) do
+    case :re.run(string, regex.compiled, [{:capture, :none}, :report_errors | regex.run]) do
+      :match -> {:ok, true}
+      :nomatch -> {:ok, false}
+      {:error, reason} -> regex_error(to_string(reason))
     end
   end
 
@@ -102,6 +114,51 @@ defmodule BeamJQ.RegexEngine do
     else
       {:error, _} = error -> {error, cache}
     end
+  end
+
+  # Only recognize a small grammar after successful compilation. No escapes,
+  # flags or captures. The range consumes ASCII bytes and must end the subject.
+  @simple ~r/\A(\^?)([a-zA-Z0-9_ :\/-]+)(\[[a-zA-Z0-9]-[a-zA-Z0-9]\]\+)?(\$?)\z/
+  defp predicate(pattern, "") when byte_size(pattern) <= 128 do
+    case Regex.run(@simple, pattern, capture: :all_but_first) do
+      ["", text, "", ""] ->
+        needle = :binary.compile_pattern(text)
+        &(:binary.match(&1, needle) != :nomatch)
+
+      ["^", text, "", ""] ->
+        &prefix?(&1, text, byte_size(text))
+
+      ["^", text, "", "$"] ->
+        &(&1 == text)
+
+      ["^", text, <<?[, lo, ?-, hi, ?], ?+>>, "$"] ->
+        &range_suffix?(&1, text, byte_size(text), lo, hi)
+
+      _ ->
+        nil
+    end
+  end
+
+  defp predicate(_, _), do: nil
+
+  defp prefix?(string, prefix, size),
+    do: byte_size(string) >= size and binary_part(string, 0, size) == prefix
+
+  # Scan short binaries without allocating a list or slicing the subject.
+  defp valid_subject?(<<>>), do: true
+  defp valid_subject?(<<_::utf8, tail::binary>>), do: valid_subject?(tail)
+  defp valid_subject?(_), do: false
+
+  defp range_suffix?(string, prefix, size, lo, hi) do
+    byte_size(string) > size and prefix?(string, prefix, size) and
+      in_range?(string, size, lo, hi)
+  end
+
+  defp in_range?(s, i, _, _) when byte_size(s) == i, do: true
+
+  defp in_range?(s, i, lo, hi) do
+    c = :binary.at(s, i)
+    c >= lo and c <= hi and in_range?(s, i + 1, lo, hi)
   end
 
   defp translate(pattern, options) do

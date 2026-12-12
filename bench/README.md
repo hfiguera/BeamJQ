@@ -450,6 +450,26 @@ of time ratios to the preceding report at 8,000 for `arithmetic.add`,
 `navigation.indexed`. Small timings fluctuate. In M12 compilation rose
 12% and time to first result rose 42 ns.
 
+## M13 short regex tests
+
+The [M13 report](baselines/m13.json) compares with M12 (`671143c`).
+After successful OTP compilation, short flagless literal searches,
+prefixes, exact strings and anchored literals ending in one repeated
+ASCII range can use a boolean predicate. Captures, flags, long subjects,
+malformed UTF-8 and final newlines keep the general matcher.
+
+At 8,000 subjects `regex.literal` fell from 1.796 to 0.582 ms (2.93–3.08×
+in the paired runs). More matching happens in Elixir. Reductions rose
+from 85,087 to 239,447 and estimated allocation from 548,512 to 785,552
+bytes. Peak observed heap fell from 454,728 to 372,168 bytes.
+
+Before changing the matcher we added [varied subjects](extended/workloads.exs).
+A 31-trial replay at size 8,000 measured 1.934 → 0.667 ms for distinct IDs
+with 50% misses, 1.774 → 0.556 ms for literal search in Unicode messages,
+and 2.277 → 2.388 ms for case-insensitive alternatives. The latter uses
+OTP throughout. The saved mapped-update time rose 32% with unchanged
+reductions and allocation.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.
