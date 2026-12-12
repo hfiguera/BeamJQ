@@ -35,11 +35,11 @@ BeamJQ supports Elixir 1.18 or later in the 1.x series with Erlang/OTP 27
 or later. It uses Elixir's built-in JSON module. For development, the
 [pinned versions](.tool-versions) reproduce the proof and benchmark runs.
 
-For [BeamJQ 0.2.x on Hex](https://hex.pm/packages/beamjq), add this entry
+For [BeamJQ 0.2.1 on Hex](https://hex.pm/packages/beamjq/0.2.1), add this entry
 to `deps/0` in your application's `mix.exs` and run `mix deps.get`.
 
 ```elixir
-{:beamjq, "~> 0.2.0"}
+{:beamjq, "~> 0.2.1"}
 ```
 
 To try the examples directly from a checkout, run these commands in the BeamJQ directory.
