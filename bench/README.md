@@ -632,3 +632,33 @@ A separate invocation traces garbage collections in the worker. Estimated alloca
 ## Adding a scenario
 
 Add its unique name, mode and filter to `Scenarios.all/0` and an independent fixture to `Scenarios.fixture/2`. Include small sizes, including one element. Keep dataset construction and validation outside the measured function. Run `mix test test/benchmark_test.exs` for the in-process smoke checks and rerun the affected sizes in production mode. Preserve the original M1 file for future comparisons.
+
+## M20 performance checks in CI
+
+Run `bash bench/ci/check.sh` from the repository root with Git history
+containing M18 (`aa30d4d`). The [performance job](../.github/workflows/ci.yml)
+runs on pushes and pull requests. It builds M18 in a temporary worktree
+and copies the candidate harness there. Both libraries run on the same
+host in production mode, in the order M18, candidate, candidate, M18.
+The script prints the directory containing the eight raw reports under
+`tmp/bench`. The temporary checkout is removed on exit.
+
+The two suites cover 66 cases at sizes 1,000 and 8,000 plus fixed compile
+inputs, with 11 timing samples after two warmups. The external jq command
+is excluded. Historical reports define required coverage. A new baseline
+should be an explicit change to the pinned commit and coverage files.
+
+The [checker](ci/regression.exs) fails a case when **the same metric**
+exceeds both limits in both comparisons. It also rejects incompatible
+reports, missing cases and invalid measurements. The starting limits
+allow for scheduling noise and changes in the BEAM heap size class.
+
+| Metric | Relative increase | Absolute increase |
+| --- | ---: | ---: |
+| Median elapsed time | 50% | 100 µs |
+| Median reductions | 20% | 2,000 |
+| Estimated allocation | 25% | 64 KiB |
+| Peak observed heap | 50% | 128 KiB |
+
+This check aims to catch substantial repeatable regressions. Smaller
+changes and long-term drift still merit review using the full reports.

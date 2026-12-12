@@ -130,5 +130,5 @@ Exact jq equivalence also has four known behavioral differences. Oniguruma synta
 
 ## Audit checks
 
-- `mix test --warnings-as-errors` passed all 101 Lynx law groups and 143 ExUnit tests.
+- `mix test --warnings-as-errors` passed all 101 Lynx law groups and 146 ExUnit tests.
 - `mix beamjq.compat --strict-upstream` passed all 3,968 checks, including 1,098 direct comparisons with jq 1.8.2. These fixture results provide additional evidence for the checklist domains and errors. The status column counts only checked proofs.
