@@ -391,3 +391,11 @@ Enum.to_list(BeamJQ.stream(program, [nil]))
 ### Dates and time zones
 
 The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`. Use `time_zone: "UTC"` to skip the host `TZ` lookup and local zone files. The compile option `:env` does not set the stream time zone.
+
+For week dates, include both the calendar year and a weekday for consistent results across hosts. Week 01 starts on the first Monday with `%W` or the first Sunday with `%U`. Earlier days in January belong to week 00. Use `%w` (Sunday is 0), `%u` (Sunday is 7), or a weekday name with `%a` or `%A`.
+
+```elixir
+{:ok, program} = BeamJQ.compile(~S'strptime("%Y %W %w") | mktime | todate')
+Enum.to_list(BeamJQ.stream(program, ["2024 02 1"]))
+# => ["2024-01-08T00:00:00Z"]
+```

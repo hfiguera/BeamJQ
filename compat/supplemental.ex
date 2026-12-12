@@ -192,6 +192,36 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [["01/01/68 12:00:00 AM", "01/01/69 12:00:00 PM", "03/05/15 01:23:45 PM"]]
       ),
       test(
+        "strptime counts weeks from the first Monday or Sunday",
+        ~S'[strptime("%Y %W %w"), strptime("%Y %U %w")]',
+        [[[2024, 0, 8, 0, 0, 0, 1, 7], [2024, 0, 15, 0, 0, 0, 1, 14]]],
+        inputs: ["2024 02 1"]
+      ),
+      test(
+        "week zero precedes the first week start and week 53 can end the year",
+        ~S'map(strptime("%Y %W %w") | mktime | todate)',
+        [["2023-01-01T00:00:00Z", "2024-12-31T00:00:00Z"]],
+        inputs: [["2023 00 0", "2024 53 2"]]
+      ),
+      test(
+        "week dates outside the year preserve the host's raw fields before mktime",
+        ~S'try (strptime("%Y %W %w") | [., (mktime | todate)]) catch "invalid"',
+        week_boundary_results(),
+        inputs: ["2024 00 1", "2023 00 1", "2024 53 0", "2025 52 0", "2099 52 5"]
+      ),
+      test(
+        "week dates accept weekday names and preserve the time and remainder",
+        ~S'strptime("%Y %U %a %T")',
+        [[2024, 1, 29, 13, 5, 2, 4, 59, " trailing"]],
+        inputs: ["2024 08 Thu 13:05:02 trailing"]
+      ),
+      test(
+        "week dates accept Sunday as ISO weekday seven",
+        ~S'strptime("%Y %W %u")',
+        [[2024, 0, 14, 0, 0, 0, 0, 13]],
+        inputs: ["2024 02 7"]
+      ),
+      test(
         "mktime truncates fractional fields and saturates at signed 32-bit bounds",
         "map(mktime)",
         [[2, -3, 2_147_483_647, -2_147_483_648]],
@@ -211,6 +241,28 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [-0.25, 1.25]
       )
     ]
+  end
+
+  defp week_boundary_results do
+    case :os.type() do
+      {:unix, :linux} ->
+        [
+          [[2024, -1, -371, 0, 0, 0, 1, -7], "2022-11-24T00:00:00Z"],
+          [[2023, -1, -260, 0, 0, 0, 1, -6], "2022-03-15T00:00:00Z"],
+          [[2024, 11, 36, 0, 0, 0, 0, 370], "2025-01-05T00:00:00Z"],
+          [[2025, 11, 35, 0, 0, 0, 0, 368], "2026-01-04T00:00:00Z"],
+          [[2099, 11, 32, 0, 0, 0, 5, 365], "2100-01-01T00:00:00Z"]
+        ]
+
+      _ ->
+        [
+          "invalid",
+          "invalid",
+          [[2025, 0, 5, 0, 0, 0, 0, 4], "2025-01-05T00:00:00Z"],
+          [[2026, 0, 4, 0, 0, 0, 0, 3], "2026-01-04T00:00:00Z"],
+          [[2100, 0, 1, 0, 0, 0, 4, 0], "2100-01-01T00:00:00Z"]
+        ]
+    end
   end
 
   defp module_cases do

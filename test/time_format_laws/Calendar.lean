@@ -10,6 +10,21 @@ namespace Elixir.BeamJQ.TimeFormatLawsTest
 open Lynx (Term)
 open Erlang.erlang Elixir.BeamJQ.TimeFormat
 
+theorem week_number_law (first week offset : Term)
+    (valid : «week_number_recovers_parsed_week:requires/3» first week offset = .ok Term.true) :
+    «week_number_recovers_parsed_week:ensures/3» first week offset = .ok Term.true := by
+  cases first <;> simp [«week_number_recovers_parsed_week:requires/3», «is_integer/1»,
+    Term.true, Term.false] at valid
+  case integer f =>
+    cases week <;> simp at valid
+    case integer w =>
+      cases offset <;> simp at valid
+      case integer d =>
+        have nonnegative : 0 ≤ f + (w - 1) * 7 + d + 6 - d := by omega
+        have recover : (f + (w - 1) * 7 + d + 6 - d) / 7 = w := by omega
+        simp [«week_number_recovers_parsed_week:ensures/3», «week_number/2», «week_ordinal/3»,
+          Int.tdiv_eq_ediv_of_nonneg nonnegative, recover, Term.true, «=:=/2»]
+
 theorem two_digit_year_law (year : Term)
     (integer : «two_digit_years_use_the_century_cutoff:requires/1» year = .ok Term.true) :
     «two_digit_years_use_the_century_cutoff:ensures/1» year = .ok Term.true := by
