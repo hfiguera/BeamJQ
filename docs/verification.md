@@ -26,15 +26,21 @@ The following commands match the checks in [CI](../.github/workflows/ci.yml).
 export MIX_ENV=test
 mix deps.get --check-locked
 mix format --check-formatted
-mix test --warnings-as-errors
+mix test --warnings-as-errors --exclude laws
+LEAN_NUM_THREADS=2 mix test --warnings-as-errors --only laws --max-cases 4 --timeout 300000
 mix credo --strict
 mix ex_dna lib compat --max-clones 0
 mix run --no-start compat/check_credence.exs
 mix dialyzer
 ```
 
-Run `mix test --only laws` to check just the proofs. Performance tests
-run separately in production mode. See the [benchmark guide](../bench/README.md),
+The second test command runs only the proofs. Each proof group starts a Lean
+process, so CI runs up to four groups at once with two Lean threads each.
+With an empty cache, a group can take longer than ExUnit's default minute.
+The five-minute timeout applies only to proof groups.
+
+Performance tests run separately in production mode.
+See the [benchmark guide](../bench/README.md),
 [performance audit](../bench/audit/README.md) and
 [maintainability review](performance-review.md).
 

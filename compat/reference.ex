@@ -26,6 +26,19 @@ defmodule BeamJQ.Compatibility.Reference do
 
   def version, do: @version
 
+  # The manual fixtures read PAGER through both $ENV and env. Give the
+  # in-process evaluator the same environment as the jq subprocess.
+  def with_fixture_environment(fun) do
+    previous = Enum.map(@environment, fn {key, _} -> {key, System.get_env(key)} end)
+
+    try do
+      System.put_env(@environment)
+      fun.()
+    after
+      System.put_env(previous)
+    end
+  end
+
   def fixtures(reference, suite) do
     {output, exit_status} =
       System.cmd(

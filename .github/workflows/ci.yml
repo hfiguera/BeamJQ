@@ -45,15 +45,19 @@ jobs:
           use-github-cache: "false"
           use-mathlib-cache: "false"
 
-      - name: Check runtime behavior on earlier releases
-        if: matrix.elixir
+      - name: Run tests and doctests
         run: mix test --warnings-as-errors --exclude laws
 
-      - name: Run the full suite and static checks on the pinned toolchain
+      - name: Verify Lean proofs on the pinned toolchain
+        if: matrix.versions
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: mix test --warnings-as-errors --only laws --max-cases 4 --timeout 300000
+
+      - name: Run static checks on the pinned toolchain
         if: matrix.versions
         run: |
           mix format --check-formatted
-          mix test --warnings-as-errors
           mix credo --strict
           mix ex_dna lib compat --max-clones 0
           mix run --no-start compat/check_credence.exs

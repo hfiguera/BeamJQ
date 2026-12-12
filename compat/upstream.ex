@@ -1,22 +1,26 @@
 defmodule BeamJQ.Compatibility.Upstream do
   @moduledoc false
 
-  alias BeamJQ.{Comparison, Evaluator, JSON}
+  alias BeamJQ.{Comparison, Compatibility.Reference, Evaluator, JSON}
 
   @baseline Path.expand("upstream_gaps.txt", __DIR__)
 
   def results(suites, strict?, options \\ []) do
     known_gaps = if strict?, do: MapSet.new(), else: load_baseline()
 
-    Enum.map(suites, fn suite ->
-      results =
-        Enum.map(suite.cases, fn fixture ->
-          name = "#{suite.name}:#{fixture.line}"
-          {name, classify(run(fixture, options), name, known_gaps)}
-        end)
-
-      {"BeamJQ upstream #{suite.name}", results}
+    Reference.with_fixture_environment(fn ->
+      Enum.map(suites, &suite_results(&1, options, known_gaps))
     end)
+  end
+
+  defp suite_results(suite, options, known_gaps) do
+    results =
+      Enum.map(suite.cases, fn fixture ->
+        name = "#{suite.name}:#{fixture.line}"
+        {name, classify(run(fixture, options), name, known_gaps)}
+      end)
+
+    {"BeamJQ upstream #{suite.name}", results}
   end
 
   defp load_baseline, do: @baseline |> File.read!() |> String.split() |> MapSet.new()

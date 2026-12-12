@@ -1,7 +1,23 @@
 defmodule BeamJQ.CompatibilityTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
-  alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental}
+  alias BeamJQ.Compatibility.{Fixtures, Reference, Report, Supplemental, Upstream}
+
+  test "upstream fixtures set PAGER for $ENV and env, then restore its original value" do
+    original = System.get_env("PAGER")
+    on_exit(fn -> System.put_env([{"PAGER", original}]) end)
+
+    cases = Fixtures.parse!(~s([$ENV.PAGER, env.PAGER]\nnull\n["less","less"]), "pager.test")
+
+    for pager <- [nil, "more"] do
+      System.put_env([{"PAGER", pager}])
+
+      assert [{"BeamJQ upstream pager.test", [{"pager.test:1", :pass}]}] =
+               Upstream.results([%{name: "pager.test", cases: cases}], true)
+
+      assert System.get_env("PAGER") == pager
+    end
+  end
 
   test "every advertised builtin signature resolves" do
     for signature <- BeamJQ.Builtins.signatures() do
