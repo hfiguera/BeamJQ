@@ -4,7 +4,7 @@ defmodule BeamJQ.JSON.Parser do
   alias BeamJQ.{Decimal, Object}
 
   @max_depth 10_000
-  @literal ~r/\A[^\x20\t\r\n"\[\]{},:]+/
+  @delimiters [32, 9, 13, 10, ?", ?[, ?], ?{, ?}, ?,, ?:]
   @escapes %{?" => ?", ?\\ => ?\\, ?/ => ?/, ?b => 8, ?f => 12, ?n => 10, ?r => 13, ?t => 9}
 
   defstruct line: 1, column: 0, stack: [], depth: 0, pending: :unset, result: :unset, many: nil
@@ -38,11 +38,15 @@ defmodule BeamJQ.JSON.Parser do
     do: scan(rest, structure(char, advance(state, char)))
 
   defp scan(<<?", tail::binary>> = source, state) do
-    # String syntax errors are reported at the closing quote.
-    case quoted_length(tail, 0) do
-      length when is_integer(length) ->
-        size = length + 1
-        <<quoted::binary-size(^size), rest::binary>> = source
+    case quoted_length(tail, 0, :plain) do
+      {:plain, size} ->
+        <<value::binary-size(^size), ?", rest::binary>> = tail
+        plain_string(rest, value, state.column + size + 2, state)
+
+      {:escaped, size} ->
+        # jq reports malformed escapes and control bytes at the closing quote.
+        length = size + 2
+        <<quoted::binary-size(^length), rest::binary>> = source
         state = advance_string(state, quoted)
         scan(rest, put_value(state, read_string(quoted, state), state, false))
 
@@ -52,7 +56,7 @@ defmodule BeamJQ.JSON.Parser do
   end
 
   defp scan(source, state) do
-    [{0, size}] = Regex.run(@literal, source, return: :index)
+    size = literal_length(source, 0)
     <<literal::binary-size(^size), rest::binary>> = source
     state = %{state | column: state.column + size}
     {position, eof?} = literal_position(state, rest)
@@ -60,24 +64,55 @@ defmodule BeamJQ.JSON.Parser do
     scan(rest, put_literal(state, value, rest, position, eof?))
   end
 
-  defp quoted_length(tail, size) do
-    case :binary.match(tail, ["\"", "\\"]) do
-      {offset, 1} ->
-        case tail do
-          <<_::binary-size(^offset), ?", _::binary>> ->
-            size + offset + 1
-
-          <<_::binary-size(^offset), ?\\, _byte, rest::binary>> ->
-            quoted_length(rest, size + offset + 2)
-
-          _ ->
-            :unfinished
-        end
-
-      :nomatch ->
-        :unfinished
-    end
+  # A quoted key immediately followed by a colon can push its frame in
+  # one update. Whitespace and misplaced keys still use the full parser.
+  defp plain_string(
+         <<?:, rest::binary>>,
+         key,
+         column,
+         %{pending: :unset, stack: [{:object, _} | _]} = state
+       ) do
+    scan(rest, %{
+      state
+      | column: column + 1,
+        stack: [{:key, key} | state.stack],
+        depth: state.depth + 1
+    })
   end
+
+  defp plain_string(rest, value, column, %{pending: :unset, depth: depth} = state) when depth > 0,
+    do: scan(rest, %{state | pending: value, column: column})
+
+  defp plain_string(rest, value, column, state) do
+    state = %{state | column: column}
+    scan(rest, put_value(state, value, state, false))
+  end
+
+  defp literal_length(<<char, rest::binary>>, size) when char not in @delimiters,
+    do: literal_length(rest, size + 1)
+
+  defp literal_length(_, size), do: size
+
+  # Count bytes in one pass. Plain strings have no line breaks or escapes,
+  # so their contents can be sliced directly from the input.
+  defguardp plain?(c) when c >= 32 and c not in [?", ?\\]
+
+  defp quoted_length(<<a, b, c, d, rest::binary>>, size, kind)
+       when plain?(a) and plain?(b) and plain?(c) and plain?(d),
+       do: quoted_length(rest, size + 4, kind)
+
+  defp quoted_length(<<?", _::binary>>, size, kind), do: {kind, size}
+
+  defp quoted_length(<<?\\, _, rest::binary>>, size, _),
+    do: quoted_length(rest, size + 2, :escaped)
+
+  defp quoted_length(<<char, rest::binary>>, size, _) when char < 32,
+    do: quoted_length(rest, size + 1, :escaped)
+
+  defp quoted_length(<<_, rest::binary>>, size, kind),
+    do: quoted_length(rest, size + 1, kind)
+
+  defp quoted_length("", _, _), do: :unfinished
 
   # jq finishes a literal when it reaches the next delimiter or EOF.
   defp literal_position(state, <<char, _rest::binary>>), do: {advance(state, char), false}
@@ -107,7 +142,7 @@ defmodule BeamJQ.JSON.Parser do
     do: fail_at(~S|Invalid string literal; expected ", but got '|, position, eof?)
 
   defp read_literal(literal, position, eof?) do
-    case Decimal.parse(before_null(literal)) do
+    case Decimal.parse_literal(before_null(literal)) do
       {:ok, value} -> value
       :error -> fail_at("Invalid numeric literal", position, eof?)
     end

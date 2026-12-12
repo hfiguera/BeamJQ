@@ -561,6 +561,55 @@ the largest observed pre-collection heap, with a floor of zero. The
 all-alerts case illustrates why cumulative allocation and peak heap
 need separate measurements. Off-heap binaries are outside both figures.
 
+## M18 JSON parsing and serialization
+
+The [M18 core report](baselines/m18.json) keeps all 91 M17 cases. The
+[extended suite](extended/workloads.exs) adds 15 measurements for the
+codec itself. We ran the expanded suite on the [M17 library](baselines/m17-extended-replay.json)
+from `9d4743a` before editing it and on the [M18 library](baselines/m18-extended.json).
+Both extended reports use identical filters, fixtures, settings and benchmark
+hashes. The original M17 reports remain unchanged. Comparing an original
+report to an M18 report warns about the benchmark hash.
+
+```sh
+elixir bench/compare.exs bench/baselines/m17.json bench/baselines/m18.json
+elixir bench/compare.exs bench/baselines/m17-extended-replay.json bench/baselines/m18-extended.json
+MIX_ENV=prod mix run --no-start bench/extended/run.exs --only json.parse,json.serialize,json.roundtrip,logs.first,logs.all --sizes 8000 --samples 21
+```
+
+| Scenario at 8,000 | M17 replay | M18 | Speedup | Estimated allocation reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Parse a record array | 57.292 ms | 18.711 ms | 3.06× | 52% |
+| Serialize a record array | 24.849 ms | 2.738 ms | 9.07× | 76% |
+| Parse and serialize escaped records | 107.251 ms | 28.282 ms | 3.79× | 48% |
+| First log alert | 0.0439 ms | 0.0098 ms | 4.47× | 51% |
+| All log alerts | 46.486 ms | 10.579 ms | 4.39× | 51% |
+
+The first two cases use one array of records with nested tags. The third
+checks exact output bytes for separate lines including Unicode, escapes,
+ordered keys, decimal scale, signed zero and integers above 2⁵³.
+All five workloads improved at all five sizes. Two 21-trial comparisons
+in opposite orders measured 3.23–3.32× for parsing, 8.45–9.49× for
+serialization and 4.50–4.52× for all alerts. The original M17 all-alerts
+median was 51.590 ms. Allocation fell from 93,495,088 to 45,810,824 bytes
+and collections from 413 to 200. Peak observed heap stayed near 1.05 MB.
+
+The scanner reads plain strings directly from the source and combines
+adjacent key and colon handling. Integers reuse the decimal storage rules.
+The encoder builds lists of byte spans and separators, flattening once
+at the output boundary. It preserves jq's lowercase control escapes and
+DEL handling. Long strings can use the standard encoder when its output
+needs no adjustment.
+
+The core `json.beamjq` workload uses Elixir's standard JSON codec around
+the orders filter. Its saved median rose from 4.944 to 5.334 ms. The
+other two M18 runs measured 4.850 and 4.922 ms. The saved run used the
+same middle-of-three control ranking as M17. Full ID streaming and orders
+evaluation rose 15% and 7% in that run. Two further 151-trial comparisons
+measured the standard-codec workflow within 1.1% of M17, with orders
+evaluation 2–6% faster and full ID streaming between 11% faster and 0.2%
+slower.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

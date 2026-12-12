@@ -8,7 +8,8 @@ defmodule BeamJQ.JSONEncoderLawsTest do
 
   laws "JSON encoder depth guard" do
     postlude("json_encoder_laws")
-    cutoff(&Enum.map_intersperse/3)
+    cutoff(&JSON.encode_items/2)
+    cutoff(&JSON.encode_fields/2)
     cutoff(&Object.entries/1)
     cutoff(&Number.display/1)
     cutoff(&Decimal.display/1)

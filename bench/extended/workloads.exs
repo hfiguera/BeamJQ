@@ -6,6 +6,9 @@ defmodule BeamJQ.Bench.Workloads do
 
   def all do
     [
+      {"json.parse", :evaluate, "fromjson"},
+      {"json.serialize", :evaluate, "tojson"},
+      {"json.roundtrip", :evaluate, "fromjson | tojson"},
       {"logs.first", :first, @alerts},
       {"logs.all", :evaluate, @alerts},
       {"invoices.totals", :evaluate, @totals},
@@ -20,6 +23,27 @@ defmodule BeamJQ.Bench.Workloads do
       {"regex.contains", :evaluate, ~S'map(test("warning"))'},
       {"regex.general", :evaluate, ~S'map(test("^(app|db)-[0-9]+: (ok|error)$"; "i"))'}
     ]
+  end
+
+  # Check the complete document, including the exact output bytes. Small
+  # plain maps enumerate keys in the same order as these fixed field names.
+  def fixture(name, n) when name in ["json.parse", "json.serialize"] do
+    rows =
+      for i <- 1..n do
+        %{"active" => rem(i, 2) == 0, "id" => i, "tags" => ["api-#{rem(i, 7)}", nil]}
+      end
+
+    document = JSON.encode!(rows)
+    if name == "json.parse", do: {[document], [rows]}, else: {[rows], [document]}
+  end
+
+  def fixture("json.roundtrip", n) do
+    lines =
+      for i <- 1..n do
+        ~s|{"z":#{i}.250,"note":"café\\n\\\"#{i}\\\"\\u001f","a":[-0,9007199254740993]}|
+      end
+
+    {lines, lines}
   end
 
   def fixture("compile.alerts", n), do: fixture("logs.all", n)

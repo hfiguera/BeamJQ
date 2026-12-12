@@ -11,6 +11,18 @@ defmodule BeamJQ.Decimal do
   @type infinity :: :negative_infinity | :positive_infinity
   @type t :: {:decimal, String.t() | :infinity, integer(), boolean(), number() | infinity()}
 
+  # Integer tokens need no separation of mantissa, fraction and exponent.
+  # Use the same normalization and storage rules, including signed zero.
+  def parse_literal(source) do
+    {negative?, digits} = sign(source)
+
+    if digits != "" and digit_tail(digits) == "" do
+      {:ok, parsed_decimal({coefficient(digits), 0, negative?})}
+    else
+      parse(source)
+    end
+  end
+
   def parse(source) when is_binary(source) do
     if decimal_source?(source) do
       {:ok, parsed_decimal(parts(source))}

@@ -325,8 +325,8 @@ Use `halt` to end a stream and `halt_error(code)` to end it with a `BeamJQ.Runti
 Run `MIX_ENV=prod mix run --no-start bench/run.exs` from the project root. The
 [benchmark guide](bench/README.md) explains how to reproduce the
 [M1 measurements](bench/baselines/m1.json), compare two reports, and include
-the optional jq 1.8.2 command-line workload. For the [M17 workload and
-heap profiles](bench/README.md#m17-workloads-and-live-heap-profiles), run
+the optional jq 1.8.2 command-line workload. For [workload and heap profiles](bench/README.md#m17-workloads-and-live-heap-profiles)
+and the [M18 JSON benchmarks](bench/README.md#m18-json-parsing-and-serialization), run
 `MIX_ENV=prod mix run --no-start bench/extended/run.exs` separately.
 
 ## Compatibility baseline

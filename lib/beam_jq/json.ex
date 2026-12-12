@@ -19,20 +19,10 @@ defmodule BeamJQ.JSON do
   defp encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
   defp encode({:array, items}, depth), do: encode(items, depth)
 
-  defp encode(items, depth) when is_list(items) do
-    ["[", Enum.map_intersperse(items, ",", &encode(&1, depth + 1)), "]"]
-  end
+  defp encode(items, depth) when is_list(items), do: [?[ | encode_items(items, depth + 1)]
 
-  defp encode(object, depth) when is_map(object) do
-    fields =
-      object
-      |> Object.entries()
-      |> Enum.map_intersperse(",", fn {key, value} ->
-        [encode_string(key), ":", encode(value, depth + 1)]
-      end)
-
-    ["{", fields, "}"]
-  end
+  defp encode(object, depth) when is_map(object),
+    do: [?{ | encode_fields(Object.entries(object), depth + 1)]
 
   defp encode({:number, value}, _depth), do: Number.display(value)
   defp encode({:decimal, _, _, _, _} = value, _depth), do: Decimal.display(value)
@@ -43,10 +33,50 @@ defmodule BeamJQ.JSON do
   defp encode(value, _depth) when is_binary(value), do: encode_string(value)
   defp encode(value, _depth), do: Elixir.JSON.encode!(value)
 
-  defp encode_string(value) do
-    value
-    |> Elixir.JSON.encode!()
-    |> String.replace(<<127>>, "\\u007f")
-    |> String.replace(~r/\\\\|\\u[0-9A-F]{4}/, &String.downcase/1)
+  defp encode_items([], _depth), do: [?]]
+  defp encode_items([item], depth), do: [encode(item, depth), ?]]
+
+  defp encode_items([item | rest], depth),
+    do: [encode(item, depth), ?, | encode_items(rest, depth)]
+
+  defp encode_fields([], _depth), do: [?}]
+
+  defp encode_fields([{key, value} | rest], depth) do
+    name = encode_string(key)
+    encoded = encode(value, depth)
+    tail = if rest == [], do: [?}], else: [?, | encode_fields(rest, depth)]
+    [name, ?:, encoded | tail]
   end
+
+  # Keep unescaped spans as binaries. Only JSON controls, DEL, backslash
+  # and quote need escaping. A literal backslash never starts a Unicode escape.
+  @escapes Map.new([?", ?\\, 127 | Enum.to_list(0..31)], fn byte ->
+             encoded = Elixir.JSON.encode!(<<byte>>)
+             escape = binary_part(encoded, 1, byte_size(encoded) - 2)
+             {byte, if(byte == 127, do: "\\u007f", else: String.downcase(escape))}
+           end)
+
+  # OTP can encode long strings in bulk when no escape needs jq spelling.
+  defp encode_string(value) when byte_size(value) > 512 do
+    encoded = Elixir.JSON.encode!(value)
+
+    if :binary.match(encoded, <<127>>) != :nomatch or
+         (byte_size(encoded) > byte_size(value) + 2 and :binary.match(encoded, "\\u") != :nomatch),
+       do: escape(value, value, ?"),
+       else: encoded
+  end
+
+  defp encode_string(value), do: escape(value, value, ?")
+
+  defp escape(<<byte, rest::binary>>, span, acc) when byte in 32..126 and byte not in [?", ?\\],
+    do: escape(rest, span, acc)
+
+  defp escape(<<byte, rest::binary>> = tail, span, acc) when is_map_key(@escapes, byte) do
+    prefix = binary_part(span, 0, byte_size(span) - byte_size(tail))
+    escape(rest, rest, [acc, prefix, Map.fetch!(@escapes, byte)])
+  end
+
+  defp escape(<<_::utf8, rest::binary>>, span, acc), do: escape(rest, span, acc)
+  defp escape("", span, acc), do: [acc, span, ?"]
+  defp escape(invalid, _, _), do: Elixir.JSON.encode!(invalid)
 end
