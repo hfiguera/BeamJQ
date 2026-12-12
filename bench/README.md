@@ -429,6 +429,27 @@ to 35% slower. Two further 151-trial comparisons measured sorting and
 `map_values(. + 1)` within 2% of M10. They measured 2.81–2.85× for
 `., inputs` and 1.19–1.27× for streaming all IDs.
 
+## M12 final array projections
+
+The [M12 report](baselines/m12.json) compares the working tree against
+M11 (`32c0cfe`). Terminal projections now build public maps directly.
+Intermediate values still preserve key order. Member evaluations run in
+source order, including duplicate keys and failures.
+
+At 8,000 orders, evaluation fell from 1.468 to 1.054 ms. Estimated allocation
+fell from 2,113,968 to 1,303,248 bytes and reductions fell 22%. The saved
+run narrowly missed the 1 ms and 1.30 MB targets. JSON decoding, evaluation
+and encoding together fell from 5.307 to 4.921 ms. Two 51-trial comparisons
+against a clean M11 build, reversing run order, measured 0.949–0.955 ms
+for evaluation (1.42–1.45× faster) and 4.87–4.89 ms for JSON.
+
+For M12 through M16 the 91 cases and settings remain unchanged. Each
+report uses the middle of three full runs ranked by the geometric mean
+of time ratios to the preceding report at 8,000 for `arithmetic.add`,
+`arithmetic.map`, `assignments.values`, `collections.concat` and
+`navigation.indexed`. Small timings fluctuate. In M12 compilation rose
+12% and time to first result rose 42 ns.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

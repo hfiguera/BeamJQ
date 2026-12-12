@@ -3,11 +3,13 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
   use Lynx.Case
 
   alias BeamJQ.Evaluator.{ArrayCollector, Projection}
+  @compile {:no_warn_undefined, {Projection, :build_public, 4}}
 
   laws "array collector" do
     postlude("array_collector_laws")
     termination_suffix(&ArrayCollector.collect/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Projection.collect/3, ~LEAN"partial_fixpoint")
+    termination_suffix(&Projection.build_public/4, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.proper_list?/1, ~LEAN"partial_fixpoint")
 
     law(collects_list(items),
@@ -24,6 +26,22 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
           {{:error, error}, rest},
       proof: ~LEAN"""
       exact ⟨0, fun depth _ => discards_partial_array_law depth first error rest⟩
+      """
+    )
+
+    law(first_field_error_stops_pair(reason),
+      expects:
+        Projection.build_public(
+          [{"k", &result/1}, {"k", &success/1}],
+          {:error, reason},
+          %{},
+          &result/1
+        ) ===
+          {:error, reason},
+      proof: ~LEAN"""
+      refine ⟨0, fun depth _ => ?_⟩
+      unfold Lynx.apply «first_field_error_stops_pair:ensures/1»
+      simp [Elixir.BeamJQ.Evaluator.Projection.«build_public/4», «result/1», Erlang.erlang.«=:=/2»]
       """
     )
 

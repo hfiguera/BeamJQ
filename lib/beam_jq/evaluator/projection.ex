@@ -14,6 +14,17 @@ defmodule BeamJQ.Evaluator.Projection do
 
   def rows(filter), do: prepare(filter)
 
+  # Conversion is safe only for the last constructor of a public result.
+  # Predicates and value expressions still operate on jq's internal values.
+  def public_object({:pipe, {:conditional, predicate, :identity, :empty}, rest}, mode, convert)
+      when mode in [:map, :replace],
+      do: select(prepare(predicate), public_object(rest, mode, convert))
+
+  def public_object({:object, members}, _mode, convert),
+    do: prepare_members(members, [], %Object{}, convert)
+
+  def public_object(_, _, _), do: :fallback
+
   defp select(:fallback, _project), do: :fallback
   defp select(_predicate, :fallback), do: :fallback
 
@@ -45,6 +56,10 @@ defmodule BeamJQ.Evaluator.Projection do
     end
   end
 
+  defp prepare({:binary, operator, {:access, left}, {:access, right}})
+       when is_binary(left) and is_binary(right),
+       do: &field_binary(&1, operator, left, right)
+
   defp prepare({:binary, operator, left, right}) do
     with rhs when is_function(rhs) <- prepare(right),
          lhs when is_function(lhs) <- prepare(left) do
@@ -60,7 +75,7 @@ defmodule BeamJQ.Evaluator.Projection do
     end
   end
 
-  defp prepare({:object, members}), do: prepare_members(members, [], %Object{})
+  defp prepare({:object, members}), do: prepare_members(members, [], %Object{}, :ordered)
 
   defp prepare({:assignment, kind, {:access, key}, rhs}) when is_binary(key),
     do: field(field_edit(kind, rhs), key)
@@ -82,6 +97,17 @@ defmodule BeamJQ.Evaluator.Projection do
   end
 
   # jq evaluates the right operand first, including when both can fail.
+  defp field_binary(item, operator, left, right)
+       when is_map(item) and not is_struct(item, Object),
+       do: Operators.binary(operator, Map.get(item, left), Map.get(item, right))
+
+  defp field_binary(item, operator, left, right) do
+    with {:ok, b} <- Path.access(item, right),
+         {:ok, a} <- Path.access(item, left) do
+      Operators.binary(operator, a, b)
+    end
+  end
+
   defp binary(item, operator, lhs, rhs) do
     with {:ok, b} <- rhs.(item),
          {:ok, a} <- lhs.(item) do
@@ -97,12 +123,16 @@ defmodule BeamJQ.Evaluator.Projection do
 
   # Build the field order once. Repeated keys keep their first position,
   # but every value expression must still run in source order.
-  defp prepare_members([], reversed, template) do
+  defp prepare_members([], reversed, template, mode) do
     members = :lists.reverse(reversed)
-    &build(members, &1, template.fields, template)
+
+    case mode do
+      :ordered -> &build(members, &1, template.fields, template)
+      convert -> &build_public(members, &1, template.fields, convert)
+    end
   end
 
-  defp prepare_members([{{:literal, key}, filter} | rest], reversed, template)
+  defp prepare_members([{{:literal, key}, filter} | rest], reversed, template, mode)
        when is_binary(key) do
     filter = if filter === :shorthand, do: {:access, key}, else: filter
 
@@ -111,11 +141,27 @@ defmodule BeamJQ.Evaluator.Projection do
         :fallback
 
       project ->
-        prepare_members(rest, [{key, project} | reversed], Object.put(template, key, nil))
+        prepare_members(rest, [{key, project} | reversed], Object.put(template, key, nil), mode)
     end
   end
 
-  defp prepare_members(_members, _reversed, _template), do: :fallback
+  defp prepare_members(_members, _reversed, _template, _mode), do: :fallback
+
+  # Write pairs together to avoid copying the intermediate map for each key.
+  defp build_public([{k, first}, {j, second} | rest], item, fields, convert) do
+    with {:ok, a} <- first.(item),
+         {:ok, b} <- second.(item) do
+      build_public(rest, item, %{fields | k => convert.(a), j => convert.(b)}, convert)
+    end
+  end
+
+  defp build_public([], _item, fields, _convert), do: {:ok, fields}
+
+  defp build_public([{key, project} | rest], item, fields, convert) do
+    with {:ok, value} <- project.(item) do
+      build_public(rest, item, %{fields | key => convert.(value)}, convert)
+    end
+  end
 
   defp build([], _item, fields, template), do: {:ok, %{template | fields: fields}}
 

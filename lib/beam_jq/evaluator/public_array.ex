@@ -32,7 +32,12 @@ defmodule BeamJQ.Evaluator.PublicArray do
     end
   end
 
-  defp plan(filter, _source, _body, _mode, _convert), do: filter
+  defp plan(filter, source, body, mode, convert) do
+    case Projection.public_object(body, mode, convert) do
+      :fallback -> filter
+      project -> {:public_array, {source, mode, project}, filter}
+    end
+  end
 
   defp update(item, key, edit, convert) do
     with {:ok, old} <- Path.access(item, key),

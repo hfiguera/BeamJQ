@@ -3,6 +3,30 @@ defmodule BeamJQ.ProjectionTest do
 
   alias BeamJQ.{Number, Object}
 
+  test "public constructors convert nested results and keep duplicate and error semantics" do
+    rows = [%{"n" => 2, "k" => "a"}, nil, %{}, %{"n" => false}]
+    wide = Enum.map_join(1..40, ",", &"f#{&1}: .n")
+
+    for body <- [
+          "{}",
+          "{n}",
+          "{x: .n, x: .k}",
+          "{a: {n}, b: .k, a: .n}",
+          "select(.n) | {n, m: (.n * .n)}",
+          "{#{wide}}",
+          "{x: (.n / 0), x: 1}"
+        ],
+        filter <- [
+          "map(#{body})",
+          "map_values(#{body})",
+          "[.items[] | #{body}]",
+          ".items |= map(#{body})"
+        ] do
+      inputs = [rows, %{"items" => rows, "sibling" => 0}, [], nil, [3], %{"items" => %{}}]
+      assert run(filter, inputs) === run("(#{filter}) | .", inputs), filter
+    end
+  end
+
   test "row projections agree with the ordinary collector for values and errors" do
     values = [nil, false, true, 0, -1, 1.5, "a", [], [1], %{}, %{"n" => 1}, %{"n" => %{"v" => 3}}]
     arrays = [[], values] ++ for a <- values, b <- values, do: [a, b]
