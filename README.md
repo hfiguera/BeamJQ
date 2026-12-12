@@ -26,7 +26,7 @@ Enum.to_list(BeamJQ.stream(program, [orders]))
 their IDs. Reuse the compiled program for each page of results.
 
 [Installation](#installation) · [Inputs and outputs](#inputs-and-outputs) ·
-[Bindings](#passing-values-to-a-filter) · [Streaming](#streaming-json-lines) · [Errors](#handling-errors) ·
+[Bindings](#passing-values-to-a-filter) · [Host access](#controlling-host-access) · [Streaming](#streaming-json-lines) · [Errors](#handling-errors) ·
 [Compatibility](#compatibility) · [Guides](#guides)
 
 ## Installation
@@ -35,11 +35,12 @@ BeamJQ supports Elixir 1.18 or later in the 1.x series with Erlang/OTP 27
 or later. It uses Elixir's built-in JSON module. For development, the
 [pinned versions](.tool-versions) reproduce the proof and benchmark runs.
 
-To install [BeamJQ from Hex](https://hex.pm/packages/beamjq), add this entry
+For [BeamJQ 0.2.x on Hex](https://hex.pm/packages/beamjq), add this entry
 to `deps/0` in your application's `mix.exs` and run `mix deps.get`.
+Until 0.2.0 is published, use the local checkout instructions below.
 
 ```elixir
-{:beamjq, "~> 0.1.0"}
+{:beamjq, "~> 0.2.0"}
 ```
 
 To try the examples directly from a checkout, run these commands in the BeamJQ directory.
@@ -102,9 +103,29 @@ Enum.to_list(BeamJQ.stream(program, [2, 5, 1, 3]))
 # => [5, 3]
 ```
 
-**Use trusted filter source.** Filters can read environment variables through
-`env` and `$ENV`, load files through imports, and run indefinitely. If users
-supply search terms or thresholds, pass them as data or bindings.
+## Controlling host access
+
+By default, `$ENV` captures the host environment during compilation, `env`
+reads it during evaluation, and filters can load modules from disk. To
+run the same filter with a fixed environment on every machine, supply
+a map when you compile it.
+
+```elixir
+options = [env: %{"REGION" => "west"}, allow_imports: false]
+{:ok, program} = BeamJQ.compile("{id: .id, region: env.REGION}", options)
+Enum.to_list(BeamJQ.stream(program, [%{"id" => 42}], time_zone: "UTC"))
+# => [%{"id" => 42, "region" => "west"}]
+```
+
+- `env: %{}` exposes an empty object through both `env` and `$ENV`. Any
+  supplied map replaces the entire environment, even in imported modules.
+- `allow_imports: false` rejects module and data imports, includes, and
+  calls to module metadata and origin builtins during compilation.
+- `time_zone: "UTC"` on the stream avoids looking up the host's `TZ` and
+  reading local zone files. Timezone selection is independent of `:env`.
+
+**Only compile trusted filters.** These controls do not limit CPU time,
+memory, or output size. See the [security guide](SECURITY.md) for details.
 
 ## Streaming JSON Lines
 

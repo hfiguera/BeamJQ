@@ -143,7 +143,6 @@ defmodule BeamJQ.Resolver do
     {"any", 0} => {:quantify, true, :iterate, :identity},
     {"debug", 0} => {:report, :debug},
     {"empty", 0} => :empty,
-    {"env", 0} => :env,
     {"explode", 0} => :explode,
     {"first", 0} => {:access, 0},
     {"have_decnum", 0} => {:literal, true},
@@ -194,8 +193,12 @@ defmodule BeamJQ.Resolver do
 
     globals = Map.put_new(bindings, "ARGS", %{"named" => bindings, "positional" => arguments})
 
-    # A module can reference $ENV even when the main source does not.
-    # Snapshot once for the entire compilation. The env builtin stays live.
+    {globals, env} = environment(Keyword.fetch!(options, :env), globals, filter, source)
+    resolve(filter, module_scope(globals, Modules.context(source, options), env))
+  end
+
+  defp environment(:system, globals, filter, source) do
+    # Imported code can reference $ENV even if the main source does not.
     globals =
       if match?({:import, _, _}, filter) or String.contains?(source, "ENV") do
         Map.put_new_lazy(globals, "ENV", &System.get_env/0)
@@ -203,11 +206,23 @@ defmodule BeamJQ.Resolver do
         globals
       end
 
-    resolve(filter, module_scope(globals, Modules.context(source, options)))
+    {globals, :env}
   end
 
-  defp module_scope(globals, context),
-    do: %{variables: %{}, functions: %{}, constants: globals, globals: globals, modules: context}
+  defp environment(env, globals, _filter, _source) do
+    object = Object.from_map(env)
+    {Map.put(globals, "ENV", object), {:literal, object}}
+  end
+
+  defp module_scope(globals, context, env),
+    do: %{
+      variables: %{},
+      functions: %{},
+      constants: globals,
+      globals: globals,
+      modules: context,
+      env: env
+    }
 
   defp resolve({:import, import, continuation}, scope) do
     case Modules.load(import, scope.modules) do
@@ -360,7 +375,11 @@ defmodule BeamJQ.Resolver do
   defp resolve_module(alias_name, unit, context, continuation, scope) do
     exports = {:module_exports, Modules.signatures(unit.filter), alias_name, continuation, scope}
     filter = Modules.append_exports(unit.filter, exports)
-    resolve(Modules.link(%{unit | filter: filter}), module_scope(scope.globals, context))
+
+    resolve(
+      Modules.link(%{unit | filter: filter}),
+      module_scope(scope.globals, context, scope.env)
+    )
   end
 
   defp resolve_name(name, variables, constants) do
@@ -375,6 +394,12 @@ defmodule BeamJQ.Resolver do
         end
     end
   end
+
+  defp resolve_context_builtin({"env", 0}, [], scope), do: {:ok, scope.env}
+
+  defp resolve_context_builtin({name, 0}, [], %{modules: %{allow_imports: false}})
+       when name in ["modulemeta", "get_prog_origin", "get_jq_origin"],
+       do: {:error, "#{name}/0 is disabled when module imports are disabled"}
 
   defp resolve_context_builtin({"modulemeta", 0}, [], scope),
     do: {:ok, {:module_metadata, scope.modules}}

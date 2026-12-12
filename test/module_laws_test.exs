@@ -4,6 +4,21 @@ defmodule BeamJQ.ModuleLawsTest do
 
   alias BeamJQ.Modules
 
+  laws "module access" do
+    cutoff(&Modules.load_import/2)
+
+    law(disabled_context_rejects_every_import(declaration),
+      expects:
+        Modules.load(declaration, %{
+          allow_imports: false,
+          paths: [],
+          location: {"<top-level>", ""}
+        }) ===
+          {:error, "Module imports are disabled"},
+      proof: ~LEAN"cbv"
+    )
+  end
+
   laws "compiled module declarations" do
     postlude("module_laws")
     cutoff(&Map.new/2)

@@ -21,27 +21,55 @@ defmodule BeamJQ.OptionLawsTest do
     law(compiler_uses_defaults_for_omitted_options(),
       expects:
         BeamJQ.compile_options!([]) ===
-          [arguments: [], bindings: %{}, source_name: "<top-level>", module_paths: []],
+          [
+            module_paths: [],
+            source_name: "<top-level>",
+            bindings: %{},
+            arguments: [],
+            env: :system,
+            allow_imports: true
+          ],
       proof: ~LEAN"cbv"
     )
 
     law(compiler_keeps_explicit_named_and_positional_arguments(named, positional),
       expects:
         BeamJQ.compile_options!(bindings: named, arguments: positional) ===
-          [module_paths: [], source_name: "<top-level>", bindings: named, arguments: positional],
+          [
+            allow_imports: true,
+            env: :system,
+            module_paths: [],
+            source_name: "<top-level>",
+            bindings: named,
+            arguments: positional
+          ],
       proof: ~LEAN"exact compiler_argument_overrides named positional"
+    )
+
+    law(compiler_accepts_empty_environment_and_disabled_imports(),
+      expects:
+        BeamJQ.compile_options!(env: %{}, allow_imports: false) ===
+          [
+            module_paths: [],
+            source_name: "<top-level>",
+            bindings: %{},
+            arguments: [],
+            env: %{},
+            allow_imports: false
+          ],
+      proof: ~LEAN"cbv"
     )
 
     law(stream_defaults_take_the_supplied_ambient_zone(zone),
       expects:
         BeamJQ.stream_options!([], zone) ===
           [
-            on_stderr: nil,
-            on_debug: nil,
-            input_filename: "<stdin>",
-            time_zone: zone,
+            null_input: false,
             on_error: :raise,
-            null_input: false
+            time_zone: zone,
+            input_filename: "<stdin>",
+            on_debug: nil,
+            on_stderr: nil
           ],
       proof: ~LEAN"exact ambient_zone_defaults zone"
     )
@@ -63,15 +91,24 @@ defmodule BeamJQ.OptionLawsTest do
       proof: ~LEAN"exact explicit_stream_overrides ambient zone null_input on_error"
     )
 
-    law(compiler_preserves_all_explicit_options(paths, source, named, positional),
+    law(compiler_preserves_all_explicit_options(paths, source, named, positional, env, imports),
       expects:
         BeamJQ.compile_options!(
           source_name: source,
           arguments: positional,
           module_paths: paths,
-          bindings: named
-        ) === [source_name: source, arguments: positional, module_paths: paths, bindings: named],
-      proof: ~LEAN"exact all_compile_overrides paths source named positional"
+          bindings: named,
+          env: env,
+          allow_imports: imports
+        ) === [
+          source_name: source,
+          arguments: positional,
+          module_paths: paths,
+          bindings: named,
+          env: env,
+          allow_imports: imports
+        ],
+      proof: ~LEAN"exact all_compile_overrides paths source named positional env imports"
     )
 
     law(stream_preserves_all_explicit_options(zone, input, on_error, null_input, debug, stderr),

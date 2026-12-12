@@ -5,13 +5,23 @@ defmodule BeamJQ.Modules do
 
   def context(source, options) do
     name = Keyword.fetch!(options, :source_name)
+
+    if Keyword.fetch!(options, :allow_imports) do
+      search_context(name, source, Keyword.fetch!(options, :module_paths))
+    else
+      %{allow_imports: false, location: {name, source}, paths: []}
+    end
+  end
+
+  defp search_context(name, source, paths) do
     origin = if name == "<top-level>", do: File.cwd!(), else: Path.dirname(Path.expand(name))
 
     %{
+      allow_imports: true,
       origin: origin,
       root: origin,
       location: {name, source},
-      paths: Enum.map(Keyword.fetch!(options, :module_paths), &Path.expand/1),
+      paths: Enum.map(paths, &Path.expand/1),
       active: MapSet.new()
     }
   end
@@ -22,7 +32,10 @@ defmodule BeamJQ.Modules do
     |> Enum.reduce(filter, fn import, body -> {:import, import, body} end)
   end
 
-  def load(%{path: name, alias: {:data, _}, metadata: metadata}, context) do
+  def load(import, %{allow_imports: true} = context), do: load_import(import, context)
+  def load(_import, _context), do: {:error, "Module imports are disabled"}
+
+  defp load_import(%{path: name, alias: {:data, _}, metadata: metadata}, context) do
     with {:ok, path} <- find_import(name, metadata, ".json", context),
          {:ok, source} <- File.read(path),
          {:ok, values} <- load_data(source, metadata) do
@@ -33,7 +46,7 @@ defmodule BeamJQ.Modules do
     end
   end
 
-  def load(%{path: name, metadata: metadata}, context) do
+  defp load_import(%{path: name, metadata: metadata}, context) do
     with {:ok, path} <- find_import(name, metadata, ".jq", context),
          {:ok, active} <- enter(path, context.active),
          {:ok, unit} <- read(path) do
