@@ -10,9 +10,10 @@ defmodule BeamJQ do
       iex> Enum.to_list(BeamJQ.stream(program, [cart]))
       ["Tea", "Coffee"]
 
-  Only compile trusted filters. Filters can read environment variables,
-  load files through imports, and run indefinitely. Use `:bindings` to
-  pass application data separately from the filter source.
+  Only compile trusted filters. By default, filters can read the environment
+  and load modules from disk. Use `:env` and `:allow_imports` to control those
+  features. Filters can still run indefinitely or exhaust memory. Pass
+  application data separately from the filter source with `:bindings`.
   """
 
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
@@ -34,29 +35,53 @@ defmodule BeamJQ do
   Compiles a jq filter into a reusable `BeamJQ.Program`.
 
   Returns `{:ok, program}` on success or `{:error, message}` if the filter
-  cannot be compiled. BeamJQ resolves imports and captures `$ENV` at compile
-  time. The `env` filter reads the environment during evaluation.
+  cannot be compiled. Invalid option combinations raise `ArgumentError`.
+  Compile options apply to every stream that uses the program.
 
   ## Options
 
     * `:bindings` — a map of named variables with string keys. The variables
       are also available in `$ARGS.named`. Defaults to `%{}`.
     * `:arguments` — a list of values for `$ARGS.positional`. Defaults to `[]`.
+    * `:env` — defaults to `:system`, which captures `$ENV` at compile time
+      and reads the live environment for `env`. A map of UTF-8 string keys and
+      values replaces both environments, including in imported modules.
+      Use `%{}` to expose no variables. An explicit map conflicts with an
+      `"ENV"` binding. With `:system`, that binding overrides only `$ENV`.
+    * `:allow_imports` — defaults to `true`. Set to `false` to reject
+      `import` and `include` before lookup, including optional and data
+      imports. Resolving the builtins `modulemeta`, `get_prog_origin` or
+      `get_jq_origin` then fails at compile time, and `get_search_list`
+      returns `[]`. Requires empty `:module_paths` when disabled.
     * `:module_paths` — additional directories to search for imports and
       includes. Defaults to `[]`. By default, jq searches the current working
       directory first. Import metadata can override the search path.
     * `:source_name` — the filename reported by `$__loc__`. Defaults to
       `"<top-level>"`.
 
-  ## Example
+  ## Examples
 
       iex> {:ok, program} = BeamJQ.compile(".[$key]", bindings: %{"key" => "id"})
       iex> Enum.to_list(BeamJQ.stream(program, [%{"id" => 42}]))
       [42]
+
+      iex> options = [env: %{"REGION" => "west"}, allow_imports: false]
+      iex> {:ok, program} = BeamJQ.compile("[$ENV.REGION, env.REGION]", options)
+      iex> Enum.to_list(BeamJQ.stream(program, [nil], time_zone: "UTC"))
+      [["west", "west"]]
+      iex> BeamJQ.compile(~s|include "helpers"; .|, options)
+      {:error, "Module imports are disabled"}
   """
   @spec compile(String.t(), keyword()) :: {:ok, Program.t()} | {:error, String.t()}
   def compile(source, options \\ []) when is_binary(source) do
-    Compiler.compile(source, compile_options!(options))
+    normalized = compile_options!(options)
+
+    if options != [] do
+      validate_env!(normalized[:env], normalized[:bindings])
+      validate_imports!(normalized[:allow_imports], normalized[:module_paths])
+    end
+
+    Compiler.compile(source, normalized)
   end
 
   @doc """
@@ -78,7 +103,9 @@ defmodule BeamJQ do
     * `:input_filename` — the name returned by `input_filename` after a read.
       Defaults to `"<stdin>"`.
     * `:time_zone` — the zone for local time filters, such as `"Asia/Tokyo"`.
-      Defaults to the `TZ` environment variable or the system's local zone.
+      Defaults to the host's `TZ` variable or local zone, independently of
+      `:env` and `:allow_imports`. Set to `"UTC"` to skip both the `TZ` lookup
+      and zone file reads.
     * `:on_debug` and `:on_stderr` — optional one-argument functions that
       receive values sent to `debug` and `stderr`, respectively.
 
@@ -95,7 +122,8 @@ defmodule BeamJQ do
   @spec stream(Program.t(), Enumerable.t(value()), keyword()) ::
           Enumerable.t(value() | {:error, RuntimeError.t()})
   def stream(program, values, options \\ []) do
-    options = stream_options!(options, System.get_env("TZ"))
+    zone = Keyword.get_lazy(options, :time_zone, fn -> System.get_env("TZ") end)
+    options = stream_options!(options, zone)
     null_input = options[:null_input]
     on_error = options[:on_error]
 
@@ -116,9 +144,36 @@ defmodule BeamJQ do
       module_paths: [],
       source_name: "<top-level>",
       bindings: %{},
-      arguments: []
+      arguments: [],
+      env: :system,
+      allow_imports: true
     )
   end
+
+  defp validate_env!(:system, _bindings), do: :ok
+
+  defp validate_env!(env, bindings) do
+    unless is_non_struct_map(env) and Enum.all?(env, &valid_env_entry?/1) do
+      raise ArgumentError, "expected :env to be :system or a map of strings to strings"
+    end
+
+    if is_map_key(bindings, "ENV") do
+      raise ArgumentError, ~s(cannot combine an :env map with an "ENV" binding)
+    end
+  end
+
+  defp valid_env_entry?({key, value}) do
+    is_binary(key) and is_binary(value) and String.valid?(key) and String.valid?(value)
+  end
+
+  defp validate_imports!(true, _paths), do: :ok
+  defp validate_imports!(false, []), do: :ok
+
+  defp validate_imports!(false, _paths),
+    do: raise(ArgumentError, "cannot set :module_paths when :allow_imports is false")
+
+  defp validate_imports!(_other, _paths),
+    do: raise(ArgumentError, "expected :allow_imports to be a boolean")
 
   defp stream_options!(options, time_zone) do
     validate_options!(options,
@@ -130,6 +185,8 @@ defmodule BeamJQ do
       on_stderr: nil
     )
   end
+
+  defp validate_options!([], defaults), do: defaults
 
   defp validate_options!(options, defaults) do
     case Keyword.validate(options, defaults) do

@@ -376,6 +376,18 @@ Use `halt` to end a stream and `halt_error(code)` to end it with a `BeamJQ.Runti
 
 Use `BeamJQ.compile/2` with `module_paths: ["/path/to/modules"]` to resolve `import` and `include` directives at compile time. Namespaced imports expose filters through names such as `tools::filter`. Data imports read JSON values into an array, or return the file as text with `{raw:true}`. The `bindings` and `arguments` options populate `$ARGS.named` and `$ARGS.positional`. Pass `source_name` to set the file name reported by `$__loc__`.
 
+The `module_paths` list adds search locations. Even with an empty list, imports can use the working directory or a `search` override. To disable file loading through modules, compile with `allow_imports: false`. This also disables `modulemeta`, `get_prog_origin`, and `get_jq_origin`. The filter `get_search_list` then returns an empty array.
+
+### Reading environment variables
+
+By default, `$ENV` holds a snapshot from compilation and `env` reads the host environment each time it runs. Pass a map of strings at compile time to give both readers the same fixed values. Missing keys return `null`. A local jq binding can still shadow `$ENV`.
+
+```elixir
+{:ok, program} = BeamJQ.compile("[$ENV.LANG, env.LANG, env.MISSING]", env: %{"LANG" => "en"})
+Enum.to_list(BeamJQ.stream(program, [nil]))
+# => [["en", "en", nil]]
+```
+
 ### Dates and time zones
 
-The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`.
+The date and time filters accept timestamps or jq datetime arrays as appropriate. Use `fromdate` and `todate` for UTC ISO 8601 conversion, `strptime` and `strftime` for custom formats, and `localtime` or `strflocaltime` for local time. The `time_zone` stream option accepts a name from the system time zone database, such as `"Asia/Tokyo"`. Use `time_zone: "UTC"` to skip the host `TZ` lookup and local zone files. The compile option `:env` does not set the stream time zone.

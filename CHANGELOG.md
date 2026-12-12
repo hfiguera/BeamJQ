@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 — Unreleased
+
+- Pass `env: %{}` or a map of string pairs to `BeamJQ.compile/2` to replace
+  both `$ENV` and `env` throughout a program and its imported modules.
+- Set `allow_imports: false` to reject imports, includes, module metadata
+  lookups, and origin queries. The default still allows module loading and
+  uses the system environment.
+- An explicit `:time_zone` on `BeamJQ.stream/3` now skips the host `TZ`
+  lookup. Use `"UTC"` to avoid reading local zone files.
+
 ## 0.1.0 — 2026-12-12
 
 BeamJQ runs jq filters directly on Elixir values. This first release targets
