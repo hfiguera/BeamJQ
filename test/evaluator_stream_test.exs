@@ -196,6 +196,20 @@ defmodule BeamJQ.EvaluatorStreamTest do
     end
   end
 
+  test "only the public result loses jq field order and decimal spelling" do
+    program = compile("{z: 1.250, a: .}")
+
+    for inputs <- [[1, 2], 1..2, Stream.map(1..2, & &1)] do
+      internal = BeamJQ.Evaluator.events(program, inputs, false, [])
+
+      assert Enum.map(internal, fn {:value, object} -> BeamJQ.JSON.encode(object) end) ==
+               [~S|{"z":1.250,"a":1}|, ~S|{"z":1.250,"a":2}|]
+
+      assert Enum.to_list(BeamJQ.stream(program, inputs)) ===
+               [%{"z" => 1.25, "a" => 1}, %{"z" => 1.25, "a" => 2}]
+    end
+  end
+
   defp source do
     Stream.resource(
       fn ->

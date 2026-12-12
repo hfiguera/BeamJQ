@@ -7,7 +7,6 @@ defmodule BeamJQ.Evaluator do
   alias BeamJQ.{
     Comparison,
     Containment,
-    Decimal,
     Flatten,
     Format,
     JSON,
@@ -39,6 +38,7 @@ defmodule BeamJQ.Evaluator do
     Input,
     Limit,
     Navigation,
+    Output,
     Projection,
     PublicArray,
     Search
@@ -61,34 +61,11 @@ defmodule BeamJQ.Evaluator do
 
     case projection(filter, null_input, :public) do
       :fallback ->
-        filter = if null_input, do: filter, else: PublicArray.prepare(filter, &to_value/1)
-        outputs(evaluate_stream(filter, values, null_input, options), on_error)
-
-      project when is_list(values) or is_struct(values, Range) ->
-        fn acc, reduce ->
-          Input.reduce(values, acc, &project_one(project.(&1), &2, reduce, on_error))
-        end
+        filter = if null_input, do: filter, else: PublicArray.prepare(filter, &Output.to_value/1)
+        Output.stream(evaluate_stream(filter, values, null_input, options), on_error)
 
       project ->
-        outputs(Input.project(values, project), on_error)
-    end
-  end
-
-  @compile {:inline, project_one: 4}
-  defp project_one({:ok, value}, acc, reduce, _on_error), do: reduce.(to_value(value), acc)
-  defp project_one(:skip, acc, _reduce, _on_error), do: {:cont, acc}
-
-  defp project_one({:error, _} = error, acc, reduce, on_error),
-    do: reduce.(output(error, on_error), acc)
-
-  defp outputs(events, on_error) do
-    # Each event produces at most one public result. Convert it in the
-    # consumer so a raised error closes the cursor *after* the latest read.
-    fn acc, reduce ->
-      Enumerable.reduce(events, acc, fn
-        :halt, acc -> {:cont, acc}
-        event, acc -> reduce.(output(event, on_error), acc)
-      end)
+        Output.project(values, project, on_error)
     end
   end
 
@@ -233,7 +210,7 @@ defmodule BeamJQ.Evaluator do
         emit(value, pipeline, state)
 
       {:report, callback, value} ->
-        callback.(to_value(value))
+        callback.(Output.to_value(value))
         emit(value, pipeline, state)
     end
   end
@@ -1521,42 +1498,4 @@ defmodule BeamJQ.Evaluator do
     do: trunc(code)
 
   defp halt_status(_code), do: -2_147_483_648
-
-  defp output({:halt_error, error}, on_error), do: output({:error, error}, on_error)
-  defp output({:value, value}, _on_error), do: to_value(value)
-  defp output({:error, error}, :emit), do: {:error, external_error(error)}
-  defp output({:error, error}, :raise), do: raise(external_error(error))
-
-  defp output({:source_failure, kind, reason, stack}, _on_error),
-    do: :erlang.raise(kind, reason, stack)
-
-  defp external_error(%RuntimeError{payload: {:value, value}} = error) do
-    %{error | payload: {:value, to_value(value)}}
-  end
-
-  defp external_error(error), do: error
-
-  defp to_value(%Object{fields: fields, reverse_keys: keys})
-       when map_size(fields) <= 4 and length(keys) == map_size(fields),
-       do: convert_fields(keys, fields)
-
-  defp to_value(%Object{fields: fields}) do
-    Map.new(fields, fn {key, value} -> {key, to_value(value)} end)
-  end
-
-  defp to_value({:array, items}), do: Enum.map(items, &to_value/1)
-  defp to_value({:number, value}), do: Number.to_value(value)
-  defp to_value({:decimal, _, _, _, _} = value), do: value |> Decimal.value() |> Number.to_value()
-  defp to_value(value), do: value
-
-  # Small records already carry their field names. Only replace values that
-  # need conversion, without materializing key/value pairs and a second map.
-  defp convert_fields([], fields), do: fields
-
-  defp convert_fields([key | rest], fields) do
-    value = Map.fetch!(fields, key)
-    converted = to_value(value)
-    next = if converted === value, do: fields, else: %{fields | key => converted}
-    convert_fields(rest, next)
-  end
 end

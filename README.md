@@ -329,6 +329,12 @@ the optional jq 1.8.2 command-line workload. For [workload and heap profiles](be
 and the [M18 JSON benchmarks](bench/README.md#m18-json-parsing-and-serialization), run
 `MIX_ENV=prod mix run --no-start bench/extended/run.exs` separately.
 
+The [M1–M18 audit](bench/audit/README.md) covers scaling and memory costs.
+The [CI checks](bench/README.md#m20-performance-checks-in-ci),
+[stress suite](bench/README.md#m21-stress-and-retained-memory) and
+[maintainability review](docs/performance-review.md) describe how to
+verify changes to optimized paths.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.

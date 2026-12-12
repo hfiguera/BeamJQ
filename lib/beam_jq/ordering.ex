@@ -33,28 +33,8 @@ defmodule BeamJQ.Ordering do
     do: projected_order(mode, items, items)
 
   def project(mode, items, {:array, {:pipe, :iterate, {:array, {:access, field}}}})
-      when is_list(items) and is_binary(field) and mode in [:sort, :group, :unique] do
-    case field_entries(items, field, [], :direct) do
-      {:direct, entries} ->
-        direct_entries(mode, entries)
-
-      {:scalar, entries} ->
-        direct_entries(mode, Enum.map(entries, &scalar_entry/1))
-
-      {:general, entries} ->
-        sort_entries(mode, Enum.map(entries, fn {key, item} -> {{:array, [key]}, item} end))
-
-      {:error, _} = error ->
-        error
-    end
-  end
-
-  def project(mode, items, {:array, {:pipe, :iterate, {:array, {:access, field}}}})
-      when is_list(items) and is_binary(field) do
-    with {:ok, keys} <- field_keys(items, field, []) do
-      projected_order(mode, items, keys)
-    end
-  end
+      when is_list(items) and is_binary(field),
+      do: project_field(mode, items, field)
 
   def project(_mode, _current, _keys), do: :fallback
 
@@ -91,9 +71,33 @@ defmodule BeamJQ.Ordering do
     end
   end
 
+  # Extrema consume parallel lists. Sorting and grouping need key/item
+  # pairs, so build each representation directly during the field read.
+  defp project_field(mode, items, field) when mode in @extrema do
+    with {:ok, keys} <- field_keys(items, field, []) do
+      projected_order(mode, items, keys)
+    end
+  end
+
+  defp project_field(mode, items, field) do
+    case field_entries(items, field, [], :direct) do
+      {:direct, entries} ->
+        direct_entries(mode, entries)
+
+      {:scalar, entries} ->
+        direct_entries(mode, Enum.map(entries, &scalar_entry/1))
+
+      {:general, entries} ->
+        sort_entries(mode, Enum.map(entries, fn {key, item} -> {{:array, [key]}, item} end))
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
   # Read the whole projection before comparing keys. A later field error
   # takes precedence over a comparison error among earlier keys.
-  defp field_entries([], _, entries, direct), do: {direct, :lists.reverse(entries)}
+  defp field_entries([], _, entries, kind), do: {kind, :lists.reverse(entries)}
 
   defp field_entries([item | rest], field, entries, kind) when is_map(item) do
     key = Map.get(Object.fields(item), field)
@@ -105,9 +109,15 @@ defmodule BeamJQ.Ordering do
 
   defp field_entries([item | _], field, _, _), do: Path.access(item, field)
 
-  defp key_kind(key, kind) when is_integer(key) or is_binary(key), do: kind
-  defp key_kind(key, kind) when kind != :general and key in [nil, false, true], do: :scalar
-  defp key_kind(_, _), do: :general
+  # Classification can only widen as more keys arrive. Once a key needs
+  # jq comparison, a later null or boolean cannot restore direct sorting.
+  defp key_kind(key, kind) do
+    cond do
+      direct_key?(key) -> kind
+      kind != :general and key in [nil, false, true] -> :scalar
+      true -> :general
+    end
+  end
 
   # BEAM orders numbers before tuples before binaries. Reserve the three
   # numeric tags for jq's null and booleans, lifting integers into tuples.
@@ -138,6 +148,7 @@ defmodule BeamJQ.Ordering do
   # BEAM term order agrees with jq for any mixture of integers and strings.
   # One computed number can change comparisons even between equal-looking keys.
   defp direct_keys?(keys), do: :lists.all(&direct_key?/1, keys)
+  @compile {:inline, direct_key?: 1}
   defp direct_key?(key), do: is_integer(key) or is_binary(key)
 
   defp direct_order(mode, items, keys) when mode in @extrema, do: extremum(mode, items, keys)
