@@ -212,6 +212,56 @@ Back-to-back 51-trial runs against `d80d74b` measured 3.699 → 3.635 ms
 and 1.029 → 1.027 ms respectively. The slower compile time in the saved
 run (0.148 → 0.188 ms) also did not recur (0.132 → 0.131 ms).
 
+## M7 ordering and object output
+
+The [M7 report](baselines/m7.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M6](baselines/m6.json).
+HEAD was `f6f2c06` with the M7 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m6.json bench/baselines/m7.json`.
+
+| Scenario at size 8,000 | M6 median | M7 median | Speedup | M6 → M7 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| `sort_by(.count)` | 3.711 ms | 0.587 ms | 6.32× | 8.68 → 2.08 MB |
+| `to_entries` | 1.256 ms | 1.079 ms | 1.16× | 3.46 → 1.60 MB |
+| Nested update | 3.525 ms | 3.346 ms | 1.05× | 12.99 → 10.31 MB |
+| Mapped update | 5.202 ms | 5.000 ms | 1.04× | 25.03 → 22.34 MB |
+| Order filtering and projection | 3.578 ms | 3.320 ms | 1.08× | 11.10 → 9.86 MB |
+| BeamJQ JSON workload | 7.979 ms | 7.815 ms | 1.02× | 16.72 → 15.48 MB |
+
+For `sort_by(.count)`, reductions fell from 3,027,166 to 212,327 and peak
+observed heap from 1.95 to 1.31 MB. The speedup ranged from 3.68× at 32
+records to 6.32× at 8,000. A second full run measured 0.595 ms at 8,000.
+Two back-to-back 51-trial comparisons with M6, reversing the run order
+between comparisons, measured 3.578 → 0.870 ms and 3.612 → 0.602 ms.
+
+Identity and single-field selectors read one key per item before any
+comparison. Integer and binary keys can use stable OTP key sorting directly.
+Other key types retain singleton arrays for jq comparison and depth checks.
+Filters that can read inputs, branch or invoke callbacks still run through
+the general evaluator. For objects of up to four fields, output conversion
+reuses the field map and replaces only changed values. Repeated updates
+became more expensive on wider objects, which keep the bulk conversion.
+
+Additional paired runs against `f6f2c06` used two warmups and 21 trials.
+For `i` from 1 to 8,000, each value was `rem(i * 37, 101)`. The keyed
+workloads used records with that value in `k` and the zero-based position
+in `id`. Each trial checked the full public output.
+
+| Filter | M6 median | M7 median |
+| --- | ---: | ---: |
+| `sort` | 1.339 ms | 0.316 ms |
+| `unique` | 1.340 ms | 0.148 ms |
+| `group_by(.k)` | 3.729 ms | 0.827 ms |
+| `unique_by(.k)` | 3.782 ms | 0.729 ms |
+| `min_by(.k)` | 1.403 ms | 0.302 ms |
+| `max_by(.k)` | 1.412 ms | 0.305 ms |
+
+At size 8,000 the saved first-result median rose from 0.292 to 0.375 µs.
+A paired 51-trial run measured 0.250 µs for both versions. The saved
+`streaming.inputs` and `collections.concat` medians rose 3.3% and 2.4%
+with unchanged reductions and allocation. Both timing differences reversed
+when M7 ran first.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

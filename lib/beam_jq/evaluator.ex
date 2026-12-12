@@ -307,7 +307,13 @@ defmodule BeamJQ.Evaluator do
     do: emit_order(mode, Ordering.order(mode, current), pipeline, state)
 
   defp evaluate({:order_by, mode, keys}, current, pipeline, state) do
-    subexpression(keys, current, [{:order_by_result, mode, current} | pipeline], state)
+    case Ordering.project(mode, current, keys) do
+      :fallback ->
+        subexpression(keys, current, [{:order_by_result, mode, current} | pipeline], state)
+
+      result ->
+        emit_order(mode, result, pipeline, state)
+    end
   end
 
   defp evaluate({:quantify, decisive, generator, condition}, current, pipeline, state) do
@@ -1448,6 +1454,10 @@ defmodule BeamJQ.Evaluator do
 
   defp external_error(error), do: error
 
+  defp to_value(%Object{fields: fields, reverse_keys: keys})
+       when map_size(fields) <= 4 and length(keys) == map_size(fields),
+       do: convert_fields(keys, fields)
+
   defp to_value(%Object{fields: fields}) do
     Map.new(fields, fn {key, value} -> {key, to_value(value)} end)
   end
@@ -1456,4 +1466,15 @@ defmodule BeamJQ.Evaluator do
   defp to_value({:number, value}), do: Number.to_value(value)
   defp to_value({:decimal, _, _, _, _} = value), do: value |> Decimal.value() |> Number.to_value()
   defp to_value(value), do: value
+
+  # Small records already carry their field names. Only replace values that
+  # need conversion, without materializing key/value pairs and a second map.
+  defp convert_fields([], fields), do: fields
+
+  defp convert_fields([key | rest], fields) do
+    value = Map.fetch!(fields, key)
+    converted = to_value(value)
+    next = if converted === value, do: fields, else: %{fields | key => converted}
+    convert_fields(rest, next)
+  end
 end

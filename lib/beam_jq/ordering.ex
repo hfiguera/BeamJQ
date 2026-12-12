@@ -1,7 +1,7 @@
 defmodule BeamJQ.Ordering do
   @moduledoc false
 
-  alias BeamJQ.{Comparison, RuntimeError}
+  alias BeamJQ.{Comparison, Path, RuntimeError}
   alias BeamJQ.Evaluator.{ArraySearch, Extrema, OrderRuns}
 
   @extrema [:min, :max]
@@ -12,13 +12,34 @@ defmodule BeamJQ.Ordering do
     do: extremum(mode, items, items)
 
   def order(mode, items) when is_list(items) do
-    sort_entries(mode, Enum.map(items, &{&1, &1}))
+    if mode in [:sort, :unique] and direct_keys?(items) do
+      sorted = if mode == :sort, do: :lists.sort(items), else: :lists.usort(items)
+      {:ok, {:array, sorted}}
+    else
+      sort_entries(mode, Enum.map(items, &{&1, &1}))
+    end
   end
 
   def order(mode, value) when mode in @extrema,
     do: {:error, RuntimeError.invalid_extremum(value, value)}
 
   def order(_mode, value), do: {:error, RuntimeError.invalid_order(value)}
+
+  # Identity and static field reads produce one key without consuming input
+  # or invoking user code. Other selectors keep the ordinary key collector.
+  def project(mode, {:array, items}, keys), do: project(mode, items, keys)
+
+  def project(mode, items, {:array, {:pipe, :iterate, {:array, :identity}}}) when is_list(items),
+    do: projected_order(mode, items, items)
+
+  def project(mode, items, {:array, {:pipe, :iterate, {:array, {:access, field}}}})
+      when is_list(items) and is_binary(field) do
+    with {:ok, keys} <- field_keys(items, field, []) do
+      projected_order(mode, items, keys)
+    end
+  end
+
+  def project(_mode, _current, _keys), do: :fallback
 
   def order_by(mode, {:array, items}, keys), do: order_by(mode, items, keys)
 
@@ -51,6 +72,38 @@ defmodule BeamJQ.Ordering do
       :too_deep -> {:error, RuntimeError.comparison_too_deep()}
       {:ok, _value} = result -> result
     end
+  end
+
+  # Read the whole projection before comparing keys. A later field error
+  # takes precedence over a comparison error among earlier keys.
+  defp field_keys([], _field, keys), do: {:ok, :lists.reverse(keys)}
+
+  defp field_keys([item | rest], field, keys) do
+    case Path.access(item, field) do
+      {:ok, key} -> field_keys(rest, field, [key | keys])
+      {:error, _} = error -> error
+    end
+  end
+
+  defp projected_order(mode, items, keys) do
+    if direct_keys?(keys) do
+      direct_order(mode, items, keys)
+    else
+      # Restore the singleton arrays for the depth budget and jq equality.
+      order_by(mode, items, {:array, Enum.map(keys, &{:array, [&1]})})
+    end
+  end
+
+  # BEAM term order agrees with jq for any mixture of integers and strings.
+  # One computed number can change comparisons even between equal-looking keys.
+  defp direct_keys?(keys), do: :lists.all(&direct_key?/1, keys)
+  defp direct_key?(key), do: is_integer(key) or is_binary(key)
+
+  defp direct_order(mode, items, keys) when mode in @extrema, do: extremum(mode, items, keys)
+
+  defp direct_order(mode, items, keys) do
+    entries = :lists.keysort(1, :lists.zip(keys, items))
+    {:ok, {:array, collect(mode, entries)}}
   end
 
   defp sort_entries(mode, entries) do

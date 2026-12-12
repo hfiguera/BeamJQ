@@ -17,6 +17,8 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
   alias BeamJQ.Evaluator.{ArraySearch, Extrema, Matching, OrderRuns}
 
+  @compile {:no_warn_undefined, {Ordering, :direct_key?, 1}}
+
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
 
@@ -91,6 +93,14 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
             true -> :eq
           end,
       proof: ~LEAN"exact nested_comparison_law left right requires"
+    )
+
+    law(direct_key_order_matches_singleton_arrays(left, right),
+      requires: Ordering.direct_key?(left) and Ordering.direct_key?(right),
+      expects:
+        Comparison.compare_bounded({:array, [left]}, {:array, [right]}) != :gt ===
+          left <= right,
+      proof: ~LEAN"exact direct_key_order_law left right requires"
     )
 
     law(sort_by_keeps_tied_nested_keys_in_input_order(first, second, third),

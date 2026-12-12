@@ -3846,6 +3846,32 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp sort_by_cases do
     [
       test(
+        "keyed ordering keeps ties stable across integer and string keys",
+        "[(sort_by(.k) | map(.id)), (group_by(.k) | map(map(.id))), (unique_by(.k) | map(.id))]",
+        [[[1, 3, 0, 2], [[1, 3], [0, 2]], [1, 0]]],
+        inputs: [
+          [
+            %{"id" => 0, "k" => "1"},
+            %{"id" => 1, "k" => 1},
+            %{"id" => 2, "k" => "1"},
+            %{"id" => 3, "k" => 1}
+          ]
+        ]
+      ),
+      test(
+        "keyed ordering groups missing fields with null before boolean and integer keys",
+        "group_by(.k) | map(map(.id))",
+        [[[1, 3], [2], [0]]],
+        inputs: [
+          [
+            %{"id" => 0, "k" => 0},
+            %{"id" => 1},
+            %{"id" => 2, "k" => false},
+            %{"id" => 3, "k" => nil}
+          ]
+        ]
+      ),
+      test(
         "sort_by preserves all values and repeated entries in a cyclic batch",
         ~S'[{id:"rounded",k:(9007199254740992+0),t:1},{id:"higher",k:9007199254740993,t:0},{id:"lower",k:9007199254740992,t:2},{id:"rounded",k:(9007199254740992+0),t:1}] | sort_by(.k,.t) | map(.id) | sort',
         [["higher", "lower", "rounded", "rounded"]]

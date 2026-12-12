@@ -127,6 +127,21 @@ defmodule BeamJQ.EvaluatorStreamTest do
            ]
   end
 
+  test "small and wide objects convert nested values in outputs, callbacks and error payloads" do
+    for n <- 0..6 do
+      members = for i <- 1..n//1, do: ~s|"#{i}": [#{i}, {x: (#{i} + 1)}]|
+      object = "{" <> Enum.join(members, ",") <> "}"
+      value = Map.new(1..n//1, fn i -> {Integer.to_string(i), [i, %{"x" => i + 1.0}]} end)
+      opts = [on_debug: &send(self(), {:seen, &1}), on_error: :emit]
+      program = compile("#{object} | debug | ., error(.)")
+
+      assert [^value, {:error, %BeamJQ.RuntimeError{payload: {:value, ^value}}}] =
+               Enum.to_list(BeamJQ.stream(program, [nil], opts))
+
+      assert_received {:seen, ^value}
+    end
+  end
+
   defp source do
     Stream.resource(
       fn ->
