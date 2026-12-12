@@ -3,12 +3,39 @@ defmodule BeamJQ.Bench.Workloads do
 
   def all do
     [
+      {"orders.group", "group_by(.region)"},
+      {"orders.unique", "unique_by(.region)"},
+      {"orders.optional", "sort_by(.priority)"},
+      {"orders.sort", "sort_by(.region)"},
       {"subtract.overlap", ".a - .b"},
       {"subtract.duplicates", ".a - .b"},
       {"regex.ids", ~S'map(test("^sku-[0-9]+$"))'},
       {"regex.contains", ~S'map(test("warning"))'},
       {"regex.general", ~S'map(test("^(app|db)-[0-9]+: (ok|error)$"; "i"))'}
     ]
+  end
+
+  def fixture("orders.optional", n) do
+    rows =
+      for i <- 1..n do
+        if rem(i, 8) == 0, do: %{"id" => i}, else: %{"id" => i, "priority" => rem(i, 17)}
+      end
+
+    {rows, Enum.sort_by(rows, &Map.get(&1, "priority", -1))}
+  end
+
+  def fixture("orders." <> operation, n) do
+    rows = for i <- 1..n, do: %{"region" => "r#{rem(i * 73, 127)}", "id" => i}
+    sorted = Enum.sort_by(rows, & &1["region"])
+
+    result =
+      case operation do
+        "sort" -> sorted
+        "unique" -> Enum.uniq_by(sorted, & &1["region"])
+        "group" -> Enum.chunk_by(sorted, & &1["region"])
+      end
+
+    {rows, result}
   end
 
   def fixture("subtract.overlap", n) do

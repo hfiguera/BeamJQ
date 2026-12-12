@@ -3,6 +3,22 @@ defmodule BeamJQ.OrderingTest do
 
   @by ~w(sort_by group_by unique_by min_by max_by)
 
+  test "optional fields sort by jq type and retain stable groups and first occurrences" do
+    keys = ["", true, 0, nil, false, 1, -1, 2, false, "", 0, nil, true, -1]
+    rows = [%{"id" => 0} | Enum.with_index(keys, fn key, i -> %{"k" => key, "id" => i + 1} end)]
+
+    for op <- ~w(sort_by group_by unique_by),
+        input <- [
+          rows,
+          Enum.reverse(rows),
+          [nil | rows],
+          rows ++ [%{"k" => 1.0}],
+          [%{"k" => []} | rows]
+        ] do
+      assert run("#{op}(.k)", [input]) === run("#{op}(.k | .)", [input])
+    end
+  end
+
   test "direct sorting preserves exact integers and binary order across the type boundary" do
     big = 9_007_199_254_740_992
     input = ["é\0", big + 1, "é", -big, big, "", big + 1, "é"]

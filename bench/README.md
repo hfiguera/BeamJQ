@@ -485,6 +485,25 @@ runs measured 1.113 → 0.948 ms for overlapping string IDs and 0.406 →
 0.369 ms for duplicate integers. The saved entries workload rose 16%
 with unchanged work. Paired mapped updates were within 2%.
 
+## M15 stable field ordering
+
+The [M15 report](baselines/m15.json) compares with M14 (`b6bcd2d`).
+Field projections collect key/value pairs in one pass. Direct keys use
+stable key sorting and first-occurrence deduplication. A separate ordering
+for null, booleans, integers and strings handles optional fields. General
+keys retain the singleton array depth budget and ordered error checks.
+
+At 8,000 rows `collections.sort` fell from 0.633 to 0.530 ms (10–13% less
+time in the paired runs). Allocation fell from 2,084,360 to 1,764,360
+bytes, while peak observed heap rose from 1,306,256 to 1,484,640 bytes.
+Compilation and full stream timings rose 12% and 16% in the saved run.
+
+The first supplemental comparison showed 19–20% slower string sorting
+and grouping alongside a 32% slower subtraction control. Two reverse-order
+31-trial checks with subtraction within 1% measured 5–6% less time for
+string sorting, 4–7% less for grouping, 20–22% less for deduplication
+and 51–56% less for sorting optional priorities.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.
