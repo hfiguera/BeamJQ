@@ -113,6 +113,7 @@ defmodule BeamJQ.Program do
           | {:trim, :both | :left | :right}
           | {:split, filter()}
           | {:regex_match, filter(), filter(), filter()}
+          | {:prepared_regex, BeamJQ.RegexEngine.preparation(), boolean()}
           | {:recurse, filter()}
           | {:variable, reference()}
           | {:bind, reference(), filter(), filter()}

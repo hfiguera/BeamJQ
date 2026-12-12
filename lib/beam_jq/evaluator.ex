@@ -340,6 +340,10 @@ defmodule BeamJQ.Evaluator do
     subexpression(separator, current, [{:split_result, current} | pipeline], state)
   end
 
+  defp evaluate({:prepared_regex, prepared, test?}, current, pipeline, state) do
+    emit_operation(RegexEngine.run(current, prepared, test?), pipeline, state)
+  end
+
   defp evaluate({:regex_match, pattern, flags, test}, current, pipeline, state) do
     next = {:regex_testmode, pattern, flags, current}
     subexpression(test, current, [next | pipeline], state)
@@ -513,7 +517,7 @@ defmodule BeamJQ.Evaluator do
   defp evaluate({:array, filter}, current, pipeline, state) do
     collection = isolate(filter, current, [], state, context(state))
     {result, collected} = ArrayCollector.collect(&advance/1, collection)
-    state = %{state | source: collected.source}
+    state = resume_collector(state, collected)
 
     case result do
       {:value, array} -> emit_changed(array, pipeline, state)
@@ -815,7 +819,10 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(pattern, [{:regex_pattern, flags, current, test?} | pipeline], state) do
-    emit_operation(RegexEngine.run(current, pattern, flags, test?), pipeline, state)
+    cache = Map.get(state, :regex_cache)
+    {result, next} = RegexEngine.run_cached(current, pattern, flags, test?, cache)
+    state = if next === cache, do: state, else: Map.put(state, :regex_cache, next)
+    emit_operation(result, pipeline, state)
   end
 
   defp emit(pattern, [{:time_format_result, mode, current} | pipeline], state) do
@@ -1046,19 +1053,27 @@ defmodule BeamJQ.Evaluator do
   defp emit_path_edit(result, _path, pipeline, state), do: emit_operation(result, pipeline, state)
 
   defp finish_search({:halt, scan}, on_empty, pipeline, state) do
-    evaluate(on_empty, nil, pipeline, %{state | source: scan.source})
+    evaluate(on_empty, nil, pipeline, resume_collector(state, scan))
   end
 
   defp finish_search({[{:value, result}], scan}, _on_empty, pipeline, state) do
-    emit(result, pipeline, %{state | source: scan.source, path: scan.path})
+    emit(result, pipeline, %{resume_collector(state, scan) | path: scan.path})
   end
 
   defp finish_search({[{:error, error}], scan}, _on_empty, pipeline, state) do
-    handle_error(error, pipeline, %{state | source: scan.source})
+    handle_error(error, pipeline, resume_collector(state, scan))
   end
 
   defp finish_search({[source_failure], scan}, _on_empty, _pipeline, state),
     do: {[source_failure], %{state | source: scan.source, pending: []}}
+
+  # A nested array or search can prepare the next iteration's regex. Keep
+  # the cache out of the state map until a dynamic pattern actually runs.
+  @compile {:inline, resume_collector: 2}
+  defp resume_collector(state, %{source: source, regex_cache: cache}),
+    do: Map.merge(state, %{source: source, regex_cache: cache})
+
+  defp resume_collector(state, collected), do: %{state | source: collected.source}
 
   defp isolate(filter, current, pipeline, state),
     do: isolate(filter, current, pipeline, state, {state.scope, nil})

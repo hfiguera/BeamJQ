@@ -100,6 +100,40 @@ and 35.60 ms with identical reduction counts.
   uses the existing enumeration order for objects. Both `add` and `to_entries`
   retain the general evaluator during path tracking.
 
+## M4 regex preparation and reuse
+
+The [M4 report](baselines/m4.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M3](baselines/m3.json).
+HEAD was `9355404` with the M4 library in the working tree. Compare them with
+`elixir bench/compare.exs bench/baselines/m3.json bench/baselines/m4.json`.
+
+| Strings in `map(test("^foo[0-9]+$"))` | M3 median | M4 median | Speedup |
+| ---: | ---: | ---: | ---: |
+| 32 | 0.124 ms | 0.014 ms | 9.0× |
+| 1,000 | 3.953 ms | 0.283 ms | 14.0× |
+| 2,000 | 7.628 ms | 0.563 ms | 13.5× |
+| 4,000 | 15.066 ms | 1.183 ms | 12.7× |
+| 8,000 | 30.583 ms | 2.424 ms | 12.6× |
+
+At 8,000 strings a second full run measured 2.416 ms. Median reductions fell
+from 3,067,754 to 207,536 and estimated heap allocation from 48.99 to 3.80 MB.
+Observed peak heap stayed close to 0.39 MB. These figures exclude native regex
+storage and the initial filter compilation.
+
+Literal `test` and `match` calls with constant string patterns and string or
+null flags now prepare the regex once per call site during filter compilation.
+Errors remain catchable at evaluation time. Ordinary boolean tests skip capture
+output. Longest-match candidates and Unicode continuation adjustments still
+depend on the current subject.
+
+Dynamic calls evaluate their arguments each time. The evaluator retains one
+successful preparation keyed by pattern and flags, skipping keys that reference
+more than 8 KiB of binary storage. A separate nine-sample comparison against
+`9355404` used `map(test(.;""))` with two warmups and 8,000 strings. Repeating
+`"foo123"` took 18.84 ms in M3 and 5.18 ms in M4. Using `"foo1"` through
+`"foo8000"` took 19.36 and 11.96 ms respectively. The latter case has no cache
+hits and benefits from skipping unnecessary pattern scans.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

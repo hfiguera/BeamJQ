@@ -5,6 +5,7 @@ defmodule BeamJQ.RegexEngine do
 
   @flags ~c"gixmspln"
   @compile_options [:unicode, :ucp, :dupnames]
+  @max_cache_key_bytes 8192
   @group_tokens ~r/\\Q.*?\\E|\\.|\[(?:\\.|[^\]\\])*\]|\(\?#[^)]*\)|\(\?<([^>=!]+)>|\(\x27([^\x27]+)\x27|\((?!\?)/s
   @extended_tokens Regex.compile!("#[^\n]*|" <> Regex.source(@group_tokens), "s")
   @escape_tokens ~r/\\Q.*?\\E|\\[pP]\{[^}]+\}|\\./s
@@ -22,23 +23,93 @@ defmodule BeamJQ.RegexEngine do
     ~c"range out of order in character class" => "empty range in char class"
   }
 
-  def run(string, pattern, flags, test?) do
-    with {:ok, matches} <- find(string, pattern, flags, test?) do
-      {:ok, match_result(string, pattern, flags, test?, matches)}
+  @typep prepared :: %{
+           compiled: :re.mp(),
+           continuation: {binary(), :re.compile_options(), [non_neg_integer()]},
+           names: [binary() | nil],
+           run: [:notempty],
+           longest?: boolean(),
+           global?: boolean()
+         }
+  @opaque preparation :: {:ok, prepared()} | {:error, RuntimeError.t()}
+
+  # Keep errors as data until the call is reached and its subject has been checked.
+  @spec prepare(binary(), binary() | nil) :: preparation()
+  def prepare(pattern, flags) do
+    flags = flags || ""
+
+    with {:ok, options, run, longest?, global?} <- regex_options(flags),
+         translated = translate(pattern, options),
+         {:ok, compiled} <- compile(translated, options) do
+      positions =
+        if String.contains?(translated, "(?<="),
+          do: lookbehind_ends(translated, options),
+          else: []
+
+      names = if String.contains?(pattern, "("), do: capture_names(pattern, options), else: []
+
+      {:ok,
+       %{
+         compiled: compiled,
+         continuation: {translated, options, positions},
+         names: names,
+         run: run,
+         longest?: longest?,
+         global?: global?
+       }}
     end
   end
 
-  defp find(string, pattern, flags, test?) do
+  def run(string, _preparation, _test?) when not is_binary(string), do: subject_error(string)
+  def run(_string, {:error, _} = error, _test?), do: error
+
+  def run(string, {:ok, %{longest?: false} = regex}, true) do
+    case :re.run(string, regex.compiled, [{:capture, :none}, :report_errors | regex.run]) do
+      :match -> {:ok, true}
+      :nomatch -> {:ok, false}
+      {:error, reason} -> regex_error(to_string(reason))
+    end
+  end
+
+  def run(string, {:ok, regex}, test?) do
+    {pattern, options, _positions} = regex.continuation
+    longest = if regex.longest?, do: longest_patterns(string, pattern, options), else: []
+    search = Map.put(regex, :longest, longest)
+    global? = regex.global? and not test?
+
+    with {:ok, matches} <- collect_matches(string, search, regex.run, global?, 0, []) do
+      if test?,
+        do: {:ok, matches != []},
+        else: {:ok, {:array, Enum.map(matches, &match_object(string, &1, regex.names))}}
+    end
+  end
+
+  # Dynamic arguments still run on every call. Keep only the last successful
+  # preparation, and avoid retaining large input binaries through small slices.
+  def run_cached(string, pattern, flags, test?, {pattern, flags, prepared} = cache),
+    do: {run(string, prepared, test?), cache}
+
+  def run_cached(string, pattern, flags, test?, cache) do
     with :ok <- validate(string, pattern, flags),
-         {:ok, options, run, longest?, global?} <- regex_options(flags || ""),
-         translated = translate(pattern, options),
-         {:ok, compiled} <- compile(translated, options) do
-      matches(string, translated, compiled, options, run, longest?, global? and not test?)
+         {:ok, _} = prepared <- prepare(pattern, flags) do
+      next =
+        if :binary.referenced_byte_size(pattern) + :binary.referenced_byte_size(flags || "") <=
+             @max_cache_key_bytes,
+           do: {pattern, flags, prepared},
+           else: cache
+
+      {run(string, prepared, test?), next}
+    else
+      {:error, _} = error -> {error, cache}
     end
   end
 
   defp translate(pattern, options) do
-    escaped = Regex.replace(@escape_tokens, pattern, &translate_escape/1)
+    escaped =
+      if String.contains?(pattern, "\\"),
+        do: Regex.replace(@escape_tokens, pattern, &translate_escape/1),
+        else: pattern
+
     if String.contains?(escaped, "(?~"), do: translate_absent(escaped, options), else: escaped
   end
 
@@ -47,18 +118,22 @@ defmodule BeamJQ.RegexEngine do
 
   defp translate_escape(escape), do: escape
 
+  defp subject_error(string),
+    do: {:error, RuntimeError.invalid_type(string, "cannot be matched, as it is not a string")}
+
   defp validate(string, pattern, flags)
        when is_binary(string) and is_binary(pattern) and (is_binary(flags) or is_nil(flags)),
        do: :ok
 
-  defp validate(string, _pattern, _flags) when not is_binary(string),
-    do: {:error, RuntimeError.invalid_type(string, "cannot be matched, as it is not a string")}
+  defp validate(string, _pattern, _flags) when not is_binary(string), do: subject_error(string)
 
   defp validate(_string, pattern, _flags) when not is_binary(pattern),
     do: {:error, RuntimeError.invalid_type(pattern, "is not a string")}
 
   defp validate(_string, _pattern, flags),
     do: {:error, RuntimeError.invalid_type(flags, "is not a string")}
+
+  defp regex_options(""), do: {:ok, @compile_options, [], false, false}
 
   defp regex_options(flags) do
     chars = String.to_charlist(flags)
@@ -82,16 +157,6 @@ defmodule BeamJQ.RegexEngine do
       {:ok, compiled} -> {:ok, compiled}
       {:error, {reason, _offset}} -> regex_error(Map.get(@diagnostics, reason, to_string(reason)))
     end
-  end
-
-  defp matches(string, pattern, compiled, options, run, longest?, global?) do
-    search = %{
-      compiled: compiled,
-      longest: if(longest?, do: longest_patterns(string, pattern, options), else: []),
-      continuation: {pattern, options, lookbehind_ends(pattern, options)}
-    }
-
-    collect_matches(string, search, run, global?, 0, [])
   end
 
   defp collect_matches(string, _search, _run, _global?, offset, matches)
@@ -336,15 +401,8 @@ defmodule BeamJQ.RegexEngine do
     end
   end
 
-  defp match_result(_string, _pattern, _flags, true, matches), do: matches != []
-
-  defp match_result(string, pattern, flags, false, matches) do
-    names = capture_names(pattern, flags || "")
-    {:array, Enum.map(matches, &match_object(string, &1, names))}
-  end
-
-  defp capture_names(pattern, flags) do
-    tokens = if String.contains?(flags, "x"), do: @extended_tokens, else: @group_tokens
+  defp capture_names(pattern, options) do
+    tokens = if :extended in options, do: @extended_tokens, else: @group_tokens
 
     for [<<"(", _::binary>> = group | names] <- Regex.scan(tokens, pattern),
         not String.starts_with?(group, "(?#") do

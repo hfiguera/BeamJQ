@@ -1,7 +1,7 @@
 defmodule BeamJQ.Resolver do
   @moduledoc false
 
-  alias BeamJQ.{Builtins, Compiler, Modules, Numeric, Object, Pattern}
+  alias BeamJQ.{Builtins, Compiler, Modules, Numeric, Object, Pattern, RegexEngine}
 
   def select_filter(predicate), do: {:conditional, predicate, :identity, :empty}
   def map_filter(filter), do: {:array, {:pipe, :iterate, filter}}
@@ -464,6 +464,19 @@ defmodule BeamJQ.Resolver do
 
   defp resolve_builtin({"strflocaltime", 1}, [pattern]),
     do: {:ok, {:time_format, :strflocaltime, pattern}}
+
+  # The one-argument jq wrappers also accept arrays. Only a known string
+  # selects the same branch as an explicit null modifier.
+  defp resolve_builtin({name, 1}, [{:literal, pattern} = argument])
+       when name in ["test", "match"] and is_binary(pattern),
+       do: resolve_builtin({name, 2}, [argument, {:literal, nil}])
+
+  defp resolve_builtin({name, 2}, [{:literal, pattern}, {:literal, flags}])
+       when name in ["test", "match"] and is_binary(pattern) and
+              (is_binary(flags) or is_nil(flags)) do
+    filter = {:prepared_regex, RegexEngine.prepare(pattern, flags), name == "test"}
+    if name == "match", do: {:ok, {:pipe, filter, :iterate}}, else: {:ok, filter}
+  end
 
   defp resolve_builtin({"_match_impl", 3}, [pattern, flags, test]),
     do: {:ok, {:regex_match, pattern, flags, test}}

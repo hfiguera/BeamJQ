@@ -346,6 +346,31 @@ defmodule BeamJQ.Compatibility.Supplemental do
         ]
       ),
       test(
+        "literal regex errors respect branches, subject validation and modifier precedence",
+        ~S'[if false then test("[") else 7 end, try (1 | match("[";"z")) catch ., try ("foo"|test("[";"z")) catch .]',
+        [
+          [
+            7,
+            "number (1) cannot be matched, as it is not a string",
+            "z is not a valid modifier string"
+          ]
+        ]
+      ),
+      test(
+        "dynamic regex calls distinguish both pattern and flags across subjects",
+        ~S'map(. as [$p,$f,$s] | $s | test($p;$f))',
+        [[true, false, false, true, false]],
+        inputs: [
+          [["a", "i", "A"], ["a", "i", "b"], ["a", "", "A"], ["b", "", "b"], ["b", "", "a"]]
+        ]
+      ),
+      test(
+        "longest global matches recompute candidate ends for each subject",
+        ~S'map([match("(?<part>a|ab)"; "lg") | [.offset,.string,.captures[0].name]])',
+        [[[[0, "a", "part"]], [[0, "ab", "part"], [2, "a", "part"]], [[0, "ab", "part"]], []]],
+        inputs: [["a", "aba", "ab", "x"]]
+      ),
+      test(
         "zero-width matches resume at continuation bytes within Unicode input",
         ~S'[[match("(?=.)";"g") | .offset], [splits("\\b")], [match("a*";"g") | .offset]]',
         [
