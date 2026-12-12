@@ -320,6 +320,13 @@ The date and time filters accept timestamps or jq datetime arrays as appropriate
 
 Use `halt` to end a stream and `halt_error(code)` to end it with a `BeamJQ.RuntimeError` carrying the exit status and current value. Supply `on_debug` and `on_stderr` callbacks to receive the corresponding filter values while consuming the stream.
 
+## Performance baseline
+
+Run `MIX_ENV=prod mix run --no-start bench/run.exs` from the project root. The
+[benchmark guide](bench/README.md) explains how to reproduce the
+[M1 measurements](bench/baselines/m1.json), compare two reports, and include
+the optional jq 1.8.2 command-line workload.
+
 ## Compatibility baseline
 
 The runner reads the seven upstream language fixture files unchanged and reports passed, failed, and skipped counts. It uses jq’s native fixture harness so upstream compile diagnostics and numeric values retain their original semantics. Additional filter cases check multiple inputs, output order, compile and runtime errors, and language behavior from upstream shell tests. CLI formatting, flag parsing, and terminal behavior are outside the compatibility target.

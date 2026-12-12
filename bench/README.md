@@ -1,0 +1,65 @@
+# BeamJQ benchmarks
+
+The [M1 baseline](baselines/m1.json) records the production library at `a96760b` before performance work. Use the benchmark scripts in this directory with the versions in [`.tool-versions`](../.tool-versions). No benchmark package or production dependency is required.
+
+## Reproduce the baseline
+
+Run from the project root on an otherwise idle machine, with the same power settings and scheduler count for each run. Use the [compatibility setup](../README.md#run-locally) for the optional jq executable. The benchmark checks its version and records its SHA-256 digest. It does not need the upstream fixture checkout.
+
+```sh
+MIX_ENV=prod mix run --no-start bench/run.exs --jq .compat/jq --output tmp/bench/current.json
+elixir bench/compare.exs bench/baselines/m1.json tmp/bench/current.json
+```
+
+Omit `--jq .compat/jq` to skip just the external command. Omit `--output` for console results only. Reports use exclusive creation so an existing baseline cannot be overwritten. Choose a new filename for each run.
+
+For a quick check of just the array updates, run
+
+```sh
+MIX_ENV=prod mix run --no-start bench/run.exs \
+  --only assignments.values,assignments.nested,assignments.mapped \
+  --sizes 1000,2000,4000 --warmup 1 --samples 3 --output tmp/bench/updates.json
+elixir bench/compare.exs bench/baselines/m1.json tmp/bench/updates.json
+```
+
+The default run uses sizes 32, 1,000, 2,000, 4,000 and 8,000, with two warmups and seven measured trials per size. Compilation has one fixed source. The report stores every measured time and reduction count, the filter, settings, runtime details, Git HEAD and separate hashes of the library and benchmark sources. HEAD identifies the checkout at measurement time. The hashes also reflect uncommitted source changes.
+
+The comparison matches each current row to its baseline by scenario, size, kind and filter. The three ratios divide current by baseline for elapsed time, BEAM reductions and estimated allocation. **0.50x means half the previous cost.** Missing metrics appear as dashes. Check environment warnings and inspect the raw samples before drawing conclusions. For a new machine, record a local baseline before editing the library and compare against that run.
+
+## M1 findings
+
+Median elapsed milliseconds on an Apple M4 Max, Elixir 1.20.5, OTP 29.1.3 and 16 online schedulers.
+
+| Scenario | 1,000 | 2,000 | 4,000 | 8,000 |
+| --- | ---: | ---: | ---: | ---: |
+| `arithmetic.map` | 0.19 | 0.39 | 0.82 | 1.54 |
+| `assignments.values` | 5.75 | 21.80 | 84.29 | 334.62 |
+| `assignments.nested` | 6.26 | 23.76 | 99.71 | 372.84 |
+| `assignments.mapped` | 0.69 | 1.40 | 2.78 | 5.54 |
+| `collections.subtract` | 18.82 | 73.81 | 297.13 | 1,172.17 |
+| `collections.concat` | 1.05 | 3.78 | 15.14 | 65.04 |
+| `collections.entries` | 0.98 | 3.08 | 30.37 | 55.19 |
+| `navigation.indexed` | 0.75 | 2.34 | 8.93 | 35.87 |
+
+The nested and mapped updates both increment every record's count on the same generated data. At 8,000 records, the nested expression used 139 million reductions and the mapped expression used 2 million. Subtraction uses two disjoint arrays of **each** specified size, forcing all membership misses. These are workload-specific measurements. Do not use the times as cross-machine pass thresholds.
+
+## Measurement boundaries
+
+[Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.
+
+| Scenario group | Timed work |
+| --- | --- |
+| `compile.orders` | Compile the orders filter. Execute each resulting program on eight records outside the timer. |
+| `navigation.*`, `arithmetic.*`, `assignments.*`, `collections.*`, `regex.literal`, `records.orders` | Compile once per case before warmup. Stream a document through the program and collect all public outputs. |
+| `streaming.first` | Start a stream of records, take one ID and close the stream. |
+| `streaming.all`, `streaming.inputs` | Collect all IDs from separate records or consume an integer range via jq's shared input cursor. |
+| `json.beamjq` | Compile, read an orders file, decode JSON, evaluate and encode compact JSON in the running VM. |
+| `json.jq` | Launch jq 1.8.2 on the same file contents and filter, then capture compact JSON stdout. This includes process startup. |
+
+Fixture construction, worker startup, input transfer, forced initial GC, result transfer and validation are outside timing. Each trial runs in a fresh task. Time uses the monotonic clock. Operations per second is the reciprocal of the median duration for one whole invocation. For very short operations, timer overhead and scheduler noise can dominate. Prefer trends across sizes and repeat runs.
+
+A separate invocation traces garbage collections in the worker. Estimated allocated bytes sum positive changes in used young and old heap words between collections. Peak observed heap bytes use the largest pre-collection usage, including resident inputs. Two forced boundary collections capture short operations and are excluded from the GC count. These estimates exclude off-heap binary storage, stacks, other processes and native allocations. They cannot measure total system peak memory. External jq rows report time only.
+
+## Adding a scenario
+
+Add its unique name, mode and filter to `Scenarios.all/0` and an independent fixture to `Scenarios.fixture/2`. Include small sizes, including one element. Keep dataset construction and validation outside the measured function. Run `mix test test/benchmark_test.exs` for the in-process smoke checks and rerun the affected sizes in production mode. Preserve the original M1 file for future comparisons.

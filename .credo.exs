@@ -2,7 +2,7 @@
   configs: [
     %{
       name: "default",
-      files: %{included: ["lib/", "compat/", "test/", "mix.exs"]}
+      files: %{included: ["lib/", "compat/", "bench/", "test/", "mix.exs"]}
     }
   ]
 }
