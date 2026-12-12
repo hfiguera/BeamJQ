@@ -76,3 +76,6 @@ jobs:
 
       - name: Compare production benchmarks with M18
         run: bash bench/ci/check.sh
+
+      - name: Check memory stability under sustained load
+        run: MIX_ENV=prod mix run --no-start bench/stress/run.exs tmp/bench/stress.json

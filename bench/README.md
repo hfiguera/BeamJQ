@@ -662,3 +662,35 @@ allow for scheduling noise and changes in the BEAM heap size class.
 
 This check aims to catch substantial repeatable regressions. Smaller
 changes and long-term drift still merit review using the full reports.
+
+## M21 stress and retained memory
+
+Run the [stress suite](stress/suite.exs) with the same production settings
+as the performance job. Choose a new output path on each run.
+
+```sh
+MIX_ENV=prod mix run --no-start bench/stress/run.exs tmp/bench/stress.json
+```
+
+The [M21 report](stress/m21.json) measures three separate long-lived
+workers. Each sends 20 checkpoints to its parent, which holds the history.
+The original M18 library was unchanged.
+
+| Workload | Verified activity | Post-GC process memory, bytes | Growth, bytes |
+| --- | --- | ---: | ---: |
+| JSON stream | One million generated lines, checking every ID and 512-byte payload length | 4,088 | 0 |
+| Early halt | 10,000 resources closed after exactly one 8 KiB read each | 2,832–3,976 | 0 |
+| Large arrays | 20 rounds of indexed access, nested updates, sorting and subtraction at size 100,000 | 2,960 | 0 |
+
+Each checkpoint forces collection and measures process memory and the
+total sizes of distinct reference-counted binaries held by that worker.
+All binary samples were zero in this run. The job fails if either metric's
+median over the last three checkpoints exceeds its first-three median by
+more than 1 MiB. Tests also exercise sustained growth and a real retained
+binary. The report is written before the growth check so failed runs can
+be diagnosed.
+
+These checkpoints cover retention in the measured worker. Short-lived
+peaks, other processes, allocator reservations and whole-VM resident
+memory are outside this check. For allocation and observed heap peaks
+during individual operations use the core and extended suites.

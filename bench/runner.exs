@@ -137,7 +137,7 @@ defmodule BeamJQ.Bench.Runner do
     IO.puts([String.pad_trailing(name, 21), cells])
   end
 
-  defp environment(jq) do
+  def environment(jq) do
     otp =
       Path.join([to_string(:code.root_dir()), "releases", System.otp_release(), "OTP_VERSION"])
 
