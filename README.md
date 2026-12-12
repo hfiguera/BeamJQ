@@ -1,5 +1,9 @@
 # BeamJQ
 
+[![CI](https://github.com/hfiguera/BeamJQ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hfiguera/BeamJQ/actions/workflows/ci.yml)
+[![Hex version](https://img.shields.io/hexpm/v/beamjq.svg)](https://hex.pm/packages/beamjq)
+[![HexDocs](https://img.shields.io/badge/HexDocs-API-6B46A1.svg)](https://hexdocs.pm/beamjq/)
+
 Run [jq](https://jqlang.org/) filters directly on Elixir maps, lists, and streams.
 BeamJQ is written in pure Elixir and has no runtime dependencies. You can use
 it without installing jq or starting an external process.
