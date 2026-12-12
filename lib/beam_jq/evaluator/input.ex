@@ -1,6 +1,16 @@
 defmodule BeamJQ.Evaluator.Input do
   @moduledoc false
 
+  # Lists and ranges have no resource to close. Push each result directly
+  # into the consumer and let Enumerable retain the cursor on suspension.
+  def reduce(values, acc, step) when is_list(values) or is_struct(values, Range) do
+    values |> Enumerable.reduce(acc, step) |> finish()
+  end
+
+  # Stream.resource reports :halted on exhaustion, even after a resume.
+  defp finish({:suspended, acc, resume}), do: {:suspended, acc, &finish(resume.(&1))}
+  defp finish({_status, acc}), do: {:halted, acc}
+
   def project(values, project) do
     Stream.resource(fn -> {:unopened, values} end, &project_next(&1, project), &close/1)
   end

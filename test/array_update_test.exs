@@ -46,6 +46,41 @@ defmodule BeamJQ.ArrayUpdateTest do
            ]
   end
 
+  test "final field writes agree with an intermediate result on arrays and fallback inputs" do
+    wide = Map.new(1..64, fn i -> {to_string(i), [i]} end)
+    rows = [wide, nil, %{"n" => 3, "other" => [%{}]}, %{"n" => false}]
+    inputs = [[], rows, [%{}, 1], %{}, %{"x" => hd(rows)}, nil, 3]
+    nested = Enum.map(inputs, &%{"items" => &1, "sibling" => wide}) ++ [%{}, nil, false]
+
+    for edit <- ["+= 1", "= null", "|= .", "|= {old: .}", "|= (. / 0)", "|= empty", "|= (1, 2)"],
+        {filter, values} <- [
+          {"map(.n #{edit})", inputs},
+          {"map_values(.n #{edit})", inputs},
+          {".[].n #{edit}", inputs},
+          {".items[].n #{edit}", nested},
+          {"[.items[] | .n #{edit}]", nested},
+          {".items |= map(.n #{edit})", nested}
+        ] do
+      assert evaluate(compile(filter), values) === evaluate(compile("(#{filter}) | ."), values),
+             filter
+    end
+  end
+
+  test "direct updates preserve the original RHS scope, input cursor and ordered events" do
+    doc = %{"items" => [%{"n" => 1}, %{}], "v" => 5}
+
+    assert evaluate(compile(".items[].n = .v"), [doc]) ==
+             [%{doc | "items" => [%{"n" => 5}, %{"n" => 5}]}]
+
+    assert evaluate(compile(".items[].n |= input"), [doc, 8, 9]) ==
+             [%{doc | "items" => [%{"n" => 8}, %{"n" => 9}]}]
+
+    program = compile("map(.n += 1)")
+
+    assert [{:value, {:array, [%BeamJQ.Object{reverse_keys: ["n", "z"]}]}}] =
+             Enum.to_list(BeamJQ.Evaluator.events(program, [[%{"z" => 0}]], false, []))
+  end
+
   test "callbacks run once in order and error recovery resumes the shared source" do
     filter =
       ~S'(try (.[] |= (debug | if . == 0 then empty elif . == 3 then error("stop") else (input,input) end)) catch .), [inputs]'

@@ -62,18 +62,20 @@ defmodule BeamJQ.Evaluator.Projection do
 
   defp prepare({:object, members}), do: prepare_members(members, [], %Object{})
 
-  defp prepare({:assignment, :update, {:access, key}, filter}) when is_binary(key),
-    do: field(prepare(filter), key)
-
-  defp prepare({:assignment, :assign, {:access, key}, {:literal, _} = filter})
-       when is_binary(key),
-       do: field(prepare(filter), key)
-
-  defp prepare({:assignment, {:compound, op}, {:access, key}, {:literal, value}})
-       when is_binary(key),
-       do: field(prepare(Assignment.compound_update(op, value)), key)
+  defp prepare({:assignment, kind, {:access, key}, rhs}) when is_binary(key),
+    do: field(field_edit(kind, rhs), key)
 
   defp prepare(_filter), do: :fallback
+
+  # Only an update runs its RHS on the field. Assignment and compound
+  # assignment evaluate theirs on the whole input, so require a literal.
+  def field_edit(:update, filter), do: prepare(filter)
+  def field_edit(:assign, {:literal, _} = filter), do: prepare(filter)
+
+  def field_edit({:compound, op}, {:literal, value}),
+    do: prepare(Assignment.compound_update(op, value))
+
+  def field_edit(_, _), do: :fallback
 
   defp pipe(item, left, right) do
     with {:ok, value} <- left.(item), do: right.(value)

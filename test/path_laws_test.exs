@@ -4,7 +4,9 @@ defmodule BeamJQ.PathLawsTest do
 
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{Decimal, Number, Object, Path, RuntimeError}
-  alias BeamJQ.Evaluator.Assignment
+  alias BeamJQ.Evaluator.{Assignment, PublicArray}
+
+  @compile {:no_warn_undefined, {PublicArray, :update, 4}}
 
   laws "object and array paths" do
     postlude("path_laws")
@@ -73,6 +75,35 @@ defmodule BeamJQ.PathLawsTest do
       proof: ~LEAN"exact ⟨0, fun depth _ => projected_field_law depth root key requires⟩"
     )
 
+    law(public_field_edit_converts_the_replacement(value, sibling),
+      expects:
+        case PublicArray.update(
+               %{"a" => value, "b" => sibling},
+               "a",
+               &wrap_field/1,
+               &unwrap_array/1
+             ) do
+          {:ok, updated} -> {Map.get(updated, "a"), Map.get(updated, "b")} === {[value], sibling}
+        end,
+      proof: ~LEAN"""
+      refine ⟨0, fun depth _ => ?_⟩
+      let a := Lynx.Term.bitstring ⟨#[97]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
+      let b := Lynx.Term.bitstring ⟨#[98]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
+      let fields := [(b, sibling), (a, value)]
+      have read : Elixir.BeamJQ.Path.«access/2» (.map fields) a =
+          .ok (.tuple #[.atom "ok", value]) := by
+        rw [Elixir.BeamJQ.Path.«access/2»]
+        · rfl
+        · simp
+      have replaced : Lynx.Term.getMapKeys [a] (.map ((a, .list [value]) :: fields)) = [.list [value]] := rfl
+      have untouched : Lynx.Term.getMapKeys [b] (.map ((a, .list [value]) :: fields)) = [sibling] := rfl
+      dsimp only [fields, a, b] at read replaced untouched
+      unfold Lynx.apply «public_field_edit_converts_the_replacement:ensures/2»
+      simp [Elixir.BeamJQ.Evaluator.PublicArray.«update/4», read, «wrap_field/1», «unwrap_array/1»,
+        Erlang.maps.«put/3», Elixir.Map.«get/2», Elixir.Map.«get/3», replaced, untouched, Erlang.erlang.«=:=/2»]
+      """
+    )
+
     law(
       update_assignment_reaches_the_production_path_writer(root, path, value, deletions, source),
       requires: valid_path?(root, path) and within_path_limit?(path),
@@ -136,6 +167,7 @@ defmodule BeamJQ.PathLawsTest do
   end
 
   defp wrap_field(value), do: {:ok, {:array, [value]}}
+  defp unwrap_array({:array, items}), do: items
 
   defp updated_path(root, path, value, deletions, source) do
     case Assignment.update(

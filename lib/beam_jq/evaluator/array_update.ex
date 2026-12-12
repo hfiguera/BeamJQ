@@ -38,6 +38,13 @@ defmodule BeamJQ.Evaluator.ArrayUpdate do
     end
   end
 
+  def project(items, project) do
+    case collect(items, 0, nil, [], step(project, [])) do
+      {:done, array, nil} -> {:ok, array}
+      {error, nil} -> error
+    end
+  end
+
   # A prepared edit cannot delete a slot or advance the shared input.
   defp step(project, _suffix) when is_function(project, 1) do
     fn item, index, source ->

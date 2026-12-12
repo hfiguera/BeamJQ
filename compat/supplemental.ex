@@ -5468,6 +5468,18 @@ defmodule BeamJQ.Compatibility.Supplemental do
   defp compound_assignment_cases do
     [
       test(
+        "nested field updates keep sibling fields and create records from null",
+        ".items[].n += 1",
+        [%{"keep" => false, "items" => [%{"n" => 1}, %{"n" => 4, "a" => true}]}],
+        inputs: [%{"keep" => false, "items" => [nil, %{"n" => 3, "a" => true}]}]
+      ),
+      test(
+        "mapping a field update converts a nested result and keeps the enclosing record",
+        ".items |= map(.n |= {old: .})",
+        [%{"items" => [%{"n" => %{"old" => 1}}, %{"n" => %{"old" => nil}}], "keep" => 7}],
+        inputs: [%{"items" => [%{"n" => 1}, %{}], "keep" => 7}]
+      ),
+      test(
         "mapped updates preserve field order and create missing fields on null",
         "[{z:1,n:2,a:3}, null, {x:0}] | map(.n += 1) | map([keys_unsorted, .n])",
         [[[["z", "n", "a"], 3], [["n"], 1], [["x", "n"], 1]]]

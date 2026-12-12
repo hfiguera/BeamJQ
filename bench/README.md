@@ -387,6 +387,48 @@ unchanged reductions and allocation. Both were within 3% of M9 in each
 paired run. Peak observed heap rose 19% for the nested update and 17%
 for end-to-end JSON despite lower estimated allocation.
 
+## M11 stream reduction and final field updates
+
+The [M11 report](baselines/m11.json) uses the same 91 cases, benchmark
+sources, machine, runtime, settings and jq executable as [M10](baselines/m10.json).
+HEAD was `77f7b29` with the M11 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m10.json bench/baselines/m11.json`.
+
+| Scenario at size 8,000 | M10 median | M11 median | Speedup | M10 → M11 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| `., inputs` over a range | 0.430 ms | 0.145 ms | 2.96× | 2.45 → 0.51 MB |
+| `.items \|= map(.count += 1)` | 1.678 ms | 0.732 ms | 2.29× | 3.46 → 1.41 MB |
+| `.items[].count += 1` | 1.589 ms | 0.812 ms | 1.96× | 3.91 → 1.86 MB |
+| Stream all IDs with `.id` | 0.409 ms | 0.330 ms | 1.24× | 1.41 → 0.64 MB |
+
+For supported projections on lists and ranges, the source now passes each
+result directly to the consumer. Other enumerables retain the resource
+cursor and its cleanup callback. The complete filters `., inputs` in ordinary
+mode and `inputs` in null-input mode each pass through the source once.
+Nested uses still share the evaluator cursor.
+
+For eligible field edits that produce a final array or replace one array
+in a document, M11 converts only the updated field and reuses the other
+Elixir values. The same collectors still enforce write bounds and stop on
+errors. Internal events and intermediate filters retain ordered jq objects.
+Peak observed heap fell 54% for the mapped update and 58% for the nested
+update at size 8,000.
+
+All four rows improved at every measured size. Of five full runs, the
+saved report ranked third by the geometric mean of M11/M10 time ratios at
+size 8,000 for seven controls (`navigation.indexed`, `arithmetic.add`,
+`arithmetic.map`, `assignments.values`, `collections.concat`,
+`collections.sort` and `regex.literal`). Two 51-trial comparisons against
+a clean build of `77f7b29` reversed the run order. They measured 2.14–2.16×
+for the mapped update and 2.00–2.05× for the nested update.
+
+The saved medians for last-element access and sorting rose about 11%,
+indexed navigation rose 6% and `map_values(. + 1)` rose 5%. Both paired
+checks measured slightly faster navigation. Sorting varied from 1% faster
+to 35% slower. Two further 151-trial comparisons measured sorting and
+`map_values(. + 1)` within 2% of M10. They measured 2.81–2.85× for
+`., inputs` and 1.19–1.27× for streaming all IDs.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

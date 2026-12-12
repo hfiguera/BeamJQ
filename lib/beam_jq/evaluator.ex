@@ -40,6 +40,7 @@ defmodule BeamJQ.Evaluator do
     Limit,
     Navigation,
     Projection,
+    PublicArray,
     Search
   }
 
@@ -58,14 +59,29 @@ defmodule BeamJQ.Evaluator do
   def stream(program, values, null_input, on_error, options) do
     filter = Program.filter(program)
 
-    # Only a complete to_entries program over public inputs can omit the
-    # internal ordered objects. Intermediate filters and events need them.
-    events =
-      case filter do
-        {:to_entries, _} when not null_input -> Input.project(values, &Entries.public/1)
-        _ -> filter_events(filter, values, null_input, options)
-      end
+    case projection(filter, null_input, :public) do
+      :fallback ->
+        filter = if null_input, do: filter, else: PublicArray.prepare(filter, &to_value/1)
+        outputs(evaluate_stream(filter, values, null_input, options), on_error)
 
+      project when is_list(values) or is_struct(values, Range) ->
+        fn acc, reduce ->
+          Input.reduce(values, acc, &project_one(project.(&1), &2, reduce, on_error))
+        end
+
+      project ->
+        outputs(Input.project(values, project), on_error)
+    end
+  end
+
+  @compile {:inline, project_one: 4}
+  defp project_one({:ok, value}, acc, reduce, _on_error), do: reduce.(to_value(value), acc)
+  defp project_one(:skip, acc, _reduce, _on_error), do: {:cont, acc}
+
+  defp project_one({:error, _} = error, acc, reduce, on_error),
+    do: reduce.(output(error, on_error), acc)
+
+  defp outputs(events, on_error) do
     # Each event produces at most one public result. Convert it in the
     # consumer so a raised error closes the cursor *after* the latest read.
     fn acc, reduce ->
@@ -77,17 +93,24 @@ defmodule BeamJQ.Evaluator do
   end
 
   @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
-  def events(program, values, null_input, options),
-    do: filter_events(Program.filter(program), values, null_input, options)
+  def events(program, values, null_input, options) do
+    filter = Program.filter(program)
 
-  defp filter_events(filter, values, null_input, options) do
-    project = if null_input, do: :fallback, else: Projection.rows(filter)
-
-    case project do
+    case projection(filter, null_input, :internal) do
       :fallback -> evaluate_stream(filter, values, null_input, options)
       project -> Input.project(values, project)
     end
   end
+
+  # Only a complete public to_entries program can omit ordered objects.
+  defp projection({:to_entries, _}, false, :public), do: &Entries.public/1
+
+  # At the stream root these forms each emit every source value once.
+  # Keep inputs inside any larger expression on the shared cursor.
+  defp projection({:comma, [:identity, :inputs]}, false, _), do: Projection.rows(:identity)
+  defp projection(:inputs, true, _), do: Projection.rows(:identity)
+  defp projection(_filter, true, _), do: :fallback
+  defp projection(filter, false, _), do: Projection.rows(filter)
 
   defp evaluate_stream(filter, values, null_input, options) do
     Stream.resource(
@@ -172,6 +195,13 @@ defmodule BeamJQ.Evaluator do
   defp defer(filter, current, pipeline, state) do
     frame = {filter, current, pipeline, context(state)}
     %{state | pending: [frame | state.pending]}
+  end
+
+  defp evaluate({:public_array, plan, fallback}, current, [], state) do
+    case PublicArray.run(plan, current) do
+      :fallback -> evaluate(fallback, current, [], state)
+      result -> emit_operation(result, [], state)
+    end
   end
 
   defp evaluate(filter, current, pipeline, state)

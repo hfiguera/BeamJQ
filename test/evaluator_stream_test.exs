@@ -7,6 +7,11 @@ defmodule BeamJQ.EvaluatorStreamTest do
     for input <- sources,
         null_input <- [true, false],
         filter <- [
+          ".",
+          ".x",
+          "select(. > 2) | . + 1",
+          "inputs",
+          "., inputs",
           "., inputs, .",
           "try input catch .",
           "[limit(2; inputs)], input, [inputs]",
@@ -21,6 +26,38 @@ defmodule BeamJQ.EvaluatorStreamTest do
       assert Enum.to_list(BeamJQ.stream(program, input, opts)) ===
                Enum.to_list(BeamJQ.stream(program, wrapped, opts))
     end
+  end
+
+  test "direct reduction handles suspension before the first read, skips and resumable errors" do
+    program = compile("select(.x) | .x")
+    values = [%{}, %{"x" => 1}, false, %{"x" => nil}, %{"x" => 3}]
+
+    for input <- [values, Stream.map(values, &Function.identity/1)] do
+      stream = BeamJQ.stream(program, input, on_error: :emit)
+      suspend = fn result, _ -> {:suspend, result} end
+      assert {:suspended, :start, next} = Enumerable.reduce(stream, {:suspend, :start}, suspend)
+      assert {:suspended, 1, next} = next.({:cont, nil})
+      assert {:suspended, {:error, %BeamJQ.RuntimeError{}}, next} = next.({:cont, nil})
+      assert {:suspended, 3, next} = next.({:cont, nil})
+      assert {:halted, :end} = next.({:cont, :end})
+
+      assert {:suspended, 1, stop} = Enumerable.reduce(stream, {:cont, nil}, suspend)
+      assert {:halted, :stop} = stop.({:halt, :stop})
+      assert Enum.take(BeamJQ.stream(program, input), 1) == [1]
+    end
+  end
+
+  test "passing through all inputs depends on the initial input mode" do
+    values = 9..1//-2
+    assert Enum.to_list(BeamJQ.stream(compile("inputs"), values)) == [7, 5, 3, 1]
+
+    assert Enum.to_list(BeamJQ.stream(compile("inputs"), values, null_input: true)) ==
+             [9, 7, 5, 3, 1]
+
+    assert Enum.to_list(BeamJQ.stream(compile("., inputs"), values, null_input: true)) ==
+             [nil, 9, 7, 5, 3, 1]
+
+    assert Enum.to_list(BeamJQ.stream(compile("., inputs, ."), values)) == [9, 7, 5, 3, 1, 9]
   end
 
   test "a stepped range is read only as far as requested" do
