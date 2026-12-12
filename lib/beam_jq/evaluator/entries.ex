@@ -8,7 +8,7 @@ defmodule BeamJQ.Evaluator.Entries do
   def public(%Object{} = object), do: run(object)
 
   def public(object) when is_map(object),
-    do: {:ok, for({key, value} <- Map.to_list(object), do: pair(key, value))}
+    do: {:ok, for({key, value} <- Object.entries(object), do: pair(key, value))}
 
   def public(value), do: run(value)
 

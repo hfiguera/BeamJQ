@@ -7149,7 +7149,10 @@ defmodule BeamJQ.Compatibility.Supplemental do
       test("object iteration emits values rather than keys", ".[]", [5, nil, 5],
         inputs: [%{"z" => 5, "a" => 5, "m" => nil}]
       ),
-      test("object iteration follows the serialized map order", ".[]", Map.values(object),
+      test(
+        "object iteration follows the serialized map order",
+        ".[]",
+        Enum.map(object, &elem(&1, 1)),
         inputs: [object]
       ),
       test("empty arrays and objects do not emit any values", ".[]", [], inputs: [[], %{}]),

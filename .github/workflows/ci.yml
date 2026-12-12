@@ -11,6 +11,15 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - versions: .tool-versions
+          - elixir: 1.18.0
+            otp: 27.3.4.15
+          - elixir: 1.19.5
+            otp: 28.5.0.9
     env:
       MIX_ENV: test
     steps:
@@ -20,7 +29,9 @@ jobs:
 
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          version-file: .tool-versions
+          version-file: ${{ matrix.versions }}
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
           version-type: strict
 
       - run: mix deps.get --check-locked
@@ -34,12 +45,19 @@ jobs:
           use-github-cache: "false"
           use-mathlib-cache: "false"
 
-      - run: mix format --check-formatted
-      - run: mix test --warnings-as-errors
-      - run: mix credo --strict
-      - run: mix ex_dna lib compat --max-clones 0
-      - run: mix run --no-start compat/check_credence.exs
-      - run: mix dialyzer
+      - name: Check runtime behavior on earlier releases
+        if: matrix.elixir
+        run: mix test --warnings-as-errors --exclude laws
+
+      - name: Run the full suite and static checks on the pinned toolchain
+        if: matrix.versions
+        run: |
+          mix format --check-formatted
+          mix test --warnings-as-errors
+          mix credo --strict
+          mix ex_dna lib compat --max-clones 0
+          mix run --no-start compat/check_credence.exs
+          mix dialyzer
 
       - name: Check out jq 1.8.2 fixtures
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

@@ -27,8 +27,9 @@ their IDs. Reuse the compiled program for each page of results.
 
 ## Installation
 
-BeamJQ requires Elixir `~> 1.20.5`. The project uses Erlang/OTP 29.
-See [.tool-versions](.tool-versions) for the exact versions used in CI.
+BeamJQ supports Elixir 1.18 or later in the 1.x series with Erlang/OTP 27
+or later. It uses Elixir's built-in JSON module. For development, the
+[pinned versions](.tool-versions) reproduce the proof and benchmark runs.
 
 For a Hex release, add the following entry to `deps/0` in your application's
 `mix.exs` and run `mix deps.get`.

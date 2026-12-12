@@ -11,8 +11,9 @@ The examples below use the jq 1.8.2 macOS arm64 release as the reference.
 
 ### Regular expressions
 
-jq uses Oniguruma. BeamJQ uses Erlang/OTP's PCRE2 engine and translates some
-Oniguruma syntax. A pattern can match differently or fail to compile.
+jq uses Oniguruma. BeamJQ uses Erlang/OTP's regex engine (PCRE on OTP 27,
+PCRE2 from OTP 28) and translates some Oniguruma syntax. A pattern can
+match differently or fail to compile.
 
 ```jq
 "ab-cab" | [match("(?~|c|.*)"; "g") | .string]

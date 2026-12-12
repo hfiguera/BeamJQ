@@ -16,7 +16,7 @@ defmodule BeamJQ.MixProject do
           ~w(lib mix.exs .formatter.exs .tool-versions README.md LICENSE docs/*.md bench/README.md)
       ],
       docs: [main: "BeamJQ", filter_modules: ~r/^Elixir\.BeamJQ(\.|$)/],
-      elixir: "~> 1.20.5",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       dialyzer: [plt_add_apps: [:mix]],
       deps: deps()

@@ -120,6 +120,12 @@ defmodule BeamJQ.ProjectionTest do
       map = Map.new(1..n, fn i -> {"k#{i}", i} end)
       keys = Enum.map(map, &elem(&1, 0))
       assert Object.keys(Object.from_map(map)) === keys
+      assert run("keys_unsorted", [map]) === [keys]
+      assert run("tojson", [map]) === [JSON.encode!(map)]
+
+      assert run("to_entries", [map]) === [
+               Enum.map(map, fn {k, v} -> %{"key" => k, "value" => v} end)
+             ]
 
       assert run("map(.k1 += 2) | map(.extra = true) | map(keys_unsorted)", [[map]]) ===
                [[keys ++ ["extra"]]]

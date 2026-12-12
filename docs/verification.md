@@ -12,6 +12,11 @@ not yet cover the full path from filter source to public results.
 
 ## Quality checks
 
+CI runs the Elixir tests, doctests and jq comparisons on Elixir 1.18 with
+OTP 27, 1.19 with OTP 28, and 1.20 with OTP 29. The Lean proofs, static
+checks and performance comparisons run on the pinned toolchain. To run
+the Elixir tests without the proofs, use `mix test --exclude laws`.
+
 Use the versions in [.tool-versions](../.tool-versions) and install
 [Elan](https://github.com/leanprover/elan). From the repository root, run
 `lean --version` to select the version in [lean-toolchain](../lean-toolchain).

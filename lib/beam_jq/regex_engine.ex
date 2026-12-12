@@ -164,10 +164,27 @@ defmodule BeamJQ.RegexEngine do
   defp translate(pattern, options) do
     escaped =
       if String.contains?(pattern, "\\"),
-        do: Regex.replace(@escape_tokens, pattern, &translate_escape/1),
+        do: Regex.replace(@escape_tokens, pattern, &translate_escape/1) |> translate_boundaries(),
         else: pattern
 
     if String.contains?(escaped, "(?~"), do: translate_absent(escaped, options), else: escaped
+  end
+
+  # OTP 27's PCRE excludes combining marks and connector punctuation from
+  # word boundaries. Leave backspace in character classes and quoted text alone.
+  if String.to_integer(System.otp_release()) < 28 do
+    @boundary_tokens ~r/\\Q.*?(?:\\E|\z)|\[(?:\\.|[^\]\\])*\]|\\./s
+    @word ~S"[\w\p{M}\p{Pc}]"
+
+    defp translate_boundaries(pattern) do
+      Regex.replace(@boundary_tokens, pattern, fn
+        "\\b" -> "(?(?<!#{@word})(?=#{@word})|(?!#{@word}))"
+        "\\B" -> "(?(?<!#{@word})(?!#{@word})|(?=#{@word}))"
+        token -> token
+      end)
+    end
+  else
+    defp translate_boundaries(pattern), do: pattern
   end
 
   defp translate_escape(<<"\\", kind, "{Word}">>) when kind in [?p, ?P],

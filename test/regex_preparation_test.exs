@@ -35,6 +35,17 @@ defmodule BeamJQ.RegexPreparationTest do
     end
   end
 
+  test "word boundaries include combining marks and connector punctuation" do
+    {:ok, program} = BeamJQ.compile(~S'[test("^\\b"), test("^\\B"), test("a\\B")]')
+
+    assert Enum.to_list(BeamJQ.stream(program, ["a\u0304", "‿", "-"])) ==
+             [[true, false, true], [true, false, false], [false, true, false]]
+
+    for {pattern, subject} <- [{~S"[\b]", "\b"}, {~S"\\b", "\\b"}, {~S"\Q\b\E", "\\b"}] do
+      assert RegexEngine.run(subject, RegexEngine.prepare(pattern, ""), true) == {:ok, true}
+    end
+  end
+
   test "literal test and match each compile once across repeated enumerations" do
     calls =
       compilations(fn ->
