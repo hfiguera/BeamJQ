@@ -7377,6 +7377,20 @@ defmodule BeamJQ.Compatibility.Supplemental do
         inputs: [0, 1, 2]
       ),
       test(
+        "a limited inputs generator leaves the next read and line counter in sync",
+        "[limit(2; inputs | {v: ., n: input_line_number})], input, [inputs], input_line_number",
+        [[%{"v" => 1, "n" => 1}, %{"v" => 2, "n" => 2}], 3, [4, 5], 5],
+        inputs: [1, 2, 3, 4, 5],
+        null_input: true
+      ),
+      test(
+        "limiting a multi-output binding drops pending results without consuming another input",
+        "limit(3; inputs as $x | $x, ($x + 10)), [inputs]",
+        [1, 11, 2, [3, 4]],
+        inputs: [1, 2, 3, 4],
+        null_input: true
+      ),
+      test(
         "a downstream inputs consumes the shared source before the next comma branch",
         ~S'((., inputs) | ("branch", ., inputs)), "done"',
         ["branch", 0, 1, 2, 3, "done"],

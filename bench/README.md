@@ -176,6 +176,42 @@ The index trades some allocation for faster repeated reads. The unrelated
 in the saved M4 run. Two paired 51-sample checks measured 0.018 and 0.069 ms
 more time in M5, with essentially unchanged reductions and allocations.
 
+## M6 evaluator and streaming
+
+The [M6 report](baselines/m6.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M5](baselines/m5.json).
+HEAD was `d80d74b` with the M6 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m5.json bench/baselines/m6.json`.
+
+| Scenario at size 8,000 | M5 median | M6 median | Speedup | M5 → M6 estimated allocation |
+| --- | ---: | ---: | ---: | ---: |
+| First `.id` result | 0.541 µs | 0.292 µs | 1.85× | 1,480 → 712 bytes |
+| All `.id` results | 0.939 ms | 0.406 ms | 2.31× | 5.14 → 1.41 MB |
+| `., inputs` | 0.844 ms | 0.417 ms | 2.02× | 7.56 → 2.45 MB |
+| `map(. + 1)` | 1.641 ms | 1.061 ms | 1.55× | 6.60 → 3.66 MB |
+| Indexed scan | 0.507 ms | 0.369 ms | 1.37× | 3.53 → 2.52 MB |
+| Order filtering and projection | 3.816 ms | 3.578 ms | 1.07× | 13.31 → 11.10 MB |
+
+Identity and single-field filters can emit one event per input without
+starting the general evaluator. List and range cursors advance directly.
+Other enumerables still suspend between reads. The evaluator reuses the
+`inputs` frame and skips intermediate frames for common expressions.
+At 8,000 elements, reductions fell 61% for all `.id` results and 63% for
+`., inputs`. A second full run measured 0.366 and 0.424 ms respectively.
+First-result timings are particularly sensitive to noise at this scale.
+
+To check the general enumerable path, separate runs wrapped the 8,000
+records and the range in `Stream.map(source, &Function.identity/1)`.
+With two warmups and 51 trials, the median for all `.id` results fell from
+1.001 to 0.441 ms and `., inputs` fell from 0.962 to 0.582 ms.
+
+Peak observed heap rose 7–8% for sorting, order processing and the BeamJQ
+JSON workload at size 8,000 despite lower total estimated allocation.
+Sorting and subtraction took 2.1% and 1.2% longer in the saved run.
+Back-to-back 51-trial runs against `d80d74b` measured 3.699 → 3.635 ms
+and 1.029 → 1.027 ms respectively. The slower compile time in the saved
+run (0.148 → 0.188 ms) also did not recur (0.132 → 0.131 ms).
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.

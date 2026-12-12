@@ -36,6 +36,7 @@ defmodule BeamJQ.Evaluator do
     Entries,
     ErrorHandler,
     Fold,
+    Input,
     Limit,
     Navigation,
     Search
@@ -54,15 +55,42 @@ defmodule BeamJQ.Evaluator do
   @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, keyword()) ::
           Enumerable.t()
   def stream(program, values, null_input, on_error, options) do
-    program
-    |> events(values, null_input, options)
-    |> Stream.flat_map(&output(&1, on_error))
+    events = events(program, values, null_input, options)
+
+    # Each event produces at most one public result. Convert it in the
+    # consumer so a raised error closes the cursor *after* the latest read.
+    fn acc, reduce ->
+      Enumerable.reduce(events, acc, fn
+        :halt, acc -> {:cont, acc}
+        event, acc -> reduce.(output(event, on_error), acc)
+      end)
+    end
   end
 
   @spec events(Program.t(), Enumerable.t(), boolean(), keyword()) :: Enumerable.t()
   def events(program, values, null_input, options) do
-    filter = Program.filter(program)
+    # A single identity or field read produces one event per input. These
+    # filters cannot consume a second input or observe the evaluator scope.
+    case Program.filter(program) do
+      :identity when not null_input ->
+        Input.project(values, &{:value, &1})
 
+      {:access, key} when not null_input and is_binary(key) ->
+        Input.project(values, &field_event(&1, key))
+
+      filter ->
+        evaluate_stream(filter, values, null_input, options)
+    end
+  end
+
+  defp field_event(value, key) do
+    case Path.access(value, key) do
+      {:ok, result} -> {:value, result}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp evaluate_stream(filter, values, null_input, options) do
     Stream.resource(
       fn ->
         pending = if null_input, do: [{filter, nil, [], {@empty_scope, nil}}], else: []
@@ -81,25 +109,22 @@ defmodule BeamJQ.Evaluator do
         }
       end,
       &advance/1,
-      &close/1
+      &Input.close(&1.source)
     )
   end
 
   defp advance(%{source: {:stopped, _}} = state), do: {:halt, state}
   defp advance(%{pending: [], each_input?: false} = state), do: {:halt, state}
 
-  defp advance(%{pending: [], filter: filter} = state) do
-    read_input(
-      state,
-      fn value, state ->
-        state =
-          if is_map_key(state, :array_index), do: Map.delete(state, :array_index), else: state
+  defp advance(%{pending: []} = state), do: read_input(state, :top_level)
 
-        evaluate(filter, value, [], %{state | scope: @empty_scope, path: nil})
-      end,
-      &{:halt, &1}
-    )
-  end
+  # After each successful read the inputs frame is still the next request.
+  # Retain the current tail, which may contain updated fold or limit frames.
+  defp advance(%{pending: [{:inputs, _, _, _} | _] = pending} = state),
+    do: read_input(state, {:inputs, pending})
+
+  defp advance(%{pending: [{:array_items, {items, index}, pipeline, context} | pending]} = state),
+    do: array_item(items, index, pipeline, pending, context, state)
 
   defp advance(%{pending: [{{:handler_boundary, _}, _handler, _context} | pending]} = state) do
     advance(%{state | pending: pending})
@@ -558,6 +583,11 @@ defmodule BeamJQ.Evaluator do
     subexpression(filter, current, [:negate_result | pipeline], state)
   end
 
+  # Neither operand can branch or consume input. Keep the usual operator
+  # and emit path, including errors and path replacement checks.
+  defp evaluate({:binary, operator, :identity, {:literal, right}}, current, pipeline, state),
+    do: emit_operation(Operators.binary(operator, current, right), pipeline, state)
+
   defp evaluate({:binary, operator, left, right}, current, pipeline, state) do
     # jq evaluates the right filter first and runs the left filter for each result.
     continuation = Core.binary_right_frame(operator, left, current)
@@ -576,6 +606,9 @@ defmodule BeamJQ.Evaluator do
     continuation = Core.compound_frame(operator, target, current)
     evaluate(right, current, [continuation | pipeline], state)
   end
+
+  defp evaluate({:access, key}, current, pipeline, %{path: nil} = state) when is_binary(key),
+    do: emit_operation(Path.access(current, key), pipeline, state)
 
   defp evaluate({:access, key}, current, pipeline, state),
     do: access_path(current, key, false, pipeline, state)
@@ -600,16 +633,6 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:iterate, current, pipeline, state),
     do: iterate_path(current, false, pipeline, state)
-
-  defp evaluate(:array_items, {items, index}, pipeline, state) do
-    case Core.array_item(items, index, pipeline, state.pending, context(state)) do
-      :advance ->
-        advance(state)
-
-      {:emit, value, pending} ->
-        emit(value, pipeline, append_path(%{state | pending: pending}, index, value))
-    end
-  end
 
   defp evaluate(:object_items, {iterator, 1}, pipeline, state) do
     {key, value, _rest} = :maps.next(iterator)
@@ -656,25 +679,24 @@ defmodule BeamJQ.Evaluator do
         Core.stop(:halt, state)
 
       {:read_input, eof} ->
-        read_input(
-          state,
-          &emit_changed(&1, pipeline, &2),
-          &handle_error(RuntimeError.from_value(eof), pipeline, &1)
-        )
+        read_input(state, {:input, pipeline, eof})
 
       {:read_inputs, pending} ->
-        read_input(
-          state,
-          fn value, state -> emit_changed(value, pipeline, %{state | pending: pending}) end,
-          &advance/1
-        )
+        read_input(state, {:inputs, pending})
 
       {:subexpression, next, input, continuation} ->
         subexpression(next, input, continuation, state)
 
       {:evaluate, next, input, continuation, pending} ->
-        evaluate(next, input, continuation, %{state | pending: pending})
+        evaluate(next, input, continuation, with_pending(state, pending))
     end
+  end
+
+  # Pipes and conditional branches pass the same stack back. Never walk
+  # pending filters or their captured inputs to compare two different stacks.
+  @compile {:inline, with_pending: 2}
+  defp with_pending(state, pending) do
+    if :erts_debug.same(state.pending, pending), do: state, else: %{state | pending: pending}
   end
 
   defp emit(value, [], state), do: {[{:value, value}], state}
@@ -1011,10 +1033,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp emit(key, [{:object_key, value, object, members, current} | pipeline], state) do
-    {filter, original, continuation} =
-      Core.object_value_step(key, value, object, members, current, pipeline)
-
-    subexpression(filter, original, continuation, state)
+    object_value(key, value, object, members, current, pipeline, state)
   end
 
   defp emit(value, [{:object_value, key, object, members, current} | pipeline], state) do
@@ -1210,7 +1229,7 @@ defmodule BeamJQ.Evaluator do
   end
 
   defp iterate(array, _optional?, pipeline, state) when is_list(array),
-    do: evaluate(:array_items, {array, 0}, pipeline, state)
+    do: array_item(array, 0, pipeline, state.pending, context(state), state)
 
   defp iterate({:array, items}, optional?, pipeline, state),
     do: iterate(items, optional?, pipeline, state)
@@ -1232,6 +1251,18 @@ defmodule BeamJQ.Evaluator do
 
   defp iterate(value, false, pipeline, state),
     do: handle_error(RuntimeError.invalid_iteration(value), pipeline, state)
+
+  # Restore the iteration context and replace its pending frame in one update.
+  defp array_item(items, index, pipeline, pending, context, state) do
+    case Core.array_item(items, index, pipeline, pending, context) do
+      :advance ->
+        advance(state)
+
+      {:emit, value, next} ->
+        state = resume(state, next, context)
+        emit(value, pipeline, append_path(state, index, value))
+    end
+  end
 
   defp append_path(%{path: nil} = state, _key, _value), do: state
 
@@ -1321,9 +1352,19 @@ defmodule BeamJQ.Evaluator do
   defp build_object([], object, _current, pipeline, state),
     do: emit_changed(object, pipeline, state)
 
+  defp build_object([{{:literal, key}, value} | members], object, current, pipeline, state),
+    do: object_value(key, value, object, members, current, pipeline, state)
+
   defp build_object([{key, value} | members], object, current, pipeline, state) do
     field = Core.object_key_frame(value, object, members, current)
     subexpression(key, current, [field | pipeline], state)
+  end
+
+  defp object_value(key, value, object, members, current, pipeline, state) do
+    {filter, original, continuation} =
+      Core.object_value_step(key, value, object, members, current, pipeline)
+
+    subexpression(filter, original, continuation, state)
   end
 
   defp emit_item(value, key, filter, cursor, pipeline, state) do
@@ -1348,59 +1389,54 @@ defmodule BeamJQ.Evaluator do
     end
   end
 
-  defp read_input(%{source: :done} = state, _on_value, on_end), do: on_end.(state)
+  defp read_input(state, request) do
+    case Input.next(state.source) do
+      {:ok, value, source} ->
+        :atomics.add(state.counters, 2, 1)
+        consume_input(request, value, source, state)
 
-  defp read_input(state, on_value, on_end) do
-    case pull(state.source) do
-      {:suspended, {:value, value}, next} ->
-        consume_input(value, {:suspended, next}, on_value, state)
-
-      {tag, {:value, value}} when tag in [:done, :halted] ->
-        consume_input(value, :done, on_value, state)
-
-      {tag, :unread} when tag in [:done, :halted] ->
-        on_end.(%{state | source: :done})
+      :done ->
+        end_input(request, %{state | source: :done})
 
       {:source_failure, kind, reason, stack} ->
         {[{:source_failure, kind, reason, stack}], %{state | source: :done, pending: []}}
     end
   end
 
-  defp consume_input(value, source, on_value, state) do
-    :atomics.add(state.counters, 2, 1)
-    on_value.(value, %{state | source: source})
+  defp consume_input(:top_level, value, source, state) do
+    state = if is_map_key(state, :array_index), do: Map.delete(state, :array_index), else: state
+    evaluate(state.filter, value, [], %{state | source: source, scope: @empty_scope, path: nil})
   end
+
+  defp consume_input({:input, pipeline, _eof}, value, source, state),
+    do: emit_changed(value, pipeline, %{state | source: source})
+
+  defp consume_input(
+         {:inputs, [{:inputs, _, pipeline, {scope, path}} | _] = pending},
+         value,
+         source,
+         state
+       ) do
+    state = %{state | source: source, pending: pending, scope: scope, path: path}
+    emit_changed(value, pipeline, state)
+  end
+
+  defp end_input(:top_level, state), do: {:halt, state}
+
+  defp end_input({:inputs, [{:inputs, _, _, context} | pending]}, state),
+    do: advance(resume(state, pending, context))
+
+  defp end_input({:input, pipeline, eof}, state),
+    do: handle_error(RuntimeError.from_value(eof), pipeline, state)
 
   defp halt_status(code) when is_float(code) and code >= -2_147_483_648 and code < 2_147_483_648,
     do: trunc(code)
 
   defp halt_status(_code), do: -2_147_483_648
 
-  # The suspended reduction is shared by top-level inputs and inputs inside a filter.
-  # A bounded stream can halt with its final value in the accumulator.
-  # If pulling raises, the source has already unwound its own resources.
-  defp pull(source) do
-    case source do
-      {:unopened, values} ->
-        Enumerable.reduce(values, {:cont, :unread}, fn value, _acc ->
-          {:suspend, {:value, value}}
-        end)
-
-      {:suspended, next} ->
-        next.({:cont, :unread})
-    end
-  catch
-    kind, reason -> {:source_failure, kind, reason, __STACKTRACE__}
-  end
-
-  defp close(%{source: {:stopped, source}} = state), do: close(%{state | source: source})
-  defp close(%{source: {:suspended, next}}), do: next.({:halt, :unread})
-  defp close(_state), do: :ok
-
-  defp output(:halt, _on_error), do: []
   defp output({:halt_error, error}, on_error), do: output({:error, error}, on_error)
-  defp output({:value, value}, _on_error), do: [to_value(value)]
-  defp output({:error, error}, :emit), do: [{:error, external_error(error)}]
+  defp output({:value, value}, _on_error), do: to_value(value)
+  defp output({:error, error}, :emit), do: {:error, external_error(error)}
   defp output({:error, error}, :raise), do: raise(external_error(error))
 
   defp output({:source_failure, kind, reason, stack}, _on_error),
