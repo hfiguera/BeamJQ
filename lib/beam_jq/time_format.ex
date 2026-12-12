@@ -215,21 +215,30 @@ defmodule BeamJQ.TimeFormat do
   end
 
   defp complete_fields(values, zone) do
-    with {year, month, day} <- calendar_date(values, year(values)) do
+    with {year, month, day, iso_day} <- calendar_date(values, year(values)) do
       hour = hour(values)
       minute = Map.get(values, :minute, 0)
       second = Map.get(values, :second, 0)
-      iso_day = Calendar.ISO.date_to_iso_days(year, month, 1) + day - 1
       yday = iso_day - Calendar.ISO.date_to_iso_days(year, 1, 1)
-      wday = Integer.mod(iso_day - @epoch + 4, 7)
+      wday = parsed_weekday(iso_day, year, month)
       parts = [year, month - 1, day, hour, minute, second, wday, yday]
       with_zone(parts, values, iso_day, zone)
     end
   end
 
+  # On macOS jq recomputes the weekday in set_tm_wday. Its January/February
+  # adjustment leaves the century unchanged in non-leap century years.
+  defp parsed_weekday(iso_day, year, month)
+       when month in [1, 2] and rem(year, 100) == 0 and rem(year, 400) != 0 do
+    adjustment = if :os.type() == {:unix, :darwin}, do: -1, else: 0
+    Integer.mod(iso_day - @epoch + 4 + adjustment, 7)
+  end
+
+  defp parsed_weekday(iso_day, _year, _month), do: Integer.mod(iso_day - @epoch + 4, 7)
+
   defp calendar_date(%{year_day: yday} = values, year) when not is_map_key(values, :day) do
     date = Date.add(Date.new!(year, 1, 1), yday - 1)
-    {year, date.month, date.day}
+    date_fields(year, date.month, date.day)
   end
 
   defp calendar_date(%{week: {start, week}} = values, year) when not is_map_key(values, :day) do
@@ -242,8 +251,13 @@ defmodule BeamJQ.TimeFormat do
 
   defp calendar_date(values, year), do: default_date(values, year)
 
-  defp default_date(values, year),
-    do: {year, Map.get(values, :month, Map.get(values, :month_name, 1)), Map.get(values, :day, 0)}
+  defp default_date(values, year) do
+    month = Map.get(values, :month, Map.get(values, :month_name, 1))
+    date_fields(year, month, Map.get(values, :day, 0))
+  end
+
+  defp date_fields(year, month, day),
+    do: {year, month, day, Calendar.ISO.date_to_iso_days(year, month, 1) + day - 1}
 
   # Darwin defaults to the first weekday when a year is present. glibc
   # requires a weekday and can use the default year.
@@ -264,11 +278,31 @@ defmodule BeamJQ.TimeFormat do
     offset = Integer.mod(weekday - start, 7)
     ordinal = week_ordinal(first, week, offset)
 
-    # Week zero contains only days in this year. Week 53 can spill into January.
-    if ordinal < 1, do: :error, else: Date.to_erl(Date.add(january, ordinal - 1))
+    week_fields(january, ordinal, :os.type())
   end
 
   defp week_ordinal(first, week, offset), do: first + (week - 1) * 7 + offset
+
+  # The pinned jq-1.8.2 Linux amd64 binary emits month -1 for a weekday
+  # before January 1. These observed day offsets are specific to that build.
+  # Keep the actual ordinal for weekday and day-of-year calculations.
+  defp week_fields(january, ordinal, {:unix, :linux}) when ordinal < 1 do
+    offset = if Date.leap_year?(january), do: 365, else: 255
+    {january.year, 0, ordinal - offset, Date.to_gregorian_days(january) + ordinal - 1}
+  end
+
+  defp week_fields(_january, ordinal, _host) when ordinal < 1, do: :error
+
+  defp week_fields(january, ordinal, host) do
+    date = Date.add(january, ordinal - 1)
+
+    # Linux keeps overflowing days in December until mktime normalizes them.
+    if host == {:unix, :linux} and date.year != january.year do
+      date_fields(january.year, 12, 31 + date.day)
+    else
+      {date.year, date.month, date.day, Date.to_gregorian_days(date)}
+    end
+  end
 
   defp year(%{year: year}), do: year
   defp year(%{century: century} = fields), do: century * 100 + Map.get(fields, :year_short, 0)

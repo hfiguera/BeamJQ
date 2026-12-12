@@ -56,6 +56,26 @@ abbreviation `BBB`, both implementations applied the same UTC offset at
 the transition. During the daylight period jq returned `AAA` and BeamJQ
 returned `BBB`, the abbreviation in the selected record.
 
+## Week dates at year boundaries
+
+BeamJQ follows the pinned jq 1.8.2 releases for Linux amd64 and macOS
+arm64. The two releases can return different `strptime` arrays for the
+same week date. For example, `"2024 53 0" | strptime("%Y %W %w")` returns
+`[2024,11,36,0,0,0,0,370]` on Linux and `[2025,0,5,0,0,0,0,4]` on macOS.
+Both produce January 5, 2025 after `mktime`. Week 52 can also cross into
+January.
+
+Week 00 covers the days before the first Monday (`%W`) or Sunday (`%U`).
+If the requested weekday falls before January 1, macOS rejects the input.
+The pinned Linux binary returns a negative month and day instead. Other
+Linux builds can give different values for these impossible dates. To
+reject them on either platform, check for a negative day of year
+(`.[7] < 0`) before calling `mktime`.
+
+On macOS, jq also reports the weekday one day early for January and
+February of non-leap century years such as 2100. BeamJQ reproduces that
+`strptime` field. The date passed to `mktime` is unchanged.
+
 ## What the tests compare
 
 The [compatibility runner](../compat/mix/tasks/beamjq.compat.ex) reports four

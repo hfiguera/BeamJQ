@@ -13,14 +13,35 @@ defmodule BeamJQ.TimeFormatTest do
     end
   end
 
-  test "week 53 can cross into January and week zero cannot precede January 1" do
+  test "week 53 can cross into January and invalid week zero follows the host parser" do
     {:ok, program} =
       BeamJQ.compile(~S'try (strptime("%Y %W %w") | mktime | todate) catch "invalid"')
 
     inputs = ["2024 53 0", "2024 00 1", "2025 00 3", "2025 54 1"]
 
+    before_year = if :os.type() == {:unix, :linux}, do: "2022-11-24T00:00:00Z", else: "invalid"
+
     assert Enum.to_list(BeamJQ.stream(program, inputs)) ==
-             ["2025-01-05T00:00:00Z", "invalid", "2025-01-01T00:00:00Z", "invalid"]
+             ["2025-01-05T00:00:00Z", before_year, "2025-01-01T00:00:00Z", "invalid"]
+  end
+
+  test "Sunday weeks preserve the clock and trailing input on both sides of the year" do
+    {:ok, program} = BeamJQ.compile(~S'try strptime("%Y %U %w %T") catch "invalid"')
+    inputs = ["2024 00 0 12:34:56 tail", "2024 52 3 12:34:56 tail"]
+
+    expected =
+      case :os.type() do
+        {:unix, :linux} ->
+          [
+            [2024, -1, -365, 12, 34, 56, 0, -1, " tail"],
+            [2024, 11, 32, 12, 34, 56, 3, 366, " tail"]
+          ]
+
+        _ ->
+          ["invalid", [2025, 0, 1, 12, 34, 56, 3, 0, " tail"]]
+      end
+
+    assert Enum.to_list(BeamJQ.stream(program, inputs)) == expected
   end
 
   test "incomplete week dates follow the host defaults" do

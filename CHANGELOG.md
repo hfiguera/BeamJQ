@@ -5,6 +5,9 @@
 - Fix `strptime` ignoring week numbers and weekdays in `%W` and `%U` dates.
   For example, `"2024 02 1" | strptime("%Y %W %w") | mktime | todate`
   now returns `"2024-01-08T00:00:00Z"`.
+- Match jq 1.8.2 on Linux and macOS when weeks 00, 52, or 53 cross a
+  calendar year boundary. On Linux, impossible week-zero dates can return
+  negative month and day fields.
 
 ## 0.2.0 — 2026-12-12
 
