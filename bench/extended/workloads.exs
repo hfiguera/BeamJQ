@@ -1,21 +1,61 @@
 defmodule BeamJQ.Bench.Workloads do
   @moduledoc false
 
+  @alerts "fromjson | select(.status >= 500) | {id, service: .request.service}"
+  @totals "[.lines[] | select(.paid) | .amount] | add"
+
   def all do
     [
-      {"orders.group", "group_by(.region)"},
-      {"orders.unique", "unique_by(.region)"},
-      {"orders.optional", "sort_by(.priority)"},
-      {"orders.sort", "sort_by(.region)"},
-      {"subtract.overlap", ".a - .b"},
-      {"subtract.duplicates", ".a - .b"},
-      {"regex.ids", ~S'map(test("^sku-[0-9]+$"))'},
-      {"regex.contains", ~S'map(test("warning"))'},
-      {"regex.general", ~S'map(test("^(app|db)-[0-9]+: (ok|error)$"; "i"))'}
+      {"logs.first", :first, @alerts},
+      {"logs.all", :evaluate, @alerts},
+      {"invoices.totals", :evaluate, @totals},
+      {"compile.alerts", :compile, @alerts},
+      {"orders.group", :evaluate, "group_by(.region)"},
+      {"orders.unique", :evaluate, "unique_by(.region)"},
+      {"orders.optional", :evaluate, "sort_by(.priority)"},
+      {"orders.sort", :evaluate, "sort_by(.region)"},
+      {"subtract.overlap", :evaluate, ".a - .b"},
+      {"subtract.duplicates", :evaluate, ".a - .b"},
+      {"regex.ids", :evaluate, ~S'map(test("^sku-[0-9]+$"))'},
+      {"regex.contains", :evaluate, ~S'map(test("warning"))'},
+      {"regex.general", :evaluate, ~S'map(test("^(app|db)-[0-9]+: (ok|error)$"; "i"))'}
     ]
   end
 
-  def fixture("orders.optional", n) do
+  def fixture("compile.alerts", n), do: fixture("logs.all", n)
+
+  def fixture("logs." <> mode, n) do
+    lines =
+      for i <- 1..n do
+        status = if rem(i, 7) == 0, do: 503, else: 200
+
+        JSON.encode!(%{
+          "id" => i,
+          "status" => status,
+          "request" => %{"service" => "api-#{rem(i, 5)}"}
+        })
+      end
+
+    alerts = for i <- 7..n//7, do: %{"id" => i, "service" => "api-#{rem(i, 5)}"}
+    {lines, if(mode == "first", do: Enum.take(alerts, 1), else: alerts)}
+  end
+
+  def fixture("invoices.totals", n) do
+    invoices =
+      for i <- 1..n do
+        lines = for j <- 1..5, do: %{"amount" => i * j, "paid" => j != 3}
+        %{"lines" => lines}
+      end
+
+    {invoices, for(i <- 1..n, do: 12.0 * i)}
+  end
+
+  def fixture(name, n) do
+    {input, output} = batch(name, n)
+    {[input], [output]}
+  end
+
+  defp batch("orders.optional", n) do
     rows =
       for i <- 1..n do
         if rem(i, 8) == 0, do: %{"id" => i}, else: %{"id" => i, "priority" => rem(i, 17)}
@@ -24,7 +64,7 @@ defmodule BeamJQ.Bench.Workloads do
     {rows, Enum.sort_by(rows, &Map.get(&1, "priority", -1))}
   end
 
-  def fixture("orders." <> operation, n) do
+  defp batch("orders." <> operation, n) do
     rows = for i <- 1..n, do: %{"region" => "r#{rem(i * 73, 127)}", "id" => i}
     sorted = Enum.sort_by(rows, & &1["region"])
 
@@ -38,19 +78,19 @@ defmodule BeamJQ.Bench.Workloads do
     {rows, result}
   end
 
-  def fixture("subtract.overlap", n) do
+  defp batch("subtract.overlap", n) do
     left = for i <- 1..n, do: "id-#{i}"
     right = for i <- 1..n, do: "id-#{i * 2}"
     {%{"a" => left, "b" => right}, Enum.take_every(left, 2)}
   end
 
-  def fixture("subtract.duplicates", n) do
+  defp batch("subtract.duplicates", n) do
     left = for i <- 1..n, do: rem(i, 100)
     right = for i <- 1..n, do: rem(i, 50)
     {%{"a" => left, "b" => right}, Enum.filter(left, &(&1 >= 50))}
   end
 
-  def fixture("regex.ids", n) do
+  defp batch("regex.ids", n) do
     for i <- 1..n do
       case rem(i, 4) do
         0 -> {"sku-#{i}", true}
@@ -62,14 +102,14 @@ defmodule BeamJQ.Bench.Workloads do
     |> Enum.unzip()
   end
 
-  def fixture("regex.contains", n) do
+  defp batch("regex.contains", n) do
     for i <- 1..n do
       if rem(i, 3) == 0, do: {"⚠ warning #{i}", true}, else: {"info #{i} ✓", false}
     end
     |> Enum.unzip()
   end
 
-  def fixture("regex.general", n) do
+  defp batch("regex.general", n) do
     for i <- 1..n do
       case rem(i, 3) do
         0 -> {"APP-#{i}: ok", true}
@@ -78,17 +118,5 @@ defmodule BeamJQ.Bench.Workloads do
       end
     end
     |> Enum.unzip()
-  end
-
-  def prepare({name, source}, n) do
-    {input, expected} = fixture(name, n)
-    {:ok, program} = BeamJQ.compile(source)
-    run = fn -> Enum.to_list(BeamJQ.stream(program, [input])) end
-
-    verify = fn output ->
-      unless output === [expected], do: raise("unexpected output for #{name}")
-    end
-
-    {run, verify}
   end
 end

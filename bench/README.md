@@ -24,7 +24,7 @@ elixir bench/compare.exs bench/baselines/m1.json tmp/bench/updates.json
 
 The default run uses sizes 32, 1,000, 2,000, 4,000 and 8,000, with two warmups and seven measured trials per size. Compilation has one fixed source. The report stores every measured time and reduction count, the filter, settings, runtime details, Git HEAD and separate hashes of the library and benchmark sources. HEAD identifies the checkout at measurement time. The hashes also reflect uncommitted source changes.
 
-The comparison matches each current row to its baseline by scenario, size, kind and filter. The three ratios divide current by baseline for elapsed time, BEAM reductions and estimated allocation. **0.50x means half the previous cost.** Missing metrics appear as dashes. Check environment warnings and inspect the raw samples before drawing conclusions. For a new machine, record a local baseline before editing the library and compare against that run.
+The comparison matches each current row to its baseline by scenario, size, kind and filter. The ratios divide current by baseline for elapsed time, BEAM reductions, estimated allocation, peak observed heap and final live heap. **0.50x means half the previous cost.** Missing metrics appear as dashes. Check environment warnings and inspect the raw samples before drawing conclusions. For a new machine, record a local baseline before editing the library and compare against that run.
 
 ## M1 findings
 
@@ -518,6 +518,48 @@ measured 4.5–4.6×. Compilation cost depends on the host environment.
 The full JSON workflow remained near 5 ms (1.6–3.0% slower in the paired
 runs). Mapped updates and streaming inputs rose 18% and 11% in the saved
 report with unchanged reductions and allocation.
+
+## M17 workloads and live heap profiles
+
+The [core report](baselines/m17.json) uses the same 91 cases as M16.
+The [extended report](baselines/m17-extended.json) adds 61 measurements
+across 13 scenarios. Both use the M16 library (`ae18a36`) unchanged.
+The core run used the same middle-of-three selection as M12–M16.
+Timing differences from M16 reflect measurement variation. The benchmark
+hash now includes the scripts in subdirectories. Comparing with older
+reports will print a benchmark hash warning.
+
+Run the extended suite separately. It supports the same size, sampling,
+warmup, selection and output options as the core suite. The optional jq
+executable applies only to the core suite.
+
+```sh
+MIX_ENV=prod mix run --no-start bench/extended/run.exs --output tmp/bench/extended.json
+elixir bench/compare.exs bench/baselines/m17-extended.json tmp/bench/extended.json
+```
+
+[Extended fixtures](extended/workloads.exs) check first and full streams
+of JSON log lines, paid invoice totals, alert compilation, region sorting,
+grouping and deduplication, missing priorities, overlapping and duplicate
+exclusions, and three regex input distributions. Log lines are encoded
+before timing. The filter parses each consumed line with `fromjson` and
+projects one alert per seven records. Compilation uses eight lines to
+check the program outside timing.
+
+| Scenario at 8,000 | Median | Estimated allocated bytes | Peak bytes above initial heap | GCs |
+| --- | ---: | ---: | ---: | ---: |
+| First alert | 0.040 ms | 82,488 | 82,488 | 0 |
+| All alerts | 51.590 ms | 93,495,088 | 345,192 | 413 |
+| Invoice totals | 3.717 ms | 8,704,800 | 1,352,448 | 9 |
+| Group by region | 1.666 ms | 1,851,560 | 971,944 | 3 |
+
+The worker reports live heap after both forced boundary collections.
+`initial_live_heap_bytes` includes the resident input and operation.
+`final_live_heap_bytes` includes any still-reachable inputs and the
+result. `peak_above_initial_bytes` subtracts the initial live heap from
+the largest observed pre-collection heap, with a floor of zero. The
+all-alerts case illustrates why cumulative allocation and peak heap
+need separate measurements. Off-heap binaries are outside both figures.
 
 ## Measurement boundaries
 

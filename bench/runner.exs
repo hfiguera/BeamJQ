@@ -15,11 +15,11 @@ defmodule BeamJQ.Bench.Runner do
   ]
   @jq_version "jq-1.8.2"
 
-  def main(args) do
+  def main(args, suite \\ Scenarios) do
     unless Mix.env() == :prod,
       do: Mix.raise("Run with MIX_ENV=prod mix run --no-start bench/run.exs")
 
-    config = parse!(args)
+    config = parse!(args, suite)
     report = run(config)
 
     if config.output do
@@ -32,17 +32,23 @@ defmodule BeamJQ.Bench.Runner do
   # Encode Elixir nil as JSON null before using the OTP pretty printer.
   def encode(report), do: report |> JSON.encode!() |> :json.decode() |> :json.format()
 
-  def parse!(args) do
+  def parse!(args, suite \\ Scenarios) do
     {opts, rest} = OptionParser.parse!(args, strict: @options)
     if rest != [], do: Mix.raise("Unexpected arguments: #{inspect(rest)}")
 
     if opts[:output] && File.exists?(opts[:output]),
       do: Mix.raise("Output already exists: #{opts[:output]}")
 
+    if opts[:jq] && suite != Scenarios, do: Mix.raise("--jq only applies to the core suite")
     jq = if opts[:jq], do: Path.expand(opts[:jq])
 
     settings(opts)
-    |> Map.merge(%{jq: jq, workloads: select(opts[:only], jq), output: opts[:output]})
+    |> Map.merge(%{
+      suite: suite,
+      jq: jq,
+      workloads: select(suite, opts[:only], jq),
+      output: opts[:output]
+    })
   end
 
   defp settings(opts) do
@@ -62,8 +68,8 @@ defmodule BeamJQ.Bench.Runner do
     ArgumentError -> Mix.raise("Expected comma-separated positive integers in --sizes")
   end
 
-  defp select(only, jq) do
-    available = Enum.reject(Scenarios.all(), fn {_, kind, _} -> kind == :jq and is_nil(jq) end)
+  defp select(suite, only, jq) do
+    available = Enum.reject(suite.all(), fn {_, kind, _} -> kind == :jq and is_nil(jq) end)
     names = Enum.map(available, &elem(&1, 0))
     selected = if only, do: String.split(only, ","), else: names
 
@@ -95,7 +101,7 @@ defmodule BeamJQ.Bench.Runner do
       results =
         for {name, kind, source} = scenario <- config.workloads,
             n <- if(kind == :compile, do: [nil], else: config.sizes) do
-          operation = Scenarios.prepare(scenario, n, directory, config.jq)
+          operation = Scenarios.prepare(scenario, n, directory, config.jq, config.suite)
           stats = Measure.run(operation, kind, config.warmup, config.samples)
           print_row(name, n, stats)
           Map.merge(stats, %{name: name, size: n, kind: kind, filter: source})
@@ -139,7 +145,7 @@ defmodule BeamJQ.Bench.Runner do
       started_at: DateTime.utc_now() |> DateTime.to_iso8601(),
       revision: command("git", ["rev-parse", "HEAD"]),
       library_sha256: digest(Path.wildcard("lib/**/*.ex") ++ ["mix.exs", "mix.lock"]),
-      benchmark_sha256: digest(Path.wildcard("bench/*.exs")),
+      benchmark_sha256: digest(Path.wildcard("bench/**/*.exs")),
       elixir: System.version(),
       otp: if(File.exists?(otp), do: String.trim(File.read!(otp)), else: System.otp_release()),
       erts: to_string(:erlang.system_info(:version)),

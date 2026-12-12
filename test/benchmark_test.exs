@@ -9,10 +9,34 @@ defmodule BeamJQ.BenchmarkTest do
 
   test "extended fixtures check each output against independent expected values" do
     for workload <- Workloads.all() do
-      {run, verify} = Workloads.prepare(workload, 11)
+      {run, verify} = Scenarios.prepare(workload, 11, nil, nil, Workloads)
       verify.(run.())
-      assert_raise RuntimeError, ~r/unexpected output/, fn -> verify.([]) end
+
+      if elem(workload, 1) != :compile do
+        assert_raise RuntimeError, ~r/unexpected output/, fn -> verify.([]) end
+      end
     end
+  end
+
+  test "extended reports profile live heap boundaries at each size" do
+    config = Runner.parse!(~w(--sizes 1,16 --samples 1 --warmup 0), Workloads)
+
+    capture_io(fn ->
+      report = Runner.run(config)
+      assert length(report.results) == 2 * length(Workloads.all()) - 1
+
+      for row <- report.results do
+        assert row.initial_live_heap_bytes > 0
+        assert row.final_live_heap_bytes > 0
+
+        assert row.peak_above_initial_bytes ==
+                 max(row.peak_observed_heap_bytes - row.initial_live_heap_bytes, 0)
+      end
+    end)
+
+    assert_raise Mix.Error, fn -> Runner.parse!(~w(--jq unused), Workloads) end
+    assert_raise Mix.Error, fn -> Runner.parse!(~w(--only logs.all)) end
+    assert [{"logs.all", :evaluate, _}] = Runner.parse!(~w(--only logs.all), Workloads).workloads
   end
 
   test "every in-process scenario validates its results and emits a JSON report" do

@@ -72,7 +72,7 @@ defmodule BeamJQ.Bench.Measure do
 
       result = Task.await(task, :infinity)
       ref = :trace.delivered(session, task.pid)
-      stats = collect(task.pid, ref, nil, 0, 0, 0)
+      stats = collect(task.pid, ref, nil, nil, 0, 0, 0)
       verify.(result)
       stats
     after
@@ -82,10 +82,11 @@ defmodule BeamJQ.Bench.Measure do
 
   # Estimate allocations from heap growth between the end of one collection
   # and the start of the next. Do not count survivors moved during GC twice.
-  defp collect(pid, ref, previous, allocated, peak, count) do
+  defp collect(pid, ref, initial, previous, allocated, peak, count) do
     receive do
       {:trace, ^pid, event, data} when event in [:gc_major_end, :gc_minor_end] ->
-        collect(pid, ref, used(data), allocated, peak, count)
+        live = used(data)
+        collect(pid, ref, initial || live, live, allocated, peak, count)
 
       {:trace, ^pid, event, data} when event in [:gc_major_start, :gc_minor_start] ->
         if previous do
@@ -94,19 +95,23 @@ defmodule BeamJQ.Bench.Measure do
           collect(
             pid,
             ref,
+            initial,
             nil,
             allocated + max(words - previous, 0),
             max(peak, words),
             count + 1
           )
         else
-          collect(pid, ref, nil, allocated, peak, count)
+          collect(pid, ref, initial, nil, allocated, peak, count)
         end
 
-      {:trace_delivered, ^pid, ^ref} when count > 0 ->
+      {:trace_delivered, ^pid, ^ref} when count > 0 and is_integer(previous) ->
         bytes = :erlang.system_info(:wordsize)
 
         %{
+          initial_live_heap_bytes: initial * bytes,
+          final_live_heap_bytes: previous * bytes,
+          peak_above_initial_bytes: max(peak - initial, 0) * bytes,
           estimated_allocated_bytes: allocated * bytes,
           peak_observed_heap_bytes: peak * bytes,
           garbage_collections: count - 1

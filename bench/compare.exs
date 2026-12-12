@@ -9,7 +9,7 @@ defmodule BeamJQ.Bench.Compare do
     baseline = Map.new(before_report["results"], &{key(&1), &1})
 
     IO.puts(
-      "scenario                size       before ms        after ms       time      work     alloc"
+      "scenario                size       before ms        after ms       time      work     alloc      peak     final"
     )
 
     for row <- after_report["results"] do
@@ -36,7 +36,8 @@ defmodule BeamJQ.Bench.Compare do
 
   defp print(previous, row) do
     ratios =
-      for metric <- ~w(median_ns median_reductions estimated_allocated_bytes) do
+      for metric <-
+            ~w(median_ns median_reductions estimated_allocated_bytes peak_observed_heap_bytes final_live_heap_bytes) do
         ratio(previous[metric], row[metric]) |> String.pad_leading(10)
       end
 

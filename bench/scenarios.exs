@@ -102,8 +102,8 @@ defmodule BeamJQ.Bench.Scenarios do
     for i <- 1..n, do: %{"id" => i, "count" => rem(i * 37, 101), "active" => rem(i, 2) == 0}
   end
 
-  def prepare({name, kind, source}, size, directory, jq) do
-    {inputs, expected} = fixture(name, size || 8)
+  def prepare({name, kind, source}, size, directory, jq, suite \\ __MODULE__) do
+    {inputs, expected} = suite.fixture(name, size || 8)
     {run, check} = operation(kind, source, inputs, directory, jq)
 
     verify = fn result ->
