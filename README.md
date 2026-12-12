@@ -37,7 +37,6 @@ or later. It uses Elixir's built-in JSON module. For development, the
 
 For [BeamJQ 0.2.x on Hex](https://hex.pm/packages/beamjq), add this entry
 to `deps/0` in your application's `mix.exs` and run `mix deps.get`.
-Until 0.2.0 is published, use the local checkout instructions below.
 
 ```elixir
 {:beamjq, "~> 0.2.0"}

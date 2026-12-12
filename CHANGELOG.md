@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — Unreleased
+## 0.2.0 — 2026-12-12
 
 - Pass `env: %{}` or a map of string pairs to `BeamJQ.compile/2` to replace
   both `$ENV` and `env` throughout a program and its imported modules.
