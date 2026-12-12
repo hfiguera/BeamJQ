@@ -2,6 +2,8 @@
 
 The [M1 baseline](baselines/m1.json) records the production library at `a96760b` before performance work. Use the benchmark scripts in this directory with the versions in [`.tool-versions`](../.tool-versions). No benchmark package or production dependency is required.
 
+See the [M19 audit](audit/README.md) for a matched replay of M1 and M18, scaling trends and memory trade-offs.
+
 ## Reproduce the baseline
 
 Run from the project root on an otherwise idle machine, with the same power settings and scheduler count for each run. Use the [compatibility setup](../README.md#run-locally) for the optional jq executable. The benchmark checks its version and records its SHA-256 digest. It does not need the upstream fixture checkout.
