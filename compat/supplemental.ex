@@ -4901,6 +4901,17 @@ defmodule BeamJQ.Compatibility.Supplemental do
       ]),
       test("path emits a result for every computed index", "path(.a[0,2])", [["a", 0], ["a", 2]]),
       test(
+        "indexed scans preserve nulls, paths and bindings used after lookup",
+        "[[range(0;length) as $i | .[$i]], [.[range(length)]?], [path(.[range(length)])], [range(0;length) as $i | [$i, .[$i]]]]",
+        [[[1, nil, 3], [1, nil, 3], [[0], [1], [2]], [[0, 1], [1, nil], [2, 3]]]],
+        inputs: [[1, nil, 3]]
+      ),
+      test(
+        "repeated reads normalize signed and exceptional indices while paths retain selectors",
+        "[range(0;101)] | [[.[64,32,99,-101,-102,65.9,-1.8,2147483648,nan]], [path(.[64.7,-1.8,111])]]",
+        [[[64, 32, 99, 0, nil, 65, 100, nil, nil], [[64.7], [-1.8], [111]]]]
+      ),
+      test(
         "path preserves negative indices and slice bounds",
         "path(.a[-1], .a[1:])",
         [["a", -1], ["a", %{"start" => 1, "end" => nil}]],

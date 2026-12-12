@@ -28,6 +28,7 @@ defmodule BeamJQ.Evaluator do
   alias BeamJQ.Evaluator.{
     Add,
     ArrayCollector,
+    ArrayIndex,
     ArrayUpdate,
     Assignment,
     Bindings,
@@ -41,6 +42,14 @@ defmodule BeamJQ.Evaluator do
   }
 
   @empty_scope %{variables: %{}, functions: %{}}
+
+  defguardp is_array(value)
+            when is_list(value) or
+                   (is_tuple(value) and tuple_size(value) == 2 and elem(value, 0) == :array)
+
+  # range(length) supplies an integer zero, range(0; length) a decimal literal.
+  defguardp starts_at_zero(start)
+            when start === 0 or start === {:decimal, "0", 0, false, 0}
 
   @spec stream(Program.t(), Enumerable.t(), boolean(), :emit | :raise, keyword()) ::
           Enumerable.t()
@@ -83,6 +92,9 @@ defmodule BeamJQ.Evaluator do
     read_input(
       state,
       fn value, state ->
+        state =
+          if is_map_key(state, :array_index), do: Map.delete(state, :array_index), else: state
+
         evaluate(filter, value, [], %{state | scope: @empty_scope, path: nil})
       end,
       &{:halt, &1}
@@ -365,6 +377,18 @@ defmodule BeamJQ.Evaluator do
     emit_binding_value(value, origin, pipeline, state)
   end
 
+  # A complete range whose only use is reading this array can stream its
+  # elements directly. Tracked paths still evaluate the original selectors.
+  defp evaluate(
+         {:bind, slot, {:range, {:literal, start}, :length},
+          {:index, :identity, {:variable, slot}, _optional?}},
+         current,
+         pipeline,
+         %{path: nil} = state
+       )
+       when is_array(current) and starts_at_zero(start),
+       do: iterate(current, false, pipeline, state)
+
   defp evaluate(
          {:bind, slot, source, body},
          current,
@@ -555,6 +579,15 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate({:access, key}, current, pipeline, state),
     do: access_path(current, key, false, pipeline, state)
+
+  defp evaluate(
+         {:index, :identity, {:range, {:literal, start}, :length}, _optional?},
+         current,
+         pipeline,
+         %{path: nil} = state
+       )
+       when is_array(current) and starts_at_zero(start),
+       do: iterate(current, false, pipeline, state)
 
   defp evaluate({:index, container, key, optional?}, current, pipeline, state) do
     continuation = {:index_key, container, current, optional?}
@@ -1067,9 +1100,11 @@ defmodule BeamJQ.Evaluator do
   defp finish_search({[source_failure], scan}, _on_empty, _pipeline, state),
     do: {[source_failure], %{state | source: scan.source, pending: []}}
 
-  # A nested array or search can prepare the next iteration's regex. Keep
-  # the cache out of the state map until a dynamic pattern actually runs.
+  # Reuse work from nested collectors without enlarging ordinary evaluator states.
   @compile {:inline, resume_collector: 2}
+  defp resume_collector(state, %{array_index: _} = collected),
+    do: Map.merge(state, Map.take(collected, [:source, :array_index, :regex_cache]))
+
   defp resume_collector(state, %{source: source, regex_cache: cache}),
     do: Map.merge(state, %{source: source, regex_cache: cache})
 
@@ -1133,6 +1168,12 @@ defmodule BeamJQ.Evaluator do
     if Value.type(current) == "array" and Value.type(pattern) != "array",
       do: {:array, [pattern]},
       else: pattern
+  end
+
+  defp access_path(current, key, _optional?, pipeline, state)
+       when is_array(current) and is_numeric(key) and is_nil(state.path) do
+    {value, state} = ArrayIndex.read(current, key, state)
+    emit(value, pipeline, state)
   end
 
   defp access_path(current, key, optional?, pipeline, state) do

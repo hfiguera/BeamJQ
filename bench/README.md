@@ -134,6 +134,48 @@ more than 8 KiB of binary storage. A separate nine-sample comparison against
 `"foo8000"` took 19.36 and 11.96 ms respectively. The latter case has no cache
 hits and benefits from skipping unnecessary pattern scans.
 
+## M5 indexed array access
+
+The [M5 report](baselines/m5.json) uses the same 91 cases, benchmark sources,
+machine, runtime, settings and jq executable as [M4](baselines/m4.json).
+HEAD was `d61dfab` with the M5 library in the working tree. Compare all rows
+with `elixir bench/compare.exs bench/baselines/m4.json bench/baselines/m5.json`.
+
+| Elements in `[range(0; length) as $i \| .[$i]]` | M4 median | M5 median | Speedup |
+| ---: | ---: | ---: | ---: |
+| 32 | 0.0119 ms | 0.0046 ms | 2.6× |
+| 1,000 | 0.747 ms | 0.068 ms | 11.0× |
+| 2,000 | 2.488 ms | 0.129 ms | 19.2× |
+| 4,000 | 8.291 ms | 0.251 ms | 33.1× |
+| 8,000 | 31.366 ms | 0.507 ms | 61.9× |
+
+The full forward scan now uses the array iterator. At 8,000 elements, reductions
+fell from 32,748,017 to 143,524 and estimated heap allocation from 9.70 to
+3.53 MB. A second full run measured 0.510 ms. Reading `.[-1].id` took 0.011 ms
+against 0.021 ms in M4, with the same estimated allocation of 1,968 bytes.
+
+For other repeated numeric reads, the evaluator starts indexing on the third
+deep or negative read of the same list. It records a tail every 32 elements
+up to the requested block or the end of the list. It retains one array index
+at a time and clears it between top-level inputs. Positions 0 through 31 stay
+direct. Tracked paths use the original reader to preserve selector spelling
+and provenance.
+
+Separate back-to-back runs against `d61dfab` used two warmups, seven samples
+and the integers 1 through 8,000. The shuffled case used those values in
+`.values` and `rem(i * 353, 8000)` for each `i` from 0 through 7,999 in `.indices`.
+
+| Additional workload | M4 median | M5 median | M4 → M5 estimated allocation |
+| --- | ---: | ---: | ---: |
+| `[range(length-1;-1;-1) as $i \| .[$i]]` | 37.282 ms | 2.623 ms | 9.64 → 10.65 MB |
+| `[range(-length;0) as $i \| .[$i]]` | 73.978 ms | 2.474 ms | 9.67 → 10.71 MB |
+| `[.values[.indices[]]]` | 62.263 ms | 1.541 ms | 4.30 → 5.24 MB |
+
+The index trades some allocation for faster repeated reads. The unrelated
+`streaming.all` control at 8,000 records also took 0.939 ms against 0.893 ms
+in the saved M4 run. Two paired 51-sample checks measured 0.018 and 0.069 ms
+more time in M5, with essentially unchanged reductions and allocations.
+
 ## Measurement boundaries
 
 [Scenarios](scenarios.exs) build deterministic inputs and expected output sequences in Elixir. Every warmup, timed trial and heap profile checks its result outside the timed interval. A mismatch aborts the run before the report is written. The public API checks use strict equality. The jq comparison allows equivalent integer and floating-point JSON numbers.
