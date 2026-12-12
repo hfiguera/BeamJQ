@@ -1,0 +1,40 @@
+name: Bug report
+description: Report an unexpected result, crash, or problem with the Elixir API.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the same filter behaves differently in jq, choose the **jq compatibility** form.
+        For a possible vulnerability, follow the [security policy](https://github.com/hfiguera/BeamJQ/blob/main/SECURITY.md).
+        Replace private data and credentials with made-up values.
+  - type: textarea
+    id: example
+    attributes:
+      label: Smallest example
+      description: Include the input, filter, options, and the call that reads the stream.
+      placeholder: |
+        {:ok, program} = BeamJQ.compile(".id")
+        Enum.to_list(BeamJQ.stream(program, [%{"id" => 1}]))
+      render: elixir
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the result or the error and relevant stack trace.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Environment
+      description: Include the BeamJQ version or commit, the output of `elixir --version`, and your operating system.
+    validations:
+      required: true

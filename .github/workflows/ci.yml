@@ -80,7 +80,32 @@ jobs:
             sha256sum --check
           chmod +x .compat/jq
 
-      - run: mix beamjq.compat
+      - name: Check jq compatibility in strict mode
+        run: mix beamjq.compat --strict-upstream
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - run: mix deps.get --only dev --check-locked
+
+      - name: Generate API documentation
+        run: mix docs --warnings-as-errors
+
+      - name: Build the Hex package and compile its contents
+        run: |
+          mix hex.build --unpack --output "$RUNNER_TEMP/beamjq"
+          cd "$RUNNER_TEMP/beamjq"
+          MIX_ENV=prod mix compile --warnings-as-errors
 
   performance:
     runs-on: ubuntu-24.04

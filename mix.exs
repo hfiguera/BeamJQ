@@ -1,21 +1,37 @@
 defmodule BeamJQ.MixProject do
   use Mix.Project
 
+  @version "0.1.0"
+  @source_url "https://github.com/hfiguera/BeamJQ"
+
   def project do
     [
       app: :beamjq,
       name: "BeamJQ",
-      version: "0.1.0",
+      version: @version,
+      source_url: @source_url,
       description:
         "Run jq filters in pure Elixir. Query and transform JSON, maps, lists, and lazy streams " <>
           "without native bindings or external processes.",
       package: [
         licenses: ["MIT"],
-        links: %{"jq 1.8 manual" => "https://jqlang.org/manual/v1.8/"},
-        files:
-          ~w(lib mix.exs .formatter.exs .tool-versions README.md LICENSE docs/*.md bench/README.md)
+        links: %{
+          "GitHub" => @source_url,
+          "Changelog" => "#{@source_url}/blob/v#{@version}/CHANGELOG.md",
+          "jq 1.8 manual" => "https://jqlang.org/manual/v1.8/"
+        },
+        files: ~w(
+          lib mix.exs .formatter.exs .tool-versions
+          README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md
+          docs/*.md bench/README.md
+        )
       ],
-      docs: [main: "BeamJQ", filter_modules: ~r/^Elixir\.BeamJQ(\.|$)/],
+      docs: [
+        main: "BeamJQ",
+        source_ref: "v#{@version}",
+        extras: ["CHANGELOG.md"],
+        filter_modules: ~r/^Elixir\.BeamJQ(\.|$)/
+      ],
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       dialyzer: [plt_add_apps: [:mix]],

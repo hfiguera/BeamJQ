@@ -39,6 +39,27 @@ process, so CI runs up to four groups at once with two Lean threads each.
 With an empty cache, a group can take longer than ExUnit's default minute.
 The five-minute timeout applies only to proof groups.
 
+## Documentation and packaging
+
+CI builds the API docs on the pinned toolchain and treats ExDoc warnings
+as errors. It also unpacks the Hex package and compiles it in production
+mode to catch files missing from the package. Run both checks from the
+repository root.
+
+```sh
+export MIX_ENV=dev
+mix deps.get --only dev --check-locked
+mix docs --warnings-as-errors
+package_dir=$(mktemp -d)
+mix hex.build --unpack --output "$package_dir/beamjq"
+(cd "$package_dir/beamjq" && MIX_ENV=prod mix compile --warnings-as-errors)
+```
+
+Open `doc/index.html` to review the API and changelog. The unpacked files
+remain in `$package_dir/beamjq` for inspection. These commands publish nothing.
+
+## Performance
+
 Performance tests run separately in production mode.
 See the [benchmark guide](../bench/README.md),
 [performance audit](../bench/audit/README.md) and

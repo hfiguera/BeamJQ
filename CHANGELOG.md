@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+BeamJQ runs jq filters directly on Elixir values. This first release targets
+the jq 1.8.2 filter language and has no runtime dependencies.
+
+- Compile a filter once with `BeamJQ.compile/2` and reuse it across requests.
+  Pass values through named bindings or positional arguments.
+- Run the filter over any enumerable of JSON-compatible values with
+  `BeamJQ.stream/3`. Read just the first few results with `Enum.take/2`,
+  or let the filter consume multiple inputs with `input` and `inputs`.
+- Choose how to handle runtime errors. By default, an error raises when
+  you reach it. Use `on_error: :emit` to receive errors alongside results.
+
+Requires Elixir 1.18 or later in the 1.x series and Erlang/OTP 27 or later.

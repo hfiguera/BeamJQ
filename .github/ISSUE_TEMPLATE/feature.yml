@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an improvement to BeamJQ and show how you would use it.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where the current API or filter behavior gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What would a useful result look like?
+      description: A small example with made-up input and the desired output is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you handle this today?
+      description: If you have a workaround, what makes it hard to use?

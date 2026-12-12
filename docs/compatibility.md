@@ -93,5 +93,6 @@ mix beamjq.compat --strict-upstream
 Use `--jq` and `--source` to point at an existing executable and source checkout. The [CI workflow](../.github/workflows/ci.yml) checks out the exact upstream commit and verifies the Linux executable’s SHA-256 digest.
 
 The default run treats failures listed in [upstream_gaps.txt](../compat/upstream_gaps.txt)
-as skips. `--strict-upstream` reports every failure. See the
+as skips. CI uses `--strict-upstream` on every Elixir and OTP pair in the
+test matrix. Any mismatch fails the check, including a listed gap. See the
 [verification guide](verification.md) for the Elixir tests and Lean proofs.

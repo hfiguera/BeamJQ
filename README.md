@@ -183,6 +183,13 @@ of options and their defaults.
 - The [benchmark guide](bench/README.md) explains how to measure speed, memory use,
   and time to first output.
 
+## Contributing
+
+The [contributing guide](CONTRIBUTING.md) shows how to reproduce a difference
+with jq, run the tests, and submit a change. See the [changelog](CHANGELOG.md)
+for release notes. To report a vulnerability privately, follow the
+[security policy](SECURITY.md).
+
 ## License
 
 BeamJQ is available under the [MIT License](LICENSE).
