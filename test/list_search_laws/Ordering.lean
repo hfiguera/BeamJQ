@@ -1,5 +1,6 @@
 module
 
+public import IntegerComparison
 public import Elixir.BeamJQ.ArraySearchLawsTest
 public import Elixir.BeamJQ.Ordering
 public import Erlang.program
@@ -116,5 +117,120 @@ theorem oversized_search (dispatch : Lynx.Dispatcher) (items : List Term) (targe
   have converted : «list_to_tuple/1» (.list items) = .error (.error (.atom "badarg")) := by
     simp [«list_to_tuple/1», Nat.not_lt.mpr oversized]
   cases items <;> rw [«search/2»] <;> simp [Term.list, «is_list/1», converted, Term.true] at *
+
+abbrev dispatch (depth : Nat) := Lynx.Dispatcher.ofTable Erlang.program.fun_table depth
+
+-- The ranks only have to explain comparisons with this target.
+-- Duplicates are allowed, with any matching index accepted.
+theorem ranked_lists (depth : Nat) (items : List Term) (target : Term)
+    (key : Int → Int) (targetKey : Int) (fits : items.length < 2 ^ 24)
+    (sorted : ∀ i j : Int, 0 ≤ i → i ≤ j → j < (items.length : Int) → key i ≤ key j)
+    (consistent : ∀ (i : Int) (_ : 0 ≤ i) (hi : i.toNat < items.length),
+      Elixir.BeamJQ.Comparison.«compare_bounded/2» target items[i.toNat] =
+        .ok (comparison targetKey (key i))) :
+    ∃ answer : SearchAnswer, answer.valid key targetKey items.length ∧
+      «search/2» (dispatch depth) (.list items) target = .ok answer.encode ∧
+      «search/2» (dispatch depth) (.tuple #[.atom "array", .list items]) target = .ok answer.encode := by
+  have probes (i : Int) (lo : 0 ≤ i) (hi : i < (items.toArray.size : Int)) :
+      probe (dispatch depth) (.tuple items.toArray) target bounded i =
+        .ok (comparison targetKey (key i)) := by
+    rw [List.size_toArray] at hi
+    rw [dispatch, production_probe _ _ _ _ lo (by omega)]
+    exact consistent i lo (by omega)
+  obtain ⟨a, result, valid⟩ := search_sorted_tuple (dispatch depth) items.toArray target bounded
+    key targetKey (by simpa using sorted) probes
+  rw [List.size_toArray] at valid
+  refine ⟨a, valid, ?_⟩
+  rw [tagged_search, and_self]
+  cases a <;> exact list_search_uses_tuple _ _ _ _ fits result
+
+open Elixir.BeamJQ.Comparison Elixir.BeamJQ.IntegerComparison
+
+private theorem integer_value_order (a b : Int) :
+    «compare/4» (.integer a) (.integer b) (.integer 0) (.atom "ordering") = .ok (integerOrder a b) := by
+  rw [«compare/4».eq_def]
+  change «same_type/5» (.integer 3) (.integer a) (.integer b) (.integer 0) (.atom "ordering") = _
+  rw [«same_type/5».eq_def]
+  exact compare_integers a b
+
+-- Every access in SearchAnswer.valid is in bounds. The default only
+-- makes the model's rank function total outside the searched interval.
+def rank (ns : List Int) (i : Int) := ns[i.toNat]?.getD 0
+
+theorem search_sorted_integers (depth : Nat) (ns : List Int) (target : Int)
+    (sorted : ns.Pairwise (· ≤ ·)) (fits : ns.length < 2 ^ 24) :
+    ∃ answer : SearchAnswer, answer.valid (rank ns) target ns.length ∧
+      «search/2» (dispatch depth) (.list (ns.map Term.integer)) (.integer target) = .ok answer.encode ∧
+      «search/2» (dispatch depth) (.tuple #[.atom "array", .list (ns.map Term.integer)]) (.integer target) =
+        .ok answer.encode := by
+  have step : ∀ i j : Int, 0 ≤ i → i ≤ j → j < ((ns.map Term.integer).length : Int) →
+      rank ns i ≤ rank ns j := by
+    intro i j lo le hi
+    simp only [List.length_map] at hi
+    have a : i.toNat < ns.length := by omega
+    have b : j.toNat < ns.length := by omega
+    simp [rank, a, b]
+    by_cases eq : i = j
+    · subst j; exact Int.le_refl _
+    exact List.pairwise_iff_getElem.mp sorted _ _ a b (by omega)
+  have probes (i : Int) (_ : 0 ≤ i) (hi : i.toNat < (ns.map Term.integer).length) :
+      «compare_bounded/2» (.integer target) (ns.map Term.integer)[i.toNat] =
+        .ok (comparison target (rank ns i)) := by
+    have a : i.toNat < ns.length := by simpa using hi
+    rw [List.getElem_map, «compare_bounded/2», integer_value_order]
+    simp [rank, a, integerOrder, comparison]
+    split
+    · rfl
+    · split <;> rfl
+  simpa using ranked_lists depth (ns.map Term.integer) (.integer target) (rank ns) target
+    (by simpa using fits) step probes
+
+-- Search needs a partition relative to the target only. Values in one
+-- band need not even be comparable to each other. The equal band [lo,hi)
+-- may be empty, which fixes the unique insertion point.
+theorem search_partition (depth : Nat) (items : List Term) (target : Term) (lo hi : Int)
+    (fits : items.length < 2 ^ 24) (start : 0 ≤ lo) (ordered : lo ≤ hi) (stop : hi ≤ items.length)
+    (partitioned : ∀ (i : Int) (_ : 0 ≤ i) (inside : i.toNat < items.length),
+      «compare_bounded/2» target items[i.toNat] = .ok
+        (if i < lo then .atom "gt" else if i < hi then .atom "eq" else .atom "lt")) :
+    ∃ index : Int, (if lo = hi then index = -1 - lo else lo ≤ index ∧ index < hi) ∧
+      «search/2» (dispatch depth) (.list items) target = .ok (numbered index) ∧
+      «search/2» (dispatch depth) (.tuple #[.atom "array", .list items]) target = .ok (numbered index) := by
+  let band (i : Int) : Int := if i < lo then -1 else if i < hi then 0 else 1
+  have sorted : ∀ i j : Int, 0 ≤ i → i ≤ j → j < (items.length : Int) → band i ≤ band j := by
+    intro i j _ le _
+    unfold band
+    grind
+  have probes (i : Int) (nonnegative : 0 ≤ i) (inside : i.toNat < items.length) :
+      «compare_bounded/2» target items[i.toNat] = .ok (comparison 0 (band i)) := by
+    rw [partitioned i nonnegative inside]
+    unfold band
+    split <;> first | rfl | (split <;> rfl)
+  obtain ⟨answer, valid, raw, tagged⟩ := ranked_lists depth items target band 0 fits sorted probes
+  cases answer with
+  | found i =>
+    refine ⟨i, ?_, raw, tagged⟩
+    have matchKey : band i = 0 := valid.2.2
+    unfold band at matchKey
+    split at matchKey
+    · contradiction
+    · split at matchKey <;> split <;> omega
+  | insertion i =>
+    refine ⟨-1 - i, ?_, raw, tagged⟩
+    obtain ⟨nonnegative, inside, before, after⟩ := valid
+    have lower : hi ≤ i := by
+      by_cases hiBound : hi ≤ i
+      · exact hiBound
+      have atIndex := after i (Int.le_refl _) (by omega)
+      have lt : i < hi := by omega
+      simp [band, lt] at atIndex
+      split at atIndex <;> omega
+    have upper : i ≤ lo := by
+      by_cases loBound : i ≤ lo
+      · exact loBound
+      have atLower := before lo start (by omega)
+      simp [band] at atLower
+      split at atLower <;> omega
+    split <;> omega
 
 end Elixir.BeamJQ.ArraySearchLawsTest
