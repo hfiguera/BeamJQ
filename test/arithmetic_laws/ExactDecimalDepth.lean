@@ -12,6 +12,7 @@ import all Lynx.Term.FiniteFloat
 namespace Elixir.BeamJQ.ArithmeticLawsTest
 
 open Lynx (Term)
+open Lynx.Binary
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.DecimalComparisonLawsTest
 open Elixir.BeamJQ.DecimalInputLawsTest (decimalInfinity)
@@ -23,11 +24,8 @@ private theorem zero_without_exponent :
     Erlang.binary.«split/2» (coefficient [48]) (Term.list [coefficient [101], coefficient [69]]) =
       .ok (Term.list [coefficient [48]]) := by
   have source : bytes? (coefficient [48]) = some [48] := bytes?_binary [48]
-  have lower : bytes? (coefficient [101]) = some [101] := bytes?_binary [101]
-  have upper : bytes? (coefficient [69]) = some [69] := bytes?_binary [69]
   have patterns : patterns? (Term.list [coefficient [101], coefficient [69]]) = some [[101], [69]] := by
-    change patterns? (.cons (coefficient [101]) (.cons (coefficient [69]) .nil)) = _
-    simp [patterns?, Term.properList?, lower, upper]
+    rfl
   simp only [Erlang.binary.«split/2», Erlang.binary.«split/3», source, patterns,
     Term.properList?, splitOptions?, Option.bind_some]
   simp [parts, find, longest, binary_eq, coefficient]

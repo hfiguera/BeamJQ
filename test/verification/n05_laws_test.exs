@@ -4,13 +4,11 @@ defmodule BeamJQ.Verification.N05LawsTest do
 
   alias BeamJQ.{ArrayDeletion, Decimal, Number, Path, RuntimeError, Value}
 
-  @compile {:no_warn_undefined, {BeamJQ.Path, :slice_bound, 3}}
-  @compile {:no_warn_undefined, {BeamJQ.Path, :slice_range, 2}}
   laws "default and invalid slice bounds" do
     cutoff(&BeamJQ.Number.double/1)
 
     law(omitted_and_invalid_slice_bounds(size, default),
-      expects:
+      ensures:
         {BeamJQ.Path.slice_bound(nil, size, default),
          BeamJQ.Path.slice_bound(false, size, default),
          BeamJQ.Path.slice_bound("bad", size, default)} === {{:ok, default}, :invalid, :invalid},
@@ -38,7 +36,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
 
     law(integral_endpoints_define_a_bounded_span(first, last, size),
       requires: is_integer(first) and is_integer(last) and is_integer(size) and size >= 0,
-      expects:
+      ensures:
         case ArrayDeletion.slice_span(
                ArrayDeletion.clip_bound(first, size),
                ArrayDeletion.clip_bound(last, size)
@@ -49,7 +47,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
     )
 
     law(ieee_endpoints_use_the_actual_container_size_or_default(size, default),
-      expects:
+      ensures:
         {Path.slice_bound({:number, :nan}, size, default),
          Path.slice_bound({:number, :negative_infinity}, size, default),
          Path.slice_bound({:number, :positive_infinity}, size, default)} ===
@@ -62,7 +60,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
         is_float(first) and is_float(last) and is_integer(size) and size >= 0 and
           is_float(ArrayDeletion.position(first, size)) and
           is_float(ArrayDeletion.position(last, size)),
-      expects:
+      ensures:
         case Path.slice_range(size, Path.slice_key({:number, first}, {:number, last})) do
           {:ok, start, stop} -> start >= 0 and stop >= start and size >= stop
         end,
@@ -71,7 +69,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
 
     law(default_and_special_endpoints_form_a_complete_or_empty_span(size),
       requires: is_integer(size) and size >= 0,
-      expects:
+      ensures:
         {Path.slice_range(size, Path.slice_key(nil, {:number, :nan})),
          Path.slice_range(size, Path.slice_key({:number, :negative_infinity}, nil)),
          Path.slice_range(
@@ -81,32 +79,64 @@ defmodule BeamJQ.Verification.N05LawsTest do
       proof: ~LEAN"exact special_span_law size requires"
     )
 
-    law(access_uses_clipped_and_default_bounds_on_utf8_strings(),
-      expects:
-        {Path.access("Aé\u0301🙂Z", Path.slice_key(nil, {:number, :positive_infinity})),
-         Path.access("Aé\u0301🙂Z", Path.slice_key({:number, :positive_infinity}, nil))} ===
-          {{:ok, "Aé\u0301🙂Z"}, {:ok, ""}},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    law(access_uses_clipped_and_default_bounds_on_utf8_strings(empty),
+      requires: is_boolean(empty),
+      ensures:
+        (
+          text = if empty, do: "", else: "Aé\u0301🙂Z"
+
+          {Path.access(text, Path.slice_key(nil, {:number, :positive_infinity})),
+           Path.access(text, Path.slice_key({:number, :positive_infinity}, nil))} ===
+            {{:ok, text}, {:ok, ""}}
+        ),
+      proof: ~LEAN"""
+      have choices : empty = Lynx.Term.true ∨ empty = Lynx.Term.false := by
+        unfold «access_uses_clipped_and_default_bounds_on_utf8_strings:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
-    law(access_rounds_fractional_bounds_at_utf8_scalar_boundaries(),
-      expects:
-        Path.access("Aé\u0301🙂Z", Path.slice_key({:number, 1.5}, {:number, 3.5})) ===
-          {:ok, "é\u0301🙂"},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    law(access_rounds_fractional_bounds_at_utf8_scalar_boundaries(fractional),
+      requires: is_boolean(fractional),
+      ensures:
+        (
+          {start, stop} = if fractional, do: {1.5, 3.5}, else: {1.0, 4.0}
+
+          Path.access("Aé\u0301🙂Z", Path.slice_key({:number, start}, {:number, stop})) ===
+            {:ok, "é\u0301🙂"}
+        ),
+      proof: ~LEAN"""
+      have choices : fractional = Lynx.Term.true ∨ fractional = Lynx.Term.false := by
+        unfold «access_rounds_fractional_bounds_at_utf8_scalar_boundaries:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
-    law(parsed_half_slices_the_first_utf8_scalar(),
-      expects:
+    law(parsed_half_slices_the_first_utf8_scalar(ascii),
+      requires: is_boolean(ascii),
+      ensures:
         case Decimal.parse("0.5") do
-          {:ok, bound} -> Path.access("é🙂A", Path.slice_key(bound, bound)) === {:ok, "é"}
+          {:ok, bound} ->
+            text = if ascii, do: "A🙂é", else: "é🙂A"
+
+            Path.access(text, Path.slice_key(bound, bound)) ===
+              {:ok, if(ascii, do: "A", else: "é")}
         end,
-      proof: ~LEAN"exact half_source_selects_the_first_scalar"
+      proof: ~LEAN"""
+      have choices : ascii = Lynx.Term.true ∨ ascii = Lynx.Term.false := by
+        unfold «parsed_half_slices_the_first_utf8_scalar:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact half_source_selects_the_first_scalar true
+      · exact half_source_selects_the_first_scalar false
+      """
     )
 
     law(decimal_endpoints_use_their_cached_binary64_value(size),
       requires: is_integer(size) and size >= 0,
-      expects:
+      ensures:
         Path.slice_range(
           size,
           Path.slice_key(
@@ -119,7 +149,7 @@ defmodule BeamJQ.Verification.N05LawsTest do
 
     law(long_decimal_overflow_clips_to_both_container_edges(size, cache),
       requires: is_integer(size) and size >= 0,
-      expects:
+      ensures:
         Path.slice_range(
           size,
           Path.slice_key(

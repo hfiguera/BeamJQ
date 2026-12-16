@@ -1,13 +1,14 @@
 module
 
-public import Erlang.lists
+public import Erlang.beamjq_otp_lists
 
 @[expose] public section
 
 namespace Elixir.BeamJQ.ObjectLawsTest
 
 open Lynx (Term Exception)
-open Erlang.erlang Erlang.lists
+open Erlang.erlang Erlang.beamjq_otp_lists
+open Erlang.lists («reverse/2»)
 
 abbrev Relation := Term → Term → Prop
 abbrev Flip (r : Relation) : Relation := fun a b => r b a
@@ -24,7 +25,7 @@ theorem before_trans {a b c : Term} (ab : before a b) (bc : before b c) : before
 theorem reverse_of_not_before {a b : Term} (negative : ¬before a b) : before b a := by
   have greater : termOrder a b = .gt :=
     Classical.not_not.mp (fun unequal => negative (Ordering.ne_gt_iff_isLE.mp unequal))
-  have less := Term.compare_lt_of_gt (a := a) (b := b) greater
+  have less := (Term.compare_swap (b) (a)).trans (congrArg Ordering.swap greater)
   unfold before termOrder
   rw [less]
   rfl

@@ -4,12 +4,11 @@ defmodule BeamJQ.Verification.E10LawsTest do
 
   alias BeamJQ.Evaluator.Bindings
 
-  @compile {:no_warn_undefined, {Bindings, :bind_arguments, 4}}
   laws "multi-argument caller capture" do
     termination_suffix(&Bindings.bind_arguments/4, ~LEAN"partial_fixpoint")
 
     law(two_arguments_capture_the_same_caller(a, b, caller, definition),
-      expects:
+      ensures:
         case Bindings.bind_arguments(
                [:a, :b],
                [a, b],
@@ -20,7 +19,7 @@ defmodule BeamJQ.Verification.E10LawsTest do
             {one, two, retained} === {{:argument, a, caller}, {:argument, b, caller}, definition}
         end,
       proof: ~LEAN"""
-      simp [«two_arguments_capture_the_same_caller:ensures/4», Elixir.BeamJQ.Evaluator.Bindings.«bind_arguments/4».eq_def, Erlang.maps.«put/3», Lynx.Term.getMapKeys, Erlang.erlang.«=:=/2»]
+      simp [«two_arguments_capture_the_same_caller:ensures/4», Elixir.BeamJQ.Evaluator.Bindings.«bind_arguments/4».eq_def, Erlang.maps.«put/3», Lynx.Term.getMapKeys, Lynx.Term.mapPut, Erlang.erlang.«=:=/2»]
       """
     )
   end

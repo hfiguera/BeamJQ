@@ -9,8 +9,8 @@ namespace Elixir.BeamJQ.AssignmentLawsTest
 open Lynx (Dispatcher Term)
 open Elixir.BeamJQ.Evaluator.Assignment
 
-def withSource (source previous : Term) (fields : List (Term × Term)) : Term :=
-  sourceState source ((.atom "source", previous) :: fields)
+def withSource (source _previous : Term) (fields : List (Term × Term)) : Term :=
+  sourceState source fields
 
 private theorem paths_done (dispatch : Dispatcher) (scan root operation deletions advance edit source : Term)
     (fields : List (Term × Term))

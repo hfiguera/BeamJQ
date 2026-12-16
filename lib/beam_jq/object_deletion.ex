@@ -1,6 +1,8 @@
 defmodule BeamJQ.ObjectDeletion do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.Object
 
   # Each map groups requests by their first key. A removal takes precedence
@@ -134,7 +136,7 @@ defmodule BeamJQ.ObjectDeletion do
   # jq processes distinct selectors that alias the same slot in separate
   # groups, which can affect nested deletions. Leave those batches to jq's
   # sort-and-group algorithm.
-  defp slot_edit(plan, position, from_end) do
+  defverified slot_edit(plan, position, from_end) do
     case {Map.get(plan, position), Map.get(plan, from_end)} do
       {nil, edit} -> edit
       {edit, nil} -> edit

@@ -14,14 +14,14 @@ defmodule BeamJQ.DecimalSelectorLawsTest do
 
     law(index_uses_cached_float(digits, exponent, negative, cached),
       requires: is_binary(digits) and byte_size(digits) <= 17 and is_float(cached),
-      expects:
+      ensures:
         Path.index({:decimal, digits, exponent, negative, cached}) ===
           min(max(trunc(cached), -2_147_483_648), 2_147_483_647),
       proof: ~LEAN"exact index_uses_cached_float_law _ _ _ _ requires"
     )
 
     law(fractional_aliases_preserve_provenance(id, items),
-      expects:
+      ensures:
         Navigation.binding_changes_path?(
           {[{:decimal, "8", -1, false, 0.8}, "row"], {:array, items}, {:normal, id}},
           {:array, items},

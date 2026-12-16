@@ -16,27 +16,30 @@ def number (value : Term) : Term := .tuple #[.atom "number", value]
 def numericResult (value : Term) : Term := .tuple #[.atom "ok", number value]
 def zeroDivisor : Term := .tuple #[.atom "error", .atom "zero_divisor"]
 
-theorem infinity_arithmetic_law :
+theorem infinity_arithmetic_law (sign : Term)
+    (valid : sign = .atom "positive_infinity" ∨ sign = .atom "negative_infinity") :
     ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
-      Lynx.apply «infinity_arithmetic:ensures/0» Erlang.program.fun_table depth = .ok Term.true := by
+      Lynx.apply «infinity_arithmetic:ensures/1» Erlang.program.fun_table depth sign = .ok Term.true := by
   refine ⟨0, ?_⟩
   intro depth _
-  unfold «infinity_arithmetic:ensures/0» «binary/3»
-  simp only [Lynx.apply_eq, «double/1»]
-  delta «calculate/3»
-  have negativeTwo : «negative?/1» (.float ⟨true, 1024, 0⟩) = .ok Term.true := by
-    unfold «negative?/1»
-    rfl
-  have nonzero : (Term.FiniteFloat.mk true 1024 0).toRat ≠ 0 := by decide +kernel
-  let positive := Term.atom "positive_infinity"
-  let negative := Term.atom "negative_infinity"
-  let zero := Term.float ⟨false, 0, 0⟩
-  have positiveNonzero : Term.compare (positive.fuel zero) positive zero ≠ .eq := by decide +kernel
-  have negativeNonzero : Term.compare (negative.fuel zero) negative zero ≠ .eq := by decide +kernel
-  dsimp [positive, negative, zero] at positiveNonzero negativeNonzero
-  simp [«add/2», «opposite/1», «signed_infinity/2», negativeTwo, «==/2», «/=/2»,
-    «=:=/2», Term.true, Term.false, nonzero, positiveNonzero, negativeNonzero]
-  simp [«negative?/1», «is_number/1», Term.false] <;> rfl
+  rcases valid with rfl | rfl <;> {
+    unfold «infinity_arithmetic:ensures/1» «binary/3»
+    simp only [Lynx.apply_eq, «double/1»]
+    delta «calculate/3»
+    have negativeTwo : «negative?/1» (.float ⟨true, 1024, 0⟩) = .ok Term.true := by
+      unfold «negative?/1»
+      rfl
+    have nonzero : (Term.FiniteFloat.mk true 1024 0).toRat ≠ 0 := by decide +kernel
+    let positive := Term.atom "positive_infinity"
+    let negative := Term.atom "negative_infinity"
+    let zero := Term.float ⟨false, 0, 0⟩
+    have positiveNonzero : Term.compare (positive.fuel zero) positive zero ≠ .eq := by decide +kernel
+    have negativeNonzero : Term.compare (negative.fuel zero) negative zero ≠ .eq := by decide +kernel
+    dsimp [positive, negative, zero] at positiveNonzero negativeNonzero
+    simp [«add/2», «opposite/1», «signed_infinity/2», negativeTwo, «==/2», «/=/2»,
+      «=:=/2», Term.true, Term.false, nonzero, positiveNonzero, negativeNonzero]
+    simp [«negative?/1», «is_number/1», Term.false] <;> rfl
+  }
 
 theorem finite_float (value : Term) (isFloat : «is_float/1» value = .ok Term.true) :
     ∃ f : Term.FiniteFloat, value = .float f := by
@@ -73,7 +76,7 @@ private theorem min_integer (left right : Int) :
 
 theorem truncates_and_saturates_to_int64 (value : Term.FiniteFloat) :
     «truncate_int64/1» (.float value) = .ok (.integer (int64 value)) := by
-  simp [«truncate_int64/1», «trunc/1», max_integer, min_integer, int64, truncated]
+  simp [«truncate_int64/1», «trunc/1», int64, truncated]
 
 def int64Remainder (left right : Int) : Except Lynx.Exception Term :=
   if right = 0 then .ok zeroDivisor
@@ -142,18 +145,21 @@ theorem remainder_rejects_truncated_zero_law (left right : Term)
   have int64Zero : int64 b = 0 := by rw [int64, zeroTrunc]; rfl
   simp [int64Remainder, int64Zero, zeroDivisor, «=:=/2»]
 
-theorem remainder_with_nonfinite_values_law :
+theorem remainder_with_nonfinite_values_law (sign : Term)
+    (valid : sign = .atom "positive_infinity" ∨ sign = .atom "negative_infinity") :
     ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
-      Lynx.apply «remainder_with_nonfinite_values:ensures/0» Erlang.program.fun_table depth = .ok Term.true := by
+      Lynx.apply «remainder_with_nonfinite_values:ensures/1» Erlang.program.fun_table depth sign = .ok Term.true := by
   refine ⟨0, ?_⟩
   intro depth _
-  unfold «remainder_with_nonfinite_values:ensures/0» «binary/3»
-  simp only [Lynx.apply_eq, «double/1»]
-  delta «calculate/3»
-  have three : int64 ⟨false, 1024, 2251799813685248⟩ = 3 := by decide +kernel
-  have five : int64 ⟨false, 1025, 1125899906842624⟩ = 5 := by decide +kernel
-  have positive : «truncate_int64/1» (.atom "positive_infinity") = .ok (.integer 9223372036854775807) := rfl
-  have negative : «truncate_int64/1» (.atom "negative_infinity") = .ok (.integer (-9223372036854775808)) := rfl
-  simp [truncates_and_saturates_to_int64, three, five, positive, negative, «rem/2», «=:=/2»] <;> rfl
+  rcases valid with rfl | rfl <;> {
+    unfold «remainder_with_nonfinite_values:ensures/1» «binary/3»
+    simp only [Lynx.apply_eq, «double/1»]
+    delta «calculate/3»
+    have three : int64 ⟨false, 1024, 2251799813685248⟩ = 3 := by decide +kernel
+    have five : int64 ⟨false, 1025, 1125899906842624⟩ = 5 := by decide +kernel
+    have positive : «truncate_int64/1» (.atom "positive_infinity") = .ok (.integer 9223372036854775807) := rfl
+    have negative : «truncate_int64/1» (.atom "negative_infinity") = .ok (.integer (-9223372036854775808)) := rfl
+    simp [truncates_and_saturates_to_int64, three, five, positive, negative, «rem/2», «=:=/2»] <;> rfl
+  }
 
 end Elixir.BeamJQ.ArithmeticLawsTest

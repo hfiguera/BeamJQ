@@ -26,7 +26,7 @@ private theorem split_prefix_worker (first rest accumulator : List Term) :
   | nil =>
     unfold «split/3»
     have reversed : «reverse/2» (.list accumulator) .nil = .ok (.list accumulator.reverse) := by
-      simpa using reverse_list accumulator []
+      simp
     change («reverse/2» (.list accumulator) .nil >>= _) = _
     rw [reversed]
     simp only [List.append_nil, List.nil_append, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok]

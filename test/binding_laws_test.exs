@@ -16,7 +16,7 @@ defmodule BeamJQ.BindingLawsTest do
         caller,
         variables
       ),
-      expects:
+      ensures:
         case Bindings.definition_scope(
                %{functions: %{}, variables: variables},
                id,
@@ -33,7 +33,7 @@ defmodule BeamJQ.BindingLawsTest do
     )
 
     law(pattern_retry_keeps_the_original_item(item, matcher, following, rest, slots, next),
-      expects:
+      ensures:
         Bindings.pattern_attempt(item, [matcher, following | rest], slots, next) ===
           {:try, {:pattern_match, matcher, slots, next},
            {:pattern_fallback, item, {[following | rest], slots}, next}},
@@ -42,7 +42,7 @@ defmodule BeamJQ.BindingLawsTest do
 
     law(reads_bound_value(variables, slot, value, origin),
       requires: is_map(variables),
-      expects:
+      ensures:
         Bindings.fetch(Bindings.store(variables, slot, value, origin), slot) === {value, origin},
       proof: ~LEAN"""
       exact reads_bound_value_law variables slot value origin requires
@@ -50,7 +50,7 @@ defmodule BeamJQ.BindingLawsTest do
     )
 
     law(tail_binding_restores_original_scope(pipeline, outer, inner),
-      expects:
+      ensures:
         Bindings.restore_scope(Bindings.restore_scope(pipeline, outer), inner) ===
           Bindings.restore_scope(pipeline, outer),
       proof: ~LEAN"""
@@ -59,7 +59,7 @@ defmodule BeamJQ.BindingLawsTest do
     )
 
     law(binding_body_keeps_current_input(slot, body, current, pipeline),
-      expects:
+      ensures:
         Bindings.source_continuation(slot, body, current, pipeline) ===
           [{:binding_result, slot, body, current, :ordinary} | pipeline],
       proof: ~LEAN"""

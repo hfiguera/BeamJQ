@@ -154,9 +154,9 @@ theorem accepted_source_orders_depth_and_takes_its_first_step (fuel : Nat) (sour
     exact (parsed_positive_finite_depth_descends fuel spelling digits exponent cache children
       converted nonzero stored decoded).2
 
-theorem parsed_underflowed_depth_law (fuel : Nat) :
-    Lynx.apply «parsed_depth_orders_underflows_before_subtracting:ensures/0»
-      Erlang.program.fun_table fuel = .ok Term.true := by
+theorem parsed_underflowed_depth_law (fuel : Nat) (neg : Bool) :
+    Lynx.apply «parsed_depth_orders_underflows_before_subtracting:ensures/1»
+      Erlang.program.fun_table fuel (if neg then Term.true else Term.false) = .ok Term.true := by
   let positive := cachedDecimal [49] (-1000) false (.float zeroDepth)
   let negative := cachedDecimal [49] (-1000) true (.float ⟨true, 0, 0⟩)
   have above : «depth_order/1» positive = .ok (.atom "gt") :=
@@ -168,18 +168,20 @@ theorem parsed_underflowed_depth_law (fuel : Nat) :
     (tinySpelling false).double_eq_model.trans decoded
   have decremented := decimal_decrement_uses_rounded_binary64 fuel [49] (-1000) false
     (.float zeroDepth) zeroDepth (by decide) reads
-  unfold Lynx.apply «parsed_depth_orders_underflows_before_subtracting:ensures/0»
-  change («parse/1» (decimalBinary (tinySpelling false).bytes) >>= _) = _
-  rw [tiny_source_creates_signed_zero_cache, Lynx.Except.ok_bind]
-  change («parse/1» (decimalBinary (tinySpelling true).bytes) >>= _) = _
-  rw [tiny_source_creates_signed_zero_cache, Lynx.Except.ok_bind]
-  change (do
-    let a ← «depth_order/1» positive
-    let b ← «depth_order/1» negative
-    let c ← «decrease/1» (flattenDispatch fuel) positive
-    «=:=/2» (.tuple #[a, b, c]) _) = _
-  rw [above, Lynx.Except.ok_bind, below, Lynx.Except.ok_bind, decremented, Lynx.Except.ok_bind,
-    zero_depth_minus_one]
-  exact «=:=/2_self» _
+  unfold Lynx.apply «parsed_depth_orders_underflows_before_subtracting:ensures/1»
+  cases neg
+  · change («parse/1» (decimalBinary (tinySpelling false).bytes) >>= _) = _
+    rw [tiny_source_creates_signed_zero_cache, Lynx.Except.ok_bind]
+    change (do
+      let a ← «depth_order/1» positive
+      let c ← «decrease/1» (flattenDispatch fuel) positive
+      «=:=/2» (.tuple #[a, c]) _) = _
+    rw [above, Lynx.Except.ok_bind, decremented, Lynx.Except.ok_bind, zero_depth_minus_one]
+    exact «=:=/2_self» _
+  · change («parse/1» (decimalBinary (tinySpelling true).bytes) >>= _) = _
+    rw [tiny_source_creates_signed_zero_cache, Lynx.Except.ok_bind]
+    change («depth_order/1» negative >>= _) = _
+    rw [below]
+    rfl
 
 end Elixir.BeamJQ.ArithmeticLawsTest

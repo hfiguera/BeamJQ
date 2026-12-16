@@ -16,6 +16,8 @@ defmodule BeamJQ do
   application data separately from the filter source with `:bindings`.
   """
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
 
   @typedoc """
@@ -139,7 +141,7 @@ defmodule BeamJQ do
     end
   end
 
-  defp compile_options!(options) do
+  defverified compile_options!(options) do
     validate_options!(options,
       module_paths: [],
       source_name: "<top-level>",
@@ -175,7 +177,7 @@ defmodule BeamJQ do
   defp validate_imports!(_other, _paths),
     do: raise(ArgumentError, "expected :allow_imports to be a boolean")
 
-  defp stream_options!(options, time_zone) do
+  defverified stream_options!(options, time_zone) do
     validate_options!(options,
       null_input: false,
       on_error: :raise,
@@ -196,10 +198,11 @@ defmodule BeamJQ do
     end
   end
 
-  defp stream_mode(null_input, _on_error) when not is_boolean(null_input), do: :invalid_null_input
+  defverified stream_mode(null_input, _on_error) when not is_boolean(null_input),
+    do: :invalid_null_input
 
-  defp stream_mode(null_input, on_error) when on_error in [:raise, :emit],
+  defverified stream_mode(null_input, on_error) when on_error in [:raise, :emit],
     do: {:ok, null_input, on_error}
 
-  defp stream_mode(_null_input, _on_error), do: :invalid_on_error
+  defverified stream_mode(_null_input, _on_error), do: :invalid_on_error
 end

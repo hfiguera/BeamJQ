@@ -32,8 +32,7 @@ private theorem clips (bound size : Int) :
     «clip_bound/2» (.integer bound) (.integer size) = .ok (.integer (clip size bound)) := by
   unfold «clip_bound/2» «position/2»
   by_cases negative : bound < 0 <;>
-    simp [clip, relative, negative, «</2_integers», «+/2_integers», max_int, min_int,
-      Term.true, Term.false]
+    simp [clip, relative, negative, «</2_integers», «+/2_integers», Term.true, Term.false]
 
 theorem integral_span_law (first last size : Term)
     (required : «integral_endpoints_define_a_bounded_span:requires/3» first last size = .ok Term.true) :
@@ -52,8 +51,7 @@ theorem integral_span_law (first last size : Term)
   have ordered : clip size first ≤ max (clip size first) (clip size last) := Int.le_max_left _ _
   have upper : max (clip size first) (clip size last) ≤ size :=
     Int.max_le.mpr ⟨Int.min_le_right _ _, Int.min_le_right _ _⟩
-  simp [«integral_endpoints_define_a_bounded_span:ensures/3», «slice_span/2», clips, max_int,
-    «floor/1», «ceil/1», «>=/2_integers», lower, ordered, upper, Lynx.Except.andAlso, Term.true]
+  simp [«integral_endpoints_define_a_bounded_span:ensures/3», «slice_span/2», clips, «floor/1», «ceil/1», «>=/2_integers», lower, ordered, upper, Lynx.Except.andAlso, Term.true]
 
 theorem special_endpoint_law (size default : Term) :
     «ieee_endpoints_use_the_actual_container_size_or_default:ensures/2» size default = .ok Term.true := by
@@ -111,9 +109,9 @@ theorem special_span_law (size : Term)
   obtain ⟨integer, valid⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp required
   obtain ⟨s, rfl, positive⟩ := nonnegative_integer size integer valid
   have complete : «slice_span/2» (.integer 0) (.integer s) = .ok (.tuple #[.integer 0, .integer s]) := by
-    simp [«slice_span/2», «floor/1», «ceil/1», max_int, Int.max_eq_right positive]
+    simp [«slice_span/2», «floor/1», «ceil/1», Int.max_eq_right positive]
   have reversed : «slice_span/2» (.integer s) (.integer 0) = .ok (.tuple #[.integer s, .integer s]) := by
-    simp [«slice_span/2», «floor/1», «ceil/1», max_int, Int.max_eq_left positive]
+    simp [«slice_span/2», «floor/1», «ceil/1», Int.max_eq_left positive]
   have nilBound (default : Term) :
       «slice_bound/3» (.atom "nil") (.integer s) default = .ok (boundResult default) := rfl
   have omitted := resolves_range _ _ _ _ _ _ _ (nilBound (.integer 0))

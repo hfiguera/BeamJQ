@@ -98,10 +98,12 @@ theorem finite_classification_law (value : Term)
   simp [«predicate/2», «double/1», «is_number/1», «is_tuple/1», «tuple_size/1»,
     «element/2», «==/2», «=:=/2», Term.true, Term.false]
 
-theorem special_classifications_law :
-    «special_classifications_are_disjoint:ensures/0» = .ok Term.true := by
-  simp [«special_classifications_are_disjoint:ensures/0», «classifications/1», «predicate/2»,
-    «double/1», «is_number/1», «is_tuple/1», «tuple_size/1», «element/2», «==/2»,
-    «=:=/2», Term.true, Term.false]
+theorem special_classifications_law (special : Term)
+    (valid : special = .atom "nan" ∨ special = .atom "negative_infinity" ∨ special = .atom "positive_infinity") :
+    «special_classifications_are_disjoint:ensures/1» special = .ok Term.true := by
+  rcases valid with rfl | rfl | rfl <;>
+    simp [«special_classifications_are_disjoint:ensures/1», «classifications/1», «predicate/2»,
+      «double/1», «is_number/1», «is_tuple/1», «tuple_size/1», «element/2», «==/2»,
+      «/=/2», «=:=/2», Term.true, Term.false]
 
 end Elixir.BeamJQ.NumericPredicateLawsTest

@@ -17,9 +17,9 @@ def key (byte : UInt8) : Term := .bitstring ⟨#[byte]⟩ 0 (valid_aligned _)
 
 def orderedObject (fields : Term) (descending : List Term) : Term :=
   .map [
-    (.atom "reverse_keys", .list descending),
+    (.atom "__struct__", .atom "Elixir.BeamJQ.Object"),
     (.atom "fields", fields),
-    (.atom "__struct__", .atom "Elixir.BeamJQ.Object")
+    (.atom "reverse_keys", .list descending)
   ]
 
 private theorem reverse_list (left right : List Term) :

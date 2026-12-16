@@ -1,6 +1,8 @@
 defmodule BeamJQ.Containment do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Comparison, Object, RuntimeError, Value}
   alias BeamJQ.Evaluator.Matching
 
@@ -19,10 +21,10 @@ defmodule BeamJQ.Containment do
     end
   end
 
-  defp nested_contains(_container, _pattern, depth) when depth > @max_depth, do: :too_deep
-  defp nested_contains(:missing, _pattern, _depth), do: false
+  defverified nested_contains(_container, _pattern, depth) when depth > @max_depth, do: :too_deep
+  defverified nested_contains(:missing, _pattern, _depth), do: false
 
-  defp nested_contains(container, pattern, depth) do
+  defverified nested_contains(container, pattern, depth) do
     kind = kind(container)
     kind == kind(pattern) and contains(kind, container, pattern, depth)
   end

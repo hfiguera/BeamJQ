@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.C10LawsTest do
 
   laws "recurse keeps the original child for a true condition" do
     law(verified_c10(step, condition),
-      expects:
+      ensures:
         BeamJQ.Resolver.recurse_filter(step, condition) ===
           {:recurse, {:pipe, step, {:conditional, condition, :identity, :empty}}},
       proof: ~LEAN"""

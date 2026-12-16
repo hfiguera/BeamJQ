@@ -154,16 +154,4 @@ theorem uri_format_matches_percent_encoding (depth : Nat) (bytes : List UInt8) :
   rw [uri_scans_bytes_left_to_right, Lynx.Except.ok_bind]
   rfl
 
-set_option maxRecDepth 4096 in
-theorem uri_example : ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
-    Lynx.apply «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:ensures/0»
-      Erlang.program.fun_table depth = .ok Term.true := by
-  refine ⟨0, ?_⟩
-  intro depth _
-  unfold Lynx.apply «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:ensures/0»
-  change (Elixir.BeamJQ.Format.«run/2» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
-    (uriBinary [117, 114, 105]) (uriBinary [97, 90, 48, 126, 45, 95, 46, 32, 43, 47, 195, 169, 0]) >>= _) = _
-  rw [uri_format_matches_percent_encoding, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
-
 end Elixir.BeamJQ.URIFormatLawsTest

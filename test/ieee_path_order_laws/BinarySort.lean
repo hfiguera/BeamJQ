@@ -70,7 +70,7 @@ private theorem binary_sort_comparator (depth : Nat) :
     · simp [inOrder, Term.true, Term.false]
     · have greater : entryBinaryOrder a b = .gt :=
         Classical.not_not.mp (fun unequal => inOrder (Ordering.ne_gt_iff_isLE.mp unequal))
-      have reverse := Term.compare_lt_of_gt (a := bytesOf a) (b := bytesOf b) greater
+      have reverse := (Term.compare_swap (bytesOf b) (bytesOf a)).trans (congrArg Ordering.swap greater)
       have swapped : binaryBefore b a := by
         unfold binaryBefore entryBinaryOrder
         rw [reverse]

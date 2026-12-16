@@ -8,7 +8,7 @@ defmodule BeamJQ.Verification.C08LawsTest do
     termination_suffix(&:lists.keyreplace3/4, ~LEAN"partial_fixpoint")
 
     law(reduce_updates_its_own_pending_frame(value, old, context, pipeline, rest),
-      expects:
+      ensures:
         Fold.accept_update(
           [
             {:other, :irrelevant},

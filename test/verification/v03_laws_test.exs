@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.V03LawsTest do
 
   laws "in retains the original lookup key" do
     law(verified_v03(container, slot),
-      expects:
+      ensures:
         BeamJQ.Resolver.in_filter(container, slot) ===
           {:bind, slot, :identity, {:pipe, container, {:has, {:variable, slot}}}},
       proof: ~LEAN"""

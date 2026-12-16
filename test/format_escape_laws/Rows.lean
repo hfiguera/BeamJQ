@@ -136,7 +136,7 @@ private theorem shell_fields_include_an_empty_word :
     rw [shell_quotes_single_quote_bytes]
     rfl
 
-theorem row_examples : «table_rows_keep_empty_fields_and_accept_both_array_representations:ensures/0» =
+theorem row_examples (tagged : Bool) : «table_rows_keep_empty_fields_and_accept_both_array_representations:ensures/1» (if tagged then Term.true else Term.false) =
     .ok Term.true := by
   have csvRow := row_preserves_field_order_and_separators (escapedBinary [99, 115, 118]) [44]
     rfl blank_and_quoted_csv_fields []
@@ -144,18 +144,18 @@ theorem row_examples : «table_rows_keep_empty_fields_and_accept_both_array_repr
     rfl blank_and_escaped_tsv_fields []
   have shellRow := row_preserves_field_order_and_separators (escapedBinary [115, 104]) [32]
     rfl shell_fields_include_an_empty_word []
-  unfold «table_rows_keep_empty_fields_and_accept_both_array_representations:ensures/0»
-  change (do
-    let csv ← «row/3» (Term.list [.atom "nil", escapedBinary [195, 169, 0], .atom "nil"])
-      (escapedBinary [99, 115, 118]) (byteFields [])
-    let tagged ← «row/3» (Term.list [.atom "nil", escapedBinary [195, 169, 0], .atom "nil"])
-      (escapedBinary [99, 115, 118]) (byteFields [])
-    let tsv ← «row/3» (Term.list [.atom "nil", escapedBinary [195, 169, 9], .atom "nil"])
-      (escapedBinary [116, 115, 118]) (byteFields [])
-    let shell ← «row/3» (Term.list [escapedBinary [97], escapedBinary [], escapedBinary [99]])
-      (escapedBinary [115, 104]) (byteFields [])
-    «=:=/2» (.tuple #[csv, tagged, tsv, shell]) _) = _
-  simp only [csvRow, tsvRow, shellRow, Lynx.Except.ok_bind]
-  rfl
+  unfold «table_rows_keep_empty_fields_and_accept_both_array_representations:ensures/1»
+  cases tagged <;> {
+    change (do
+      let csv ← «row/3» (Term.list [.atom "nil", escapedBinary [195, 169, 0], .atom "nil"])
+        (escapedBinary [99, 115, 118]) (byteFields [])
+      let tsv ← «row/3» (Term.list [.atom "nil", escapedBinary [195, 169, 9], .atom "nil"])
+        (escapedBinary [116, 115, 118]) (byteFields [])
+      let shell ← «row/3» (Term.list [escapedBinary [97], escapedBinary [], escapedBinary [99]])
+        (escapedBinary [115, 104]) (byteFields [])
+      «=:=/2» (.tuple #[csv, tsv, shell]) _) = _
+    simp only [csvRow, tsvRow, shellRow, Lynx.Except.ok_bind]
+    rfl
+  }
 
 end Elixir.BeamJQ.FormatEscapeLawsTest

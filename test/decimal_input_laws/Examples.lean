@@ -33,42 +33,85 @@ theorem scanner_acceptance_gives_a_decimal_law (source : Term)
   rfl
 
 set_option maxRecDepth 4000 in
-theorem normalization_examples : «exponent_drops_leading_zeros_before_saturating:ensures/0» = .ok Term.true := by
-  unfold «exponent_drops_leading_zeros_before_saturating:ensures/0»
-  change (do
-    let a ← «parse_exponent/1» (decimalBinary [45, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    let b ← «parse_exponent/1» (decimalBinary [43, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    let c ← «parse_exponent/1» (decimalBinary [45, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
-    «=:=/2» (.tuple #[a, b, c]) (.tuple #[.integer 0, .integer 1999999998, .integer (-1999999998)])) = _
-  simp only [«parse_exponent/1», strip_positive_sign, strip_negative_sign, Term.true, Term.false,
-    Lynx.Except.ok_bind, strip_leading_zeros_preserves_the_remaining_bytes]
-  cbv
+theorem normalization_examples (neg : Bool) : «exponent_drops_leading_zeros_before_saturating:ensures/1» (if neg then Term.true else Term.false) = .ok Term.true := by
+  unfold «exponent_drops_leading_zeros_before_saturating:ensures/1»
+  cases neg
+  · change (do
+      let a ← «parse_exponent/1» (decimalBinary [43, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      let b ← «parse_exponent/1» (decimalBinary [43, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      let c ← «parse_exponent/1» (decimalBinary [45, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      «=:=/2» (.tuple #[a, b, c]) (.tuple #[.integer 0, .integer 1999999998, .integer (-1999999998)])) = _
+    simp only [«parse_exponent/1», strip_positive_sign, strip_negative_sign, Term.true, Term.false,
+      Lynx.Except.ok_bind, strip_leading_zeros_preserves_the_remaining_bytes]
+    cbv
+  · change (do
+      let a ← «parse_exponent/1» (decimalBinary [45, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      let b ← «parse_exponent/1» (decimalBinary [43, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      let c ← «parse_exponent/1» (decimalBinary [45, 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48])
+      «=:=/2» (.tuple #[a, b, c]) (.tuple #[.integer 0, .integer 1999999998, .integer (-1999999998)])) = _
+    simp only [«parse_exponent/1», strip_positive_sign, strip_negative_sign, Term.true, Term.false,
+      Lynx.Except.ok_bind, strip_leading_zeros_preserves_the_remaining_bytes]
+    cbv
 
-theorem coefficient_examples :
-    «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/0» = .ok Term.true := by
-  unfold «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/0»
-  change (do
-    let a ← «coefficient/1» (decimalBinary [48, 48, 49, 50, 51, 48, 48])
-    let b ← «coefficient/1» (decimalBinary [48, 48, 48, 48])
-    «=:=/2» (.tuple #[a, b]) (.tuple #[decimalBinary [49, 50, 51, 48, 48], decimalBinary [48]])) = _
-  rw [normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind,
-    normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
+open Lynx.Term.Bitstring in
+theorem coefficient_examples (digits : Term)
+    (typed : «coefficient_preserves_significant_digits_and_trailing_zeros:requires/1» digits = .ok Term.true) :
+    «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/1» digits = .ok Term.true := by
+  unfold «coefficient_preserves_significant_digits_and_trailing_zeros:ensures/1»
+  change («coefficient/1» (decimalBinary [48, 48, 49, 50, 51, 48, 48]) >>= _) = _
+  rw [normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind]
+  change («coefficient/1» (decimalBinary [48, 48, 48, 48]) >>= _) = _
+  rw [normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind]
+  apply (Lynx.Except.andAlso_eq_true _ _ _).mpr
+  constructor
+  · exact «=:=/2_self» _
+  · cases digits <;> simp [«coefficient_preserves_significant_digits_and_trailing_zeros:requires/1», Erlang.erlang.«is_binary/1», Lynx.Term.true, Lynx.Term.false] at typed
+    rename_i bytes bits valid
+    by_cases aligned : bits = 0
+    case neg => simp [aligned] at typed
+    subst bits
+    obtain ⟨data⟩ := bytes
+    have mark : integerSegment (.integer 48) (.integer 8) 1 false = .ok (decimalBinary [48]) := rfl
+    have joined := append_bytes [48] data.toList
+    simp [decimalBinary] at joined mark
+    simp only [mark, binarySegment_aligned, Except.bind, joined, Lynx.Except.ok_bind]
+    change (do
+      let a ← «coefficient/1» (decimalBinary (48 :: data.toList))
+      let b ← «coefficient/1» (decimalBinary data.toList)
+      «=:=/2» a b) = _
+    simp only [normalize_coefficient_preserves_the_significant_digits, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
 
-theorem decimal_syntax_examples : «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/0» =
+theorem decimal_syntax_examples (upper : Bool) : «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/1» (if upper then Term.true else Term.false) =
     .ok Term.true := by
-  unfold «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/0»
-  change (do
-    let a ← «decimal_source?/1» (decimalBinary [43, 46, 53, 69, 45, 48, 49])
-    let b ← «decimal_source?/1» (decimalBinary [49, 50, 46, 101, 43, 50])
-    let c ← «decimal_source?/1» (decimalBinary [49, 101, 43])
-    let d ← «decimal_source?/1» (decimalBinary [46, 101, 50])
-    let e ← «decimal_source?/1» (decimalBinary [48, 49, 10])
-    let f ← «decimal_source?/1» (decimalBinary [217, 161])
-    «=:=/2» (.tuple #[a, b, c, d, e, f])
-      (.tuple #[Term.true, Term.true, Term.false, Term.false, Term.false, Term.false])) = _
-  simp only [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
-  rfl
+  unfold «decimal_grammar_requires_mantissa_digits_and_complete_exponents:ensures/1»
+  cases upper
+  · change («decimal_source?/1» (decimalBinary [43, 46, 53, 69, 45, 48, 49]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [49, 50, 46, 101, 43, 50]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [49, 101, 43]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [46, 101, 50]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [48, 49, 10]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [217, 161]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    rfl
+  · change («decimal_source?/1» (decimalBinary [43, 46, 53, 69, 45, 48, 49]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [49, 50, 46, 69, 43, 50]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [49, 69, 43]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [46, 101, 50]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [48, 49, 10]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    change («decimal_source?/1» (decimalBinary [217, 161]) >>= _) = _
+    rw [decimal_grammar_matches_the_byte_scanner, Lynx.Except.ok_bind]
+    rfl
 
 theorem decimal_component_examples (cache : Term) :
     «decimal_components_keep_the_sign_scale_and_cache:ensures/1» cache = .ok Term.true := by
@@ -118,30 +161,46 @@ theorem decimal_component_examples (cache : Term) :
   simp only [«new/2», first, second, third, Lynx.Except.ok_bind, decimalComponents]
   exact «=:=/2_self» _
 
-theorem special_decimal_examples :
-    «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/0» = .ok Term.true := by
-  unfold «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/0»
-  change (do
-    let a ← «parse/1» (decimalBinary [45, 105, 78, 102, 73, 110, 73, 116, 89])
-    let b ← «parse/1» (decimalBinary [43, 73, 78, 70])
-    let c ← «parse/1» (decimalBinary [45, 115, 78, 97, 78, 48, 48, 48])
-    let d ← «parse/1» (decimalBinary [115, 78, 97, 78, 48, 48, 49])
-    let e ← «parse/1» (decimalBinary [105, 110, 102, 105, 110, 105, 116, 101])
-    let f ← «parse/1» (decimalBinary [105, 110, 102, 10])
-    «=:=/2» (.tuple #[a, b, c, d, e, f]) _) = _
-  simp only [nondecimal_binaries_follow_the_special_grammar [45, 105, 78, 102, 73, 110, 73, 116, 89] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [43, 73, 78, 70] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [45, 115, 78, 97, 78, 48, 48, 48] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [115, 78, 97, 78, 48, 48, 49] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 105, 110, 105, 116, 101] (by decide),
-    nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 10] (by decide), Lynx.Except.ok_bind]
-  rfl
+theorem special_decimal_examples (plus : Bool) :
+    «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/1» (if plus then Term.true else Term.false) = .ok Term.true := by
+  unfold «special_decimal_words_preserve_the_sign_and_reject_nonzero_nan_payloads:ensures/1»
+  cases plus
+  · change (do
+      let a ← «parse/1» (decimalBinary [45, 105, 78, 102, 73, 110, 73, 116, 89])
+      let b ← «parse/1» (decimalBinary [73, 78, 70])
+      let c ← «parse/1» (decimalBinary [45, 115, 78, 97, 78, 48, 48, 48])
+      let d ← «parse/1» (decimalBinary [115, 78, 97, 78, 48, 48, 49])
+      let e ← «parse/1» (decimalBinary [105, 110, 102, 105, 110, 105, 116, 101])
+      let f ← «parse/1» (decimalBinary [105, 110, 102, 10])
+      «=:=/2» (.tuple #[a, b, c, d, e, f]) _) = _
+    simp only [nondecimal_binaries_follow_the_special_grammar [45, 105, 78, 102, 73, 110, 73, 116, 89] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [73, 78, 70] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [45, 115, 78, 97, 78, 48, 48, 48] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [115, 78, 97, 78, 48, 48, 49] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 105, 110, 105, 116, 101] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 10] (by decide), Lynx.Except.ok_bind]
+    rfl
+  · change (do
+      let a ← «parse/1» (decimalBinary [45, 105, 78, 102, 73, 110, 73, 116, 89])
+      let b ← «parse/1» (decimalBinary [43, 73, 78, 70])
+      let c ← «parse/1» (decimalBinary [45, 115, 78, 97, 78, 48, 48, 48])
+      let d ← «parse/1» (decimalBinary [115, 78, 97, 78, 48, 48, 49])
+      let e ← «parse/1» (decimalBinary [105, 110, 102, 105, 110, 105, 116, 101])
+      let f ← «parse/1» (decimalBinary [105, 110, 102, 10])
+      «=:=/2» (.tuple #[a, b, c, d, e, f]) _) = _
+    simp only [nondecimal_binaries_follow_the_special_grammar [45, 105, 78, 102, 73, 110, 73, 116, 89] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [43, 73, 78, 70] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [45, 115, 78, 97, 78, 48, 48, 48] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [115, 78, 97, 78, 48, 48, 49] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 105, 110, 105, 116, 101] (by decide),
+      nondecimal_binaries_follow_the_special_grammar [105, 110, 102, 10] (by decide), Lynx.Except.ok_bind]
+    rfl
 
 set_option maxRecDepth 4096 in
-theorem decimal_storage_examples : «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/0» =
+theorem decimal_storage_examples (neg : Bool) : «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/1» (if neg then Term.true else Term.false) =
     .ok Term.true := by
-  unfold «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/0»
-  have zero := parsed_zero_clamps_scale_and_preserves_sign 1000000000 true
+  unfold «decimal_storage_clamps_exponents_and_rounds_at_the_minimum:ensures/1»
+  have zero := parsed_zero_clamps_scale_and_preserves_sign 1000000000 neg
   have inf : «parsed_decimal/1» (storageInput [49] 1000000000 false) =
       .ok (.tuple #[.atom "decimal", .atom "infinity", .integer 0, Term.false, .atom "positive_infinity"]) := by
     rw [«parsed_decimal/1».eq_def]
@@ -154,14 +213,23 @@ theorem decimal_storage_examples : «decimal_storage_clamps_exponents_and_rounds
       .ok (storedDecimal [49] (-1147483646) false (.float ⟨false, 0, 0⟩)) := by
     rw [«parsed_decimal/1».eq_def]
     cbv
-  change (do
-    let a ← «parsed_decimal/1» (storageInput [48] 1000000000 true)
-    let b ← «parsed_decimal/1» (storageInput [49] 1000000000 false)
-    let c ← «parsed_decimal/1» (storageInput [52] (-1147483647) true)
-    let d ← «parsed_decimal/1» (storageInput [53] (-1147483647) false)
-    «=:=/2» (.tuple #[a, b, c, d]) _) = _
-  simp only [zero, inf, below, halfway, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
+  cases neg
+  · change (do
+      let a ← «parsed_decimal/1» (storageInput [48] 1000000000 false)
+      let b ← «parsed_decimal/1» (storageInput [49] 1000000000 false)
+      let c ← «parsed_decimal/1» (storageInput [52] (-1147483647) true)
+      let d ← «parsed_decimal/1» (storageInput [53] (-1147483647) false)
+      «=:=/2» (.tuple #[a, b, c, d]) _) = _
+    simp only [zero, inf, below, halfway, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
+  · change (do
+      let a ← «parsed_decimal/1» (storageInput [48] 1000000000 true)
+      let b ← «parsed_decimal/1» (storageInput [49] 1000000000 false)
+      let c ← «parsed_decimal/1» (storageInput [52] (-1147483647) true)
+      let d ← «parsed_decimal/1» (storageInput [53] (-1147483647) false)
+      «=:=/2» (.tuple #[a, b, c, d]) _) = _
+    simp only [zero, inf, below, halfway, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
 
 theorem short_cache_from_source_law (cache : Term) :
     «short_decimal_arithmetic_reads_the_source_cache:ensures/1» cache = .ok Term.true := by
@@ -170,17 +238,28 @@ theorem short_cache_from_source_law (cache : Term) :
   rw [short_decimal_uses_cache _ _ _ _ (by decide), Lynx.Except.ok_bind]
   exact «=:=/2_self» _
 
-theorem decimal_source_builds_cache_law :
-    «decimal_source_builds_cache:ensures/0» = .ok Term.true := by
-  change (do
-    let half ← «parse/1» (decimalBinary halfSpelling.bytes)
-    let tiny ← «parse/1» (decimalBinary (tinySpelling true).bytes)
-    let down ← «parse/1» (decimalBinary (minimumSpelling false).bytes)
-    let up ← «parse/1» (decimalBinary (minimumSpelling true).bytes)
-    «=:=/2» (.tuple #[half, tiny, down, up]) _) = _
-  rw [half_source_creates_its_cache, Lynx.Except.ok_bind, tiny_source_creates_signed_zero_cache,
-    Lynx.Except.ok_bind, minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind,
-    minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
+theorem decimal_source_builds_cache_law (neg : Bool) :
+    «decimal_source_builds_cache:ensures/1» (if neg then Term.true else Term.false) = .ok Term.true := by
+  cases neg
+  · change (do
+      let half ← «parse/1» (decimalBinary halfSpelling.bytes)
+      let tiny ← «parse/1» (decimalBinary (tinySpelling false).bytes)
+      let down ← «parse/1» (decimalBinary (minimumSpelling false).bytes)
+      let up ← «parse/1» (decimalBinary (minimumSpelling true).bytes)
+      «=:=/2» (.tuple #[half, tiny, down, up]) _) = _
+    rw [half_source_creates_its_cache, Lynx.Except.ok_bind, tiny_source_creates_signed_zero_cache,
+      Lynx.Except.ok_bind, minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind,
+      minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
+  · change (do
+      let half ← «parse/1» (decimalBinary halfSpelling.bytes)
+      let tiny ← «parse/1» (decimalBinary (tinySpelling true).bytes)
+      let down ← «parse/1» (decimalBinary (minimumSpelling false).bytes)
+      let up ← «parse/1» (decimalBinary (minimumSpelling true).bytes)
+      «=:=/2» (.tuple #[half, tiny, down, up]) _) = _
+    rw [half_source_creates_its_cache, Lynx.Except.ok_bind, tiny_source_creates_signed_zero_cache,
+      Lynx.Except.ok_bind, minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind,
+      minimum_source_rounds_then_creates_cache, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
 
 end Elixir.BeamJQ.DecimalInputLawsTest

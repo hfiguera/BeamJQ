@@ -529,9 +529,9 @@ theorem delete_effect_of_success :
                 have impossible := (flagIs falseFlag).2
                 simp [Term.false] at impossible
               · intro other separate
-                simp [lookup_cons, separate]
+                simp [separate]
               · intro other path same
-                rw [lookup_cons, ite_eq_left same, lookup_same before same]
+                rw [lookup_put, ite_eq_left same, lookup_same before same]
                 cases found : lookup before key with
                 | none => exact False.elim (excludesNil (by simp [found, nothing]))
                 | some value =>
@@ -547,9 +547,9 @@ theorem delete_effect_of_success :
                     unfold «probe/2»
                     exact ⟨fun _ => rfl, fun _ => rfl⟩
               · refine fields_frame_step distinct fieldFrame
-                  (fun other separate => by simp [lookup_cons, separate]) ?_
+                  (fun other separate => by simp [separate]) ?_
                 intro other same
-                rw [lookup_cons, ite_eq_left same, lookup_same before same]
+                rw [lookup_put, ite_eq_left same, lookup_same before same]
                 intro _
                 cases found : lookup before key with
                 | none => exact False.elim (excludesNil (by simp [found, nothing]))

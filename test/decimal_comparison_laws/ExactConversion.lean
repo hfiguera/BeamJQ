@@ -8,6 +8,7 @@ import all Lynx.Modules.Erlang.erlang.Conversions
 namespace Elixir.BeamJQ.DecimalComparisonLawsTest
 
 open Lynx (Term)
+open Lynx.Conversions
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal Erlang.erlang
 
@@ -19,7 +20,20 @@ def digitValue (digits : List UInt8) : Nat :=
 def decimalText (n : Nat) : List UInt8 := n.repr.toByteArray.toList
 
 private theorem decimal_text_bytes (n : Nat) : decimalText n = decimalBytes n := by
-  rw [decimalText, repr_bytes, toList_eq_data, List.toList_data_toByteArray]
+  have digit (d : Nat) (small : d < 10) :
+      String.utf8EncodeChar d.digitChar = [UInt8.ofNat (48 + d)] := by
+    simp only [String.utf8EncodeChar, show d.digitChar.val.toNat = 48 + d from Nat.toNat_digitChar_of_lt_ten small,
+      show 48 + d ≤ 127 by omega, ite_true]
+  have encoded (m : Nat) : (Nat.toDigits 10 m).utf8Encode = (decimalBytes m).toByteArray := by
+    induction m using Nat.strongRecOn with
+    | ind m smaller =>
+      rw [Nat.toDigits_eq_ite (by decide), decimalBytes]
+      split
+      · simp [List.utf8Encode_singleton, digit m ‹_›]
+      · rw [List.utf8Encode_append, smaller (m / 10) (by omega), List.utf8Encode_singleton,
+          digit (m % 10) (Nat.mod_lt _ (by decide)), List.toByteArray_append]
+  rw [decimalText, Nat.repr_eq_ofList_toDigits, String.toByteArray_ofList, encoded,
+    toList_eq_data, List.toList_data_toByteArray]
 
 theorem decimal_text_valid (n : Nat) : DecimalDigits (decimalText n) := by
   rw [decimal_text_bytes]
@@ -36,14 +50,7 @@ private theorem decimal_text_value (n : Nat) : digitValue (decimalText n) = n :=
 
 theorem encode_natural (n : Nat) :
     «integer_to_binary/1» (.integer n) = .ok (coefficient (decimalText n)) := by
-  simp only [«integer_to_binary/1», String.toUTF8_eq_toByteArray, Int.toString_eq_repr,
-    Int.repr_eq_ite, Int.natCast_nonneg, ite_true, Int.toNat_natCast]
-  have same : n.repr.toByteArray = ⟨(decimalText n).toArray⟩ := by
-    apply bytes_of_toList
-    rfl
-  have sameTerm (a b : ByteArray) (va : Valid a 0) (vb : Valid b 0) (equal : a = b) :
-      Term.bitstring a 0 va = Term.bitstring b 0 vb := by subst b; rfl
-  exact congrArg Except.ok (sameTerm _ _ _ _ same)
+  simp [«integer_to_binary/1», signedRadix_decimal, decimal_text_bytes, coefficient]
 
 theorem decimal_text_zero : decimalText 0 = [48] := by
   rw [decimal_text_bytes, decimalBytes_zero]
@@ -73,8 +80,9 @@ theorem read_coefficient (digits : List UInt8) (nonempty : digits ≠ [])
         have bad : head = (43 : UInt8) := (List.cons.inj matched).1
         exact ((by decide : ¬ (48 : UInt8) ≤ 43) (bad ▸ digit.1)).elim
       · rfl
-  simp only [«binary_to_integer/1», coefficient, toList_eq_data, unsigned,
+  simp only [«binary_to_integer/1», coefficient, toList_eq_data, integerText, unsigned,
     digitsValue_eq nonempty all, digitValue, Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 def roundedCoefficient (kept : List UInt8) (next : UInt8) (remaining : List UInt8) : Nat :=
   let n := digitValue kept
@@ -183,7 +191,7 @@ theorem stores_digit_number (digits : List UInt8) (exponent : Int) (negative : B
       have decoded : «binary_to_integer/1» (coefficient (45 :: digits)) =
           .ok (.integer (-(digitValue digits : Int))) := by
         unfold «binary_to_integer/1» coefficient
-        simp only [toList_eq_data, splitSign, digitsValue_eq nonempty allDigits]
+        simp only [toList_eq_data, integerText, splitSign, digitsValue_eq nonempty allDigits]
         rfl
       exact decoded
   · rw [ite_eq_right zero, storage_value_checks_adjusted_exponent _ _ _ zero]

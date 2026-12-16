@@ -25,8 +25,8 @@ theorem object_insertion_order_law (fuel : Nat) (first last : Term) :
   let entries : List (Term × Term) :=
     [(z, Term.list [.tuple #[.atom "number", first]]), (a, Term.nil),
       (b, arrayTerm [Term.list [.tuple #[.atom "number", last]]])]
-  let fields := Term.map [(z, Term.list [.tuple #[.atom "number", first]]),
-    (b, arrayTerm [Term.list [.tuple #[.atom "number", last]]]), (a, Term.nil)]
+  let fields := Term.map [(a, Term.nil), (b, arrayTerm [Term.list [.tuple #[.atom "number", last]]]),
+    (z, Term.list [.tuple #[.atom "number", first]])]
   have loaded : ∀ entry ∈ entries, «map_get/2» entry.1 fields = .ok entry.2 := by
     intro entry member
     simp only [entries, List.mem_cons, List.mem_nil_iff, or_false] at member

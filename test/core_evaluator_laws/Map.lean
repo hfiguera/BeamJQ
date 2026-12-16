@@ -24,17 +24,8 @@ theorem object_item_law (key next rest fields pipeline pending context : Term)
   unfold «object_item_preserves_cursor:requires/7» «is_map_key/2» at required
   cases fields <;> simp [Term.true, Term.false] at required
   rename_i entries
-  obtain ⟨candidate, ⟨value, member⟩, equal⟩ := required
-  unfold «object_item_preserves_cursor:ensures/7» «object_item/5» «map_get/2»
-  have present : ∃ hit, entries.find? (fun entry => Term.equalExact (key.fuel entry.1) key entry.1) = some hit := by
-    cases found : entries.find? (fun entry => Term.equalExact (key.fuel entry.1) key entry.1) with
-    | none =>
-      have absent := List.find?_eq_none.mp found (candidate, value) member
-      simp [equal] at absent
-    | some hit => exact ⟨hit, rfl⟩
-  obtain ⟨hit, found⟩ := present
-  simp at found
-  simp [found, «=:=/2»]
+  obtain ⟨value, found⟩ := Option.ne_none_iff_exists'.mp required
+  simp [«object_item_preserves_cursor:ensures/7», «object_item/5», «map_get/2», found, «=:=/2»]
 
 theorem object_key_order_law (first second : Term) :
     «object_keys_read_in_insertion_order:ensures/2» first second = .ok Term.true := by
@@ -92,7 +83,7 @@ theorem constructed_cursor_uses_insertion_order (reverseKeys : List Term) (looku
   constructor
   · unfold Elixir.BeamJQ.Object.«keys/1»
     change Erlang.lists.«reverse/2» (Term.list reverseKeys) (Term.list []) = _
-    simpa using reverse_over reverseKeys []
+    simp
   · exact object_cursor_respects_key_order _ _ _ _ _ _ (by simpa using present)
 
 def elementTrace : List Term → Trace

@@ -118,7 +118,7 @@ private theorem integer_edits_pass (entries : Entries)
 
 theorem direct_alias_fallback_law (item : Term) :
     «traversal_defers_conflicting_signed_aliases:ensures/1» item = .ok Term.true := by
-  let entries : Entries := [(.integer 0, remove), (.integer (-1), remove)]
+  let entries : Entries := [(.integer (-1), remove), (.integer 0, remove)]
   have enumerated : Erlang.maps.«to_list/1» (.map entries) = .ok (pairs (Term.mapEntries entries)) := rfl
   have integerEdits := integer_edits_pass (Term.mapEntries entries) (by
     intro entry member

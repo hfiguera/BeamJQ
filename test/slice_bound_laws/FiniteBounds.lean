@@ -106,7 +106,7 @@ private theorem numeric_span (low high : NumericBound) :
     «slice_span/2» low.encode high.encode = .ok
       (.tuple #[.integer low.rational.floor, .integer (max low.rational.floor high.rational.ceil)]) := by
   cases low <;> cases high <;>
-    simp [«slice_span/2», «floor/1», «ceil/1», NumericBound.encode, NumericBound.rational, max_int]
+    simp [«slice_span/2», «floor/1», «ceil/1», NumericBound.encode, NumericBound.rational]
 
 def startSlot (size : Int) (start : Term.FiniteFloat) : Int := (clipRat size start.toRat).floor
 

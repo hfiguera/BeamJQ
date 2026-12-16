@@ -1,6 +1,8 @@
 defmodule BeamJQ.Time do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{Number, RuntimeError, TimeFormat, TimeZone}
 
@@ -128,9 +130,11 @@ defmodule BeamJQ.Time do
     days * 86_400 + hour * 3600 + minute * 60 + second
   end
 
-  defp integer_field(:negative_infinity), do: -2_147_483_648
-  defp integer_field(:positive_infinity), do: 2_147_483_647
-  defp integer_field(value), do: value |> trunc() |> min(2_147_483_647) |> max(-2_147_483_648)
+  defverified integer_field(:negative_infinity), do: -2_147_483_648
+  defverified integer_field(:positive_infinity), do: 2_147_483_647
+
+  defverified integer_field(value),
+    do: value |> trunc() |> min(2_147_483_647) |> max(-2_147_483_648)
 
   defp valid_mktime(-1), do: error("invalid gmtime representation")
   defp valid_mktime(-2), do: error("mktime not supported on this platform")

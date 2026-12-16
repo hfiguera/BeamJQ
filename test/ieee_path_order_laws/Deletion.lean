@@ -143,7 +143,7 @@ private theorem wrapped_slice (first last : String) :
     Elixir.BeamJQ.PathOrder.«ordered_values?/1» values) = _
   let endKey := Term.bitstring ⟨#[101, 110, 100]⟩ 0 (by decide)
   let startKey := Term.bitstring ⟨#[115, 116, 97, 114, 116]⟩ 0 (by decide)
-  let entries := [(endKey, special last), (startKey, special first)]
+  let entries := [(startKey, special first), (endKey, special last)]
   have read : Elixir.BeamJQ.Object.«fields/1» (sliceKey (special first) (special last)) =
       .ok (.map entries) := by rfl
   rw [read, Lynx.Except.ok_bind, Erlang.maps.«values/1», Lynx.Except.ok_bind]
@@ -618,7 +618,7 @@ theorem deletes_two_unsorted_signed_aliases (depth : Nat) (left sibling right le
         simp [leftNegative, rightNegative, leftPositive, rightPositive, zero, one, paths, Term.list,
           «prepare/2», «prepare/3», «normalize_path/2», «normalize_keys/1», «selector/1», «integer_selector/1»,
           «is_list/1», «length/1», «=</2_integers», «>=/2_integers», «is_integer/1», Term.true, Term.false,
-          wrappedHalf, «insert/2», Elixir.Map.«get/3», Erlang.maps.«put/3», Term.getMapKeys] <;> rfl
+          wrappedHalf, «insert/2», Elixir.Map.«get/3», Erlang.maps.«put/3», Term.mapPut, Term.getMapKeys] <;> rfl
     have unordered : Elixir.BeamJQ.PathOrder.«ordered_values?/1» (paths batch) = .ok Term.false := by
       open Elixir.BeamJQ.PathOrder in
       cases_four_permutation batch using explicitPermutation <;>

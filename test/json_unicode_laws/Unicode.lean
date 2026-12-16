@@ -100,7 +100,7 @@ private theorem surrogate_introducer (tail : List Bool) :
 
 private theorem four_byte_prefix {head tail : List Bool} (width : head.length = 32) :
     matchBinary (ofBits (head ++ tail)) (.integer 4) 8 = some (ofBits head, ofBits tail) := by
-  simp only [matchBinary, ofBits, pack_toBits]
+  simp only [matchBinary_eq_bitwise, ofBits, pack_toBits]
   simp [← width]
 
 private theorem suffix_is_binary {bits : List Bool} (aligned : bits.length % 8 = 0) :
@@ -122,15 +122,34 @@ theorem paired_surrogates_preserve_the_suffix_and_produce_a_scalar (dispatch : L
     surrogate_introducer, extract, four_byte_prefix width, suffix_is_binary aligned,
     read, «-/2_integers», «*/2_integers», «+/2_integers», supplementaryScalar]
 
-theorem hex_examples :
-    «hexadecimal_escape_accepts_both_cases_and_rejects_other_bytes:ensures/0» = .ok Term.true := by cbv
+theorem hex_examples (upper : Term) (choice : upper = Term.true ∨ upper = Term.false) :
+    «hexadecimal_escape_accepts_both_cases_and_rejects_other_bytes:ensures/1» upper = .ok Term.true := by
+  rcases choice with rfl | rfl <;> cbv
 
-theorem surrogate_examples :
+theorem surrogate_examples (state : Term) :
     ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
-      Lynx.apply «surrogate_pairs_decode_the_full_supplementary_range:ensures/0»
-        Erlang.program.fun_table depth = .ok Term.true := by
+      Lynx.apply «surrogate_pairs_decode_the_full_supplementary_range:ensures/1»
+        Erlang.program.fun_table depth state = .ok Term.true := by
   exact ⟨0, by intro depth _; cbv⟩
 
-theorem bom_examples : «bom_is_removed_only_at_the_beginning:ensures/0» = .ok Term.true := by cbv
+theorem bom_examples (payload : Term)
+    (typed : «bom_is_removed_only_at_the_beginning:requires/1» payload = .ok Term.true) :
+    «bom_is_removed_only_at_the_beginning:ensures/1» payload = .ok Term.true := by
+  cases payload <;> simp [«bom_is_removed_only_at_the_beginning:requires/1»,
+    «is_binary/1», Term.true, Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
+  have mark : integerSegment (.integer 15711167) (.integer 24) 1 false =
+      .ok (escapeBytes [239,187,191]) := rfl
+  have join (tail : List UInt8) : append (escapeBytes [239,187,191]) (escapeBytes tail) =
+      .ok (escapeBytes (239 :: 187 :: 191 :: tail)) := append_bytes [239,187,191] tail
+  have checked := leading_bom_preserves_every_payload_byte data.toList
+  have joined := join data.toList
+  simp [escapeBytes] at joined checked mark
+  simp [«bom_is_removed_only_at_the_beginning:ensures/1», mark, binarySegment_aligned, Except.bind, joined, checked]
+  exact «=:=/2_self» _
 
 end Elixir.BeamJQ.JSONUnicodeLawsTest

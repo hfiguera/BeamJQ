@@ -247,20 +247,20 @@ theorem special_depth_order (name : String)
   unfold «order/2»
   rcases known with h | h | h <;> subst name <;> rfl
 
-theorem special_depth_order_law :
-    «depth_order_places_nan_and_negative_infinity_below_zero:ensures/0» = .ok Term.true := by
-  change (do
-    let nan ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "nan"))
-    let negative ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "negative_infinity"))
-    let positive ← Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "positive_infinity"))
-    «=:=/2» (.tuple #[nan, negative, positive]) (.tuple #[.atom "lt", .atom "lt", .atom "gt"])) = _
-  rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "nan")) = .ok (.atom "lt") from
-      special_depth_order _ (Or.inl rfl), Lynx.Except.ok_bind,
-    show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "negative_infinity")) = .ok (.atom "lt") from
-      special_depth_order _ (Or.inr (Or.inl rfl)), Lynx.Except.ok_bind,
-    show Elixir.BeamJQ.Flatten.«depth_order/1» (number (.atom "positive_infinity")) = .ok (.atom "gt") from
-      special_depth_order _ (Or.inr (Or.inr rfl)), Lynx.Except.ok_bind]
-  rfl
+theorem special_depth_order_law (special : Term)
+    (valid : special = .atom "nan" ∨ special = .atom "negative_infinity" ∨ special = .atom "positive_infinity") :
+    «depth_order_places_nan_and_negative_infinity_below_zero:ensures/1» special = .ok Term.true := by
+  unfold «depth_order_places_nan_and_negative_infinity_below_zero:ensures/1»
+  rcases valid with rfl | rfl | rfl
+  · rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (.tuple #[.atom "number", .atom "nan"]) = .ok (.atom "lt") from
+      special_depth_order _ (Or.inl rfl)]
+    rfl
+  · rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (.tuple #[.atom "number", .atom "negative_infinity"]) = .ok (.atom "lt") from
+      special_depth_order _ (Or.inr (Or.inl rfl))]
+    rfl
+  · rw [show Elixir.BeamJQ.Flatten.«depth_order/1» (.tuple #[.atom "number", .atom "positive_infinity"]) = .ok (.atom "gt") from
+      special_depth_order _ (Or.inr (Or.inr rfl))]
+    rfl
 
 def infiniteDepth : Term := number (.atom "positive_infinity")
 

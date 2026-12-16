@@ -130,7 +130,7 @@ theorem cached_decimal_span_law (size : Term)
       .ok (boundResult (.integer size)) := (special_bound _ _).2.2
   have slots : «slice_span/2» (.float zero) (.integer size) = .ok (.tuple #[.integer 0, .integer size]) := by
     have floors : zero.toRat.floor = 0 := by decide +kernel
-    simp [«slice_span/2», «floor/1», «ceil/1», floors, max_int, Int.max_eq_right nonnegative]
+    simp [«slice_span/2», «floor/1», «ceil/1», floors, Int.max_eq_right nonnegative]
   have range := resolves_range _ _ _ _ _ _ _ lower upper slots
   change (do
     let key ← «slice_key/2» left right
@@ -165,7 +165,7 @@ theorem long_decimal_overflow_span_law (size cache : Term)
     (overflow_endpoint_binary64 true cache) (overflow_endpoint_binary64 false cache)
   simp only [Binary64Bound.encode] at same
   have span : «slice_span/2» (.integer 0) (.integer size) = .ok (.tuple #[.integer 0, .integer size]) := by
-    simp [«slice_span/2», «floor/1», «ceil/1», max_int, Int.max_eq_right nonnegative]
+    simp [«slice_span/2», «floor/1», «ceil/1», Int.max_eq_right nonnegative]
   have clipped := resolves_range _ _ _ _ _ _ _
     (special_bound (.integer size) (.integer 0)).2.1 (special_bound (.integer size) (.integer size)).2.2 span
   change (do

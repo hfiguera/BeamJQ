@@ -92,11 +92,11 @@ theorem escape_substitutes_each_input_byte_once (entries : List (Nat × List UIn
   simpa using escape_scan entries bytes []
 
 def htmlEntries : List (Nat × List UInt8) :=
-  [(62, [38, 103, 116, 59]), (60, [38, 108, 116, 59]), (39, [38, 97, 112, 111, 115, 59]),
-    (38, [38, 97, 109, 112, 59]), (34, [38, 113, 117, 111, 116, 59])]
+  [(34, [38, 113, 117, 111, 116, 59]), (38, [38, 97, 109, 112, 59]),
+    (39, [38, 97, 112, 111, 115, 59]), (60, [38, 108, 116, 59]), (62, [38, 103, 116, 59])]
 
 def tsvEntries : List (Nat × List UInt8) :=
-  [(92, [92, 92]), (13, [92, 114]), (10, [92, 110]), (9, [92, 116])]
+  [(9, [92, 116]), (10, [92, 110]), (13, [92, 114]), (92, [92, 92])]
 
 theorem html_escapes_metacharacters_and_nul (bytes : List UInt8) :
     «run/2» (escapedBinary [104, 116, 109, 108]) (escapedBinary bytes) =
@@ -112,16 +112,25 @@ theorem tsv_escapes_separators_and_nul (bytes : List UInt8) :
   exact escape_substitutes_each_input_byte_once tsvEntries bytes
 
 set_option maxRecDepth 4096 in
-theorem escape_examples : «html_and_tsv_escape_bytes_without_reescaping_replacements:ensures/0» =
+theorem escape_examples (nul : Bool) : «html_and_tsv_escape_bytes_without_reescaping_replacements:ensures/1» (if nul then Term.true else Term.false) =
     .ok Term.true := by
-  unfold «html_and_tsv_escape_bytes_without_reescaping_replacements:ensures/0»
-  change (do
-    let html ← «run/2» (escapedBinary [104, 116, 109, 108])
-      (escapedBinary [195, 169, 60, 38, 62, 34, 39, 38, 97, 109, 112, 59, 0])
-    let tsv ← «quote_field/2» (escapedBinary [240, 159, 152, 128, 9, 10, 13, 92, 120, 0])
-      (escapedBinary [116, 115, 118])
-    «=:=/2» (.tuple #[html, tsv]) _) = _
-  simp only [html_escapes_metacharacters_and_nul, tsv_escapes_separators_and_nul, Lynx.Except.ok_bind]
-  rfl
+  unfold «html_and_tsv_escape_bytes_without_reescaping_replacements:ensures/1»
+  cases nul
+  · change (do
+      let html ← «run/2» (escapedBinary [104, 116, 109, 108])
+        (escapedBinary [195, 169, 60, 38, 62, 34, 39, 38, 97, 109, 112, 59])
+      let tsv ← «quote_field/2» (escapedBinary [240, 159, 152, 128, 9, 10, 13, 92, 120])
+        (escapedBinary [116, 115, 118])
+      «=:=/2» (.tuple #[html, tsv]) _) = _
+    simp only [html_escapes_metacharacters_and_nul, tsv_escapes_separators_and_nul, Lynx.Except.ok_bind]
+    rfl
+  · change (do
+      let html ← «run/2» (escapedBinary [104, 116, 109, 108])
+        (escapedBinary [195, 169, 60, 38, 62, 34, 39, 38, 97, 109, 112, 59, 0])
+      let tsv ← «quote_field/2» (escapedBinary [240, 159, 152, 128, 9, 10, 13, 92, 120, 0])
+        (escapedBinary [116, 115, 118])
+      «=:=/2» (.tuple #[html, tsv]) _) = _
+    simp only [html_escapes_metacharacters_and_nul, tsv_escapes_separators_and_nul, Lynx.Except.ok_bind]
+    rfl
 
 end Elixir.BeamJQ.FormatEscapeLawsTest

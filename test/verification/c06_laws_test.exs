@@ -5,13 +5,20 @@ defmodule BeamJQ.Verification.C06LawsTest do
   alias BeamJQ.Evaluator.Core
 
   laws "limit count entry decisions" do
-    law(limit_dispatches_by_count_order(),
-      expects:
-        {Core.limit_action(:gt), Core.limit_action(:eq), Core.limit_action(:lt)} ===
-          {:start_generator, :advance, {:error, "limit doesn't support negative count"}},
+    law(limit_dispatches_by_count_order(order),
+      requires: order in [:gt, :eq, :lt],
+      ensures:
+        Core.limit_action(order) ===
+          case order do
+            :gt -> :start_generator
+            :eq -> :advance
+            :lt -> {:error, "limit doesn't support negative count"}
+          end,
       proof: ~LEAN"""
-      simp [«limit_dispatches_by_count_order:ensures/0», Elixir.BeamJQ.Evaluator.Core.«limit_action/1», Erlang.erlang.«=:=/2»]
-      exact Lynx.Term.compareExact_self _
+      have choices : order = .atom "gt" ∨ order = .atom "eq" ∨ order = .atom "lt" := by
+        simp [«limit_dispatches_by_count_order:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl <;> cbv
       """
     )
   end

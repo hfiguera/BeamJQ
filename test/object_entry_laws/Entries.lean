@@ -44,7 +44,7 @@ theorem ordered_key_law (first second : Term) :
       Lynx.apply «keys_unsorted_follows_insertion_order:ensures/2» Erlang.program.fun_table depth
         first second = .ok Term.true := by
   refine ⟨0, fun depth _ => ?_⟩
-  let fields := Term.map [(key 97, second), (key 122, first)]
+  let fields := Term.map [(key 122, first), (key 97, second)]
   let entries := [(key 122, first), (key 97, second)]
   have loaded : ∀ entry ∈ entries, «map_get/2» entry.1 fields = .ok entry.2 := by
     intro entry member

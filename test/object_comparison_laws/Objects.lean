@@ -67,9 +67,9 @@ def eKey : Term := .bitstring ⟨#[195, 169]⟩ 0 (Term.Bitstring.valid_aligned 
 def oneField (key value : Term) : Term := .map [(key, value)]
 def orderedOneField (key value : Term) : Term :=
   .map [
-    (.atom "reverse_keys", .list [key]),
+    (.atom "__struct__", .atom "Elixir.BeamJQ.Object"),
     (.atom "fields", oneField key value),
-    (.atom "__struct__", .atom "Elixir.BeamJQ.Object")
+    (.atom "reverse_keys", .list [key])
   ]
 
 private theorem one_field_keys (key value : Term) :

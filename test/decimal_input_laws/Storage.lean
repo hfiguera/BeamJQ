@@ -45,8 +45,8 @@ theorem parsed_zero_clamps_scale_and_preserves_sign (exponent : Int) (negative :
       split
       · rename_i impossible _
         exact (zero (Term.integer.inj impossible)).elim
-      · simp [integer_min, integer_max, «signed_zero/1», zero, storedDecimal, decimalSign, Term.false, decimalBinary]
-    · simp [decimalSign, Term.true, clampedZeroExponent, integer_min, integer_max, «signed_zero/1», storedDecimal, decimalBinary]
+      · simp [«signed_zero/1», zero, storedDecimal, decimalSign, Term.false, decimalBinary]
+    · simp [decimalSign, Term.true, clampedZeroExponent, «signed_zero/1», storedDecimal, decimalBinary]
 
 theorem parser_rounding_with_no_retained_digits (first : UInt8) (rest : List UInt8) :
     «round_coefficient/2» (decimalBinary (first :: rest)) (.integer 0) =

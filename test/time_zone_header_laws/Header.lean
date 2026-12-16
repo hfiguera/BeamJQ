@@ -65,7 +65,7 @@ theorem match_magic_field (tail : List Bool) :
 
 theorem match_aligned_prefix (bytes : Nat) {head payload : List Bool} (sized : head.length = bytes * 8) :
     matchBinary (ofBits (head ++ payload)) (.integer bytes) 8 = some (ofBits head, ofBits payload) := by
-  simp only [matchBinary, ofBits, pack_toBits]
+  simp only [matchBinary_eq_bitwise, ofBits, pack_toBits]
   simp [← sized]
 
 theorem match_aligned_suffix {bits : List Bool} (aligned : bits.length % 8 = 0) :
@@ -95,7 +95,7 @@ theorem block_size_counts_every_section (counts : HeaderCounts) (width : Nat) :
   simp [«block_size/2», countsTerm, countBytes]
 
 theorem empty_header_law (dispatch : Lynx.Dispatcher) :
-    «empty_tzif_data_has_no_header:ensures/0» dispatch = .ok Term.true := by
-  rfl
+    «incomplete_tzif_magic_has_no_header:ensures/1» dispatch (.integer 0) = .ok Term.true := by
+  cbv
 
 end Elixir.BeamJQ.TimeZoneLawsTest

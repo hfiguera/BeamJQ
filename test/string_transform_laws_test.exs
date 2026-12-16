@@ -6,7 +6,7 @@ defmodule BeamJQ.StringTransformLawsTest do
 
   laws "literal trims, ASCII case, and interpolation lowering" do
     law(literal_trim_uses_one_binding_and_a_slice_at_the_requested_end(pattern, slot),
-      expects:
+      ensures:
         {Resolver.trim_string(:startswith, pattern, slot),
          Resolver.trim_string(:endswith, pattern, slot),
          Resolver.trim_string(:both, pattern, slot)} ===
@@ -21,7 +21,7 @@ defmodule BeamJQ.StringTransformLawsTest do
     )
 
     law(ascii_case_changes_only_the_inclusive_codepoint_range(first, last, offset),
-      expects:
+      ensures:
         Resolver.ascii_case_filter(first, last, offset) ===
           {:pipe, :explode,
            {:pipe,
@@ -39,7 +39,7 @@ defmodule BeamJQ.StringTransformLawsTest do
     )
 
     law(interpolation_formats_only_the_expression_and_appends_it(prefix, expression, formatter),
-      expects:
+      ensures:
         Compiler.interpolate_string(prefix, expression, formatter) ===
           {:binary, :add, prefix, {:pipe, expression, {:format, formatter}}},
       proof: ~LEAN"""

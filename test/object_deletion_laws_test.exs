@@ -75,7 +75,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(planner_matches_requested_prefixes(paths, query),
       requires: match?({:ok, _}, ObjectDeletion.prepare(paths, 10_000)),
-      expects:
+      ensures:
         case ObjectDeletion.prepare(paths, 10_000) do
           {:ok, plan} -> planned_relation(plan, query) === relation(paths, query)
           :fallback -> false
@@ -84,7 +84,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     )
 
     law(planner_defers_nonempty_paths_when_the_depth_budget_is_zero(key, remaining),
-      expects: ObjectDeletion.prepare([[key] | remaining], 0) === :fallback,
+      ensures: ObjectDeletion.prepare([[key] | remaining], 0) === :fallback,
       proof: ~LEAN"exact direct_depth_fallback_law key remaining"
     )
 
@@ -94,7 +94,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
           {:ok, _, _} -> probe(root, [key | rest]) === observed
           _other -> false
         end,
-      expects:
+      ensures:
         case ObjectDeletion.delete(root, plan) do
           {:ok, updated, _} ->
             case planned_relation(plan, [key | rest]) do
@@ -115,7 +115,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
           {{:ok, _, _}, {:ok, _}} -> mixed_probe(root, path) === observed
           _other -> false
         end,
-      expects:
+      ensures:
         case ObjectDeletion.delete(root, plan) do
           {:ok, updated, _} ->
             case remap(root, plan, path) do
@@ -133,7 +133,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       requires:
         length(items) === size and is_map(plan) and
           match?({:ok, {:array, _}, _}, ObjectDeletion.delete({:array, items}, plan)),
-      expects:
+      ensures:
         case ObjectDeletion.delete({:array, items}, plan) do
           {:ok, {:array, updated}, _} -> slots_match?(items, updated, plan, 0, -size)
           _other -> false
@@ -142,7 +142,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     )
 
     law(traversal_defers_conflicting_signed_aliases(item),
-      expects:
+      ensures:
         ObjectDeletion.delete({:array, [item]}, %{0 => :remove, -1 => :remove}) === :fallback,
       proof: ~LEAN"exact direct_alias_fallback_law item"
     )
@@ -155,7 +155,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     law(removes_requested(root, paths, key, rest),
       requires:
         object_deletion_succeeds?(root, paths) and relation(paths, [key | rest]) === :remove,
-      expects: probe_deleted(root, paths, [key | rest]) === :missing,
+      ensures: probe_deleted(root, paths, [key | rest]) === :missing,
       proof: ~LEAN"""
       exact removes_requested_law root paths key rest requires
       """
@@ -165,7 +165,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       requires:
         object_deletion_succeeds?(root, paths) and relation(paths, [key | rest]) === :keep and
           probe(root, [key | rest]) === observed,
-      expects: probe_deleted(root, paths, [key | rest]) === observed,
+      ensures: probe_deleted(root, paths, [key | rest]) === observed,
       proof: ~LEAN"""
       exact preserves_unrelated_law root paths key rest observed requires
       """
@@ -176,7 +176,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
         object_deletion_succeeds?(root, paths) and
           surviving_path?(root, paths, observed_path) and
           mixed_probe(root, observed_path) === observed,
-      expects: probe_survivor(root, paths, observed_path) === observed,
+      ensures: probe_survivor(root, paths, observed_path) === observed,
       proof: ~LEAN"""
       exact preserves_mixed_path_law root paths observed_path observed requires
       """
@@ -184,7 +184,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(uses_original_indices(items, paths, original_length),
       requires: length(items) === original_length and array_deletion_succeeds?(items, paths),
-      expects: original_indices?({:array, items}, paths),
+      ensures: original_indices?({:array, items}, paths),
       proof: ~LEAN"""
       exact uses_original_indices_law items paths original_length requires
       """
@@ -192,7 +192,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(keeps_slots_outside_slices(items, spans, size),
       requires: length(items) === size and span_list?(spans),
-      expects: ArrayDeletion.discard(items, spans) === slice_survivors(items, spans, 0),
+      ensures: ArrayDeletion.discard(items, spans) === slice_survivors(items, spans, 0),
       proof: ~LEAN"""
       exact slice_survivor_law items spans size requires
       """
@@ -200,7 +200,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(deletes_aliased_slot_once(items, spans, index, size),
       requires: length(items) === size and valid_alias?(index, size) and span_list?(spans),
-      expects:
+      ensures:
         discard_aliases(items, spans, index, size) ===
           slice_survivors(items, [{index, index + 1} | spans], 0),
       proof: ~LEAN"""
@@ -210,7 +210,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(keeps_alias_groups_distinct(index, size),
       requires: valid_alias?(index, size),
-      expects:
+      ensures:
         not Path.same_deletion_group?(index - size, index) and
           ArrayDeletion.position(index - size, size) === ArrayDeletion.position(index, size),
       proof: ~LEAN"""
@@ -220,7 +220,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(clips_integral_slice(items, first, last, size),
       requires: length(items) === size and is_integer(first) and is_integer(last),
-      expects:
+      ensures:
         discard_integral_slice(items, first, last, size) ===
           slice_survivors(items, [{relative_bound(first, size), relative_bound(last, size)}], 0),
       proof: ~LEAN"""
@@ -230,7 +230,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(sorts_unsigned_and_signed_paths(value),
       requires: is_integer(value),
-      expects:
+      ensures:
         PathOrder.sort([[0, value], {:array, [0]}, [1, value], [0], [-1, value]]) ===
           [[-1, value], {:array, [0]}, [0], [0, value], [1, value]],
       proof: ~LEAN"""
@@ -240,7 +240,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(sequential_nested_aliases(unrelated, first, second, third, suffix, size),
       requires: length(suffix) === size,
-      expects:
+      ensures:
         Path.delete_sorted({:array, [unrelated, {:array, [first, second, third | suffix]}]}, [
           [-1, 0],
           [0],
@@ -254,7 +254,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(unsorted_nested_aliases(unrelated, first, second, third, suffix, size),
       requires: length(suffix) === size,
-      expects:
+      ensures:
         Path.delete_mixed({:array, [unrelated, {:array, [first, second, third | suffix]}]}, [
           [1, 1],
           [0],
@@ -267,7 +267,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     )
 
     law(fractional_slice_traversal(first, second, third),
-      expects:
+      ensures:
         Path.delete_sorted(
           {:array, [first, second, third]},
           [[Path.slice_key(0.5, 1.5), 1]]
@@ -281,7 +281,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
       requires:
         is_float(start) and is_float(stop) and start < 0 and stop < 0 and
           3 + start === 0.5 and 3 + stop === 1.5,
-      expects:
+      ensures:
         Path.delete_sorted(
           {:array, [first, second, third]},
           [[Path.slice_key(start, stop), 1]]
@@ -292,7 +292,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
     )
 
     law(negative_fractional_fixture(first, second, third),
-      expects:
+      ensures:
         Path.delete_sorted(
           {:array, [first, second, third]},
           [[Path.slice_key(-2.5, -1.5), 1]]
@@ -304,7 +304,7 @@ defmodule BeamJQ.ObjectDeletionLawsTest do
 
     law(keeps_fractional_survivors(items, first, last, size),
       requires: length(items) === size and is_float(first) and is_float(last),
-      expects:
+      ensures:
         ArrayDeletion.discard(items, [ArrayDeletion.slice_span(first, last)]) ===
           fractional_survivors(items, first, last, 0),
       proof: ~LEAN"""

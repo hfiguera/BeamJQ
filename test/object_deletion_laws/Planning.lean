@@ -95,12 +95,12 @@ private theorem insert_effect (prior path updated query : Term)
     rw [map_get] at inserted
     simp only [Lynx.Except.ok_bind] at inserted
     obtain ⟨result, childInserted, returned⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp inserted
-    have shape : updated = .map ((key, result) :: entries) := by
+    have shape : updated = .map (Term.mapPut key result entries) := by
       simpa [Erlang.maps.«put/3»] using returned.symm
     subst updated
     cases query with
     | cons observed tail =>
-      rw [project_map_cons, project_map_cons, lookup_cons]
+      rw [project_map_cons, project_map_cons, lookup_put]
       by_cases same : Same observed key
       · rw [ite_eq_left same]
         simp only [Option.map_some, Option.getD_some]
@@ -118,7 +118,7 @@ private theorem insert_effect (prior path updated query : Term)
     | nil =>
       unfold project
       simp [relation, isPrefix, combine, below, keep]
-      cases entries <;> rfl
+      cases entries <;> simp [Term.mapPut] <;> split <;> simp
     | _ =>
       unfold project
       simp [relation, isPrefix, combine, keep]

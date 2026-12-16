@@ -37,7 +37,37 @@ mix dialyzer
 The second test command runs only the proofs. Each proof group starts a Lean
 process, so CI runs up to four groups at once with two Lean threads each.
 With an empty cache, a group can take longer than ExUnit's default minute.
-The five-minute timeout applies only to proof groups.
+The five-minute timeout applies only to proof groups. Set `LYNX_CACHE=0`
+to recheck every proof.
+
+Each nonconcurrent law ranges over inputs. Check the `requires` clause
+for its domain. For example, the [URI laws](../test/uri_format_laws_test.exs)
+verify encoding for arbitrary binaries and round trips for valid UTF-8.
+The [trim law](../test/value_laws_test.exs) checks all three directions
+on the empty string, combining the former leading and trailing trim checks.
+The [cyclic sort law](../test/ieee_path_order_laws_test.exs) verifies both
+the strict comparison cycle and its effect on sorting arbitrary payloads.
+The [stream counter law](../test/counter_laws_test.exs) uses Lynx’s bounded
+concurrency checker on a fixed sequence of atomic operations.
+
+Lynx checks that a function called from another module is exported.
+The [`defverified` macro](../lib/beam_jq/internal.ex) compiles the same
+function body as `def` under `MIX_ENV=test` and `defp` in other builds.
+This lets the laws call internal helpers directly while keeping them
+private in the published library.
+
+Several proofs need the abstract code for OTP’s `:lists`. If that module
+is stripped, `mix test` recompiles the installed `stdlib/src/lists.erl`
+with debug information. It checks the BEAM module checksum against the
+running `:lists` before starting a separate test VM with the rebuilt file.
+If the source is installed elsewhere, set `BEAMJQ_OTP_LISTS_SOURCE` to
+the path of the matching `lists.erl`. Missing or mismatched source fails
+the proof run. `mix test --exclude laws` works without this source.
+
+For repeated local duplication checks, run
+`mix ex_dna lib compat --max-clones 0 --cache`. ExDNA reuses the result
+when the sources are unchanged. CI runs the full scan. An analyzer crash
+fails the check so a skipped file cannot hide clones.
 
 ## Documentation and packaging
 
@@ -82,6 +112,8 @@ The builtin registry laws check the date aliases and both `paths` signatures. Th
 
 The pattern capture law checks any capture map and name. It lowers a present capture to the variable for its slot and an absent capture to a null literal. Pinned jq checks destructuring alternatives that fill absent variables with null. The full pattern compiler still reaches the `Enum.reduce/3` translation cycle in Lynx 0.2.0.
 
+The [UTF-8 offset proof](../test/boundary_laws/RegexEngine.lean) checks every in-range byte read. Starting anywhere in a binary, the scanner skips exactly the consecutive bytes in `0x80..0xBF` and stops at the first other byte or the end. This also covers malformed UTF-8.
+
 The regex laws verify that a global match advances by its byte length or by one byte for an empty match. A single match advances past the end of the subject. A separate law checks the rewrites for `\p{Word}` and `\P{Word}`. Pinned jq checks these rules with actual matches. The complete matcher depends on OTP's native regex engine and its diagnostic paths.
 
 The Bessel endpoint laws verify the `J` and `Y` branches at zero and positive infinity. At zero, `J` returns one for order zero and zero for every other integer order, and `Y` returns negative infinity. Both return zero at positive infinity. Pinned jq exercises the public Bessel filters at those endpoints. The general approximation reaches OTP's unsupported native math functions.
@@ -125,6 +157,10 @@ The compiler's `and` and `or` lowering is also verified. Each left-hand result d
 The binary operator frame and finite trace laws verify right-first evaluation. Each right result runs the left filter on the original input, and all of its left results pair with that right value before the next right result. Both filters share the same source cursor. The operator's arithmetic or comparison runs after the pairs are formed.
 
 ### Arithmetic and numeric predicates
+
+The [string repetition proof](../test/repetition_laws/Operators.lean) verifies the exact output bytes for any binary and any repeat count from zero through 2,147,483,647 when the product is below 2,147,483,639 bytes. It starts after numeric conversion and clamping.
+
+The [hypotenuse proof](../test/hypot_laws/Hypot.lean) checks the scale factor used by `hypot`. It follows the rounded square and addition into the binary64 square root. If the rounded sum is the square of a representable nonnegative value, the root has that value. This leaves ratio selection and final scaling outside the proof.
 
 The arithmetic laws check division by either signed zero, the signs of selected infinite and zero results, and NaN from indeterminate operations. For any finite binary64 operands, remainder truncates toward zero, saturates both operands to signed 64-bit integers, and rejects a divisor that becomes zero. It evaluates the signed integer remainder and uses Lynx's model of Erlang's float conversion for the result. Additional cases check saturation of both infinities and NaN propagation through remainder. The proof cuts off high-precision decimal rounding.
 
@@ -192,7 +228,7 @@ The bounded comparator agrees with recursive lexicographic comparison for finite
 
 The object comparison laws connect the production comparator to lexicographic comparison of the binary key lists returned by sorting, within its depth budget. A differing key decides the result before any value is read. For equal key lists, the field scan reads the matching fields in order and stops at the first non-equal comparison, including a depth error. The general law takes successful key extraction, sorting, and field comparison outcomes as inputs. The full production entry point is checked for singleton maps with different names and with arbitrary integer values under the same name. Shared-container equality still depends on the opaque `:erts_debug.same/2` operation.
 
-The sorted object `keys` laws connect production key extraction to `:lists.sort/1`. Every successful native sort of a finite key list returns a proper list ordered by the modeled Erlang comparator. The result is a permutation of the enumerated field names, including for arbitrarily many keys. The proofs cover both directions of the run splitters and every two-way and three-way merge pass. For binary names, the comparator uses UTF-8 byte order. The insertion-order law covers `keys_unsorted`.
+The sorted object `keys` laws connect production key extraction to the Lynx model of `:lists.sort/1`. The [sort tests](../test/object_laws_test.exs) also translate the installed OTP `:lists` code under a separate module name so the implementation proofs continue to check its splitters and merges. Every successful native sort of a finite key list returns a proper list ordered by the modeled Erlang comparator. The result is a permutation of the enumerated field names, including for arbitrarily many keys. The proofs cover both directions of the run splitters and every two-way and three-way merge pass. For binary names, the comparator uses UTF-8 byte order. The insertion-order law covers `keys_unsorted`.
 
 For any finite array, `keys` and `keys_unsorted` return each zero-based index in order, independently of the elements. The proof covers both raw lists and tagged arrays, including an empty array.
 
@@ -238,7 +274,7 @@ The [resolver laws](../test/resolver_scope_laws_test.exs) verify that an empty e
 
 The public option laws verify omitted compile and stream defaults, explicit environment and import settings, named and positional arguments, and stream overrides for the ambient time zone, `null_input`, and `on_error`. The mode laws cover every input value. A non-boolean `null_input` takes precedence over an invalid error mode, and the accepted error modes are `:raise` and `:emit`. The normalization proofs cover the direct return of defaults for an empty list and `Keyword.validate/2` for the other successful layouts. Lynx still encounters the `Enum.reduce/3` cycle in `Keyword.validate!/2` while translating rejected-key diagnostics. ExUnit checks those diagnostics at the public API, and pinned jq checks the observable equivalents of named arguments and synthetic-null input.
 
-Lynx 0.2.0 fails to translate the library's entry points even for the identity filter `.`. The public `BeamJQ.compile/2` probe encounters a cyclic call to `Enum.reduce/3` through `Keyword` and Elixir's inspection dependencies. The parser's OTP regex path also reaches the unsupported `:erlang.nif_error/1` placeholder. Passing a pre-resolved identity program to `BeamJQ.stream/3` hits that placeholder in OTP Unicode. Passing it directly to `BeamJQ.Evaluator.events/4` encounters a cyclic call to `Enumerable.reduce/3` while translating the generic input reader. The cursor laws exclude that reader.
+The identity filter `.` still encounters translation limits on Lynx 0.4.0. Translating `BeamJQ.compile/2` and `BeamJQ.Evaluator.events/4` reaches dependency cycles through `Enum.reduce/3`. Restricting enumerable implementations to lists and functions changes the cycle but does not resolve it. For `BeamJQ.stream/3`, the time-zone lookup reaches `:unicode.characters_to_list/2` even with a pre-resolved program. The cursor laws exclude the generic input reader.
 
 When testing a future Lynx release, retry these entry points with the identity filter in Lean-backed ExUnit laws.
 
@@ -252,7 +288,7 @@ These checks establish whether Lynx can translate each entry point. The full fil
 
 The time-zone laws verify that fixed UTC zones return a zero offset for every timestamp and that the transition scan selects the last reached record index for a decoded sequence of ordered transitions. At an exact transition timestamp, the scan selects the new period. The TZif header proof verifies that the production decoder reads all six unsigned counts in big-endian order and returns the untouched payload. The block selection law accounts for every section in the legacy byte count. It returns the four-byte transition block for legacy files and skips to the eight-byte transition block for versions 2, 3, and 4. The block reader proof verifies that the decoder splits the transition times, indices, records, and abbreviations at the declared sizes and reads the selected record. The record law decodes the signed offset and reads the abbreviation up to its first NUL. The raw data law connects these steps after file loading. It follows the decoded transition table to the record it selects for any integer timestamp. A legacy block with zero transitions reads its first record for every timestamp. Pinned jq checks the conversion at daylight-saving boundaries and with historical timestamps.
 
-The calendar field law proves that the `mktime` field helper truncates any finite binary64 value toward zero and clamps it to the signed 32-bit range. It also verifies the clamp for bare integers and both infinities. Pinned jq checks the complete `mktime` filter on fractional fields and both bounds. The live clock probe reaches the `Enum.reduce/3` translation cycle through `System`, and translating the calendar field extractor through `DateTime` reaches the unsupported `:erlang.atom_to_list/1`.
+The calendar field law proves that the `mktime` field helper truncates any finite binary64 value toward zero and clamps it to the signed 32-bit range. It also verifies the clamp for bare integers and both infinities. Pinned jq checks the complete `mktime` filter on fractional fields and both bounds. The earlier live clock probe reached an `Enum.reduce/3` translation cycle through `System`. Lynx 0.4.0 models the `:erlang.atom_to_list/1` call that blocked the previous `DateTime` probe. Full calendar extraction remains unproved.
 
 The time-format laws verify the century cutoff at `68` and `69` and conversion of every valid 12-hour clock value for `AM` and `PM`, including midnight and noon. Pinned jq checks these through `strptime`. Translation of the complete parsing and formatting paths still reaches OTP's native regex functions.
 
@@ -260,15 +296,15 @@ The time-format laws verify the century cutoff at `68` and `69` and conversion o
 
 The `ltrim`, `rtrim`, and `trim` proofs follow the production UTF-8 scanners for any finite sequence of Unicode scalars. They remove the maximal runs at the requested ends using jq's whitespace set. The trailing scan finds the boundary immediately after the last non-whitespace scalar, and the binary slice preserves the original bytes before that boundary. Pinned jq checks include combining marks, zero-width characters, and all-whitespace strings.
 
-Component translation probes exposed these additional boundaries in Lynx 0.2.0.
+These component proofs include observations from the original Lynx 0.2.0 probes.
 - Decimal normalization preserves the significant coefficient bytes, including trailing zeros, and represents an all-zero coefficient as `"0"`. The exponent proof removes leading zeros before checking its length. It proves the signed saturation shortcut for any exponent longer than ten significant digits and the clamp after integer decoding for shorter exponents. The finite decimal syntax proof covers optional ASCII signs, leading or trailing decimal points with at least one mantissa digit, and complete exponents across arbitrary binary inputs. The special-value proof verifies case-insensitive infinity and NaN recognition, preserves the infinity sign, and accepts only zero digits in a NaN payload. The component proof verifies that the native byte split chooses the first exponent marker, then combines the whole and fractional digits and adjusts the decoded exponent by the fractional byte count. The storage proof verifies zero exponent clamping and sign preservation. At the minimum exponent, the parser rounds up at a first discarded digit of five or higher when no digit is retained. The comparison and arithmetic proofs start from stored coefficients.
-- The JSON Unicode laws verify that the decoder removes a leading BOM without changing the payload. They cover four-byte hexadecimal escapes, including mixed case and invalid digits, and verify the arithmetic for a valid surrogate pair over the full supplementary Unicode range. An unpaired low surrogate yields U+FFFD and leaves the suffix intact. The full JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Cutting off the diagnostic conversion and regex calls exposed an unsupported `:erlang.atom_to_list/1` call. The full encoder still depends on native string escaping and recursive formatting.
+- The JSON Unicode laws verify that the decoder removes a leading BOM without changing the payload. They cover four-byte hexadecimal escapes, including mixed case and invalid digits, and verify the arithmetic for a valid surrogate pair over the full supplementary Unicode range. An unpaired low surrogate yields U+FFFD and leaves the suffix intact. The full JSON parser probe reaches the `Enum.reduce/3` cycle through diagnostic formatting. Lynx 0.4.0 models the `:erlang.atom_to_list/1` call seen in the earlier diagnostic probe. The full encoder still depends on native string escaping and recursive formatting.
 - The JSON encoder depth law proves that every value at a depth above 10,000 returns the depth marker before any encoding branch runs. Pinned jq checks `tojson` on both sides of that boundary. The public encoder and decoder probes both reach the `Enum.reduce/3` translation cycle. The depth proof cuts off the rendering branches that are unreachable past the bound.
 - The Base64 input law verifies that the decoder considers only the bytes before the first `=`, rejects any byte outside the standard alphabet, and reports a trailing byte when the valid prefix length is one modulo four. It checks all 256 entries of the alphabet lookup table and proves that the eight-byte scan and short tail accept exactly the same alphabet. The Base64 encoder probe exceeds Lean's recursion limit when compiling the generated encoding table, even at a recursion depth of 12,000. Elixir's `Base.decode64!/2` reaches the `Enum.reduce/3` translation cycle through `Access` and exception formatting. Pinned jq checks exercise both formatters.
 
 ## Object and path laws
 
-The evaluator's path result law accepts any result when tracking is off. Under active tracking, it checks exact term equality between the result and the expected value, independent of the path keys and mode. Pinned jq checks identity, a changed result, and a missing field through `path`. The law covers the local check in the evaluator. The public event loop still requires `:atomics.new/2`.
+The evaluator's path result law accepts any result when tracking is off. Under active tracking, it checks exact term equality between the result and the expected value, independent of the path keys and mode. Pinned jq checks identity, a changed result, and a missing field through `path`. The law covers the local check in the evaluator. A separate [counter law](../test/counter_laws_test.exs) uses the atomics model to check a sequence of two label allocations and two input reads, including the initial count and isolation from a second stream. This checks the counter operations independently of the event loop.
 
 The evaluator navigation laws verify that selectors record each step and that `getpath` appends its path to the tracked location. Computed keys and predicates run with a separate path and restore the saved path when they return. The provenance law compares locations after their common prefix. Distinct object keys or nonnegative array indices distinguish equal values reached from the same root. The evaluator uses normalized indices for that comparison and preserves the original selectors in `path` output.
 
@@ -296,6 +332,6 @@ For any finite prefix, selected span, and suffix, the slice laws verify that the
 
 ### Array search
 
-The `bsearch` proof connects the production bounded comparator to the binary-search loop for arbitrary finite tuples of supported keys when their comparisons agree with a common ranking. A hit is an in-bounds matching index. A miss encodes the insertion point as `-1 - index`, with all smaller keys before the point and all larger keys after it. A separate law verifies both cases for any bare integer target and single bare integer key. The proof starts after the array entries become a tuple because Lynx 0.2.0 cannot translate `:erlang.list_to_tuple/1`. The pinned jq checks exercise the full filter, including duplicate keys and nested keys.
+The `bsearch` proof connects the production bounded comparator to the binary-search loop for arbitrary finite tuples of supported keys when their comparisons agree with a common ranking. A hit is an in-bounds matching index. A miss encodes the insertion point as `-1 - index`, with all smaller keys before the point and all larger keys after it. A separate law verifies both cases for any bare integer target and single bare integer key. The [list conversion proof](../test/list_search_laws/Ordering.lean) shows that raw and tagged lists with fewer than 2²⁴ entries preserve successful tuple search results through `Ordering.search/2`. Additional laws exercise empty lists for any target, boolean hits, and a miss after null. The pinned jq checks exercise the full filter, including duplicate keys and nested keys.
 
 Array search verifies each candidate offset, including overlapping windows, and connects the production equality callback to that scan for finite lists of bare integers and wrapped binary64 values, including infinities and NaN. Bare integers compare exactly with each other. Mixed representations follow the numeric comparison rules above, and scalar NaN never matches. Nested element identity and decimal literals remain outside this proof. The `index` and `rindex` resolver laws select the first position or the first entry of the final one-position slice. Structural containment checks each requested object field and lets each requested array element match any container element, including an element already used for another match. The containment proofs assume the recursive comparison result, and the `inside` lowering swaps the container and pattern.

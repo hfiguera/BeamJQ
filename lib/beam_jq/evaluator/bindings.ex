@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.Bindings do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   def source_continuation(slot, body, current, continuation) do
     [{:binding_result, slot, body, current, :ordinary} | continuation]
   end
@@ -13,7 +15,7 @@ defmodule BeamJQ.Evaluator.Bindings do
     %{scope | functions: functions}
   end
 
-  defp bind_arguments([slot | params], [filter | arguments], functions, caller) do
+  defverified bind_arguments([slot | params], [filter | arguments], functions, caller) do
     bind_arguments(
       params,
       arguments,
@@ -22,7 +24,7 @@ defmodule BeamJQ.Evaluator.Bindings do
     )
   end
 
-  defp bind_arguments(_params, _arguments, functions, _caller), do: functions
+  defverified bind_arguments(_params, _arguments, functions, _caller), do: functions
 
   def pattern_attempt(item, [matcher, following | rest], slots, next) do
     {:try, {:pattern_match, matcher, slots, next},

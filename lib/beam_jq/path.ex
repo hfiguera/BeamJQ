@@ -1,6 +1,8 @@
 defmodule BeamJQ.Path do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Number, only: [is_numeric: 1]
 
   alias BeamJQ.{
@@ -115,11 +117,11 @@ defmodule BeamJQ.Path do
     with {:ok, paths} <- validate_paths(paths, []), do: traverse_deletion(root, paths)
   end
 
-  defp validate_path(path) when is_array(path), do: validate_depth(items(path))
-  defp validate_path(_path), do: error("Path must be specified as an array")
+  defverified validate_path(path) when is_array(path), do: validate_depth(items(path))
+  defverified validate_path(_path), do: error("Path must be specified as an array")
 
-  defp validate_depth(path) when length(path) <= @max_depth, do: {:ok, path}
-  defp validate_depth(_path), do: error("Path too deep")
+  defverified validate_depth(path) when length(path) <= @max_depth, do: {:ok, path}
+  defverified validate_depth(_path), do: error("Path too deep")
 
   defp validate_paths([], validated), do: {:ok, :lists.reverse(validated, [])}
 
@@ -243,7 +245,7 @@ defmodule BeamJQ.Path do
 
   defp check_write(_value, _key), do: :ok
 
-  defp write_index(key, size) do
+  defverified write_index(key, size) do
     case index(key) do
       :nan ->
         error("Cannot set array element at NaN index")
@@ -331,7 +333,7 @@ defmodule BeamJQ.Path do
     :error, :function_clause -> length(String.to_charlist(string))
   end
 
-  defp slice_range(size, key) do
+  defverified slice_range(size, key) do
     case Object.fields(key) do
       %{"start" => first, "end" => last} ->
         resolved =
@@ -350,9 +352,9 @@ defmodule BeamJQ.Path do
     end
   end
 
-  defp slice_bound(nil, _size, default), do: {:ok, default}
+  defverified slice_bound(nil, _size, default), do: {:ok, default}
 
-  defp slice_bound(number, size, default) when is_numeric(number) do
+  defverified slice_bound(number, size, default) when is_numeric(number) do
     bound =
       case Number.double(number) do
         :nan -> default
@@ -364,7 +366,7 @@ defmodule BeamJQ.Path do
     {:ok, bound}
   end
 
-  defp slice_bound(_value, _size, _default), do: :invalid
+  defverified slice_bound(_value, _size, _default), do: :invalid
 
   defp array_indexes(items, pattern, index, matches) do
     case Matching.indices(

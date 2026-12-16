@@ -1,6 +1,8 @@
 defmodule BeamJQ.Decimal do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.Number
 
   @max_adjusted_exponent 999_999_999
@@ -73,7 +75,7 @@ defmodule BeamJQ.Decimal do
 
   defp ascii_prefix(_source, _pattern), do: :error
 
-  defp decimal_source?(source) do
+  defverified decimal_source?(source) do
     {_, unsigned} = sign(source)
     unsigned |> mantissa_tail() |> valid_power?()
   end
@@ -118,7 +120,7 @@ defmodule BeamJQ.Decimal do
     {coefficient(whole <> fraction), exponent, negative?}
   end
 
-  defp parse_exponent(source) do
+  defverified parse_exponent(source) do
     {negative?, source} = sign(source)
     digits = drop_leading_zeros(source)
 
@@ -135,27 +137,27 @@ defmodule BeamJQ.Decimal do
   defp drop_leading_zeros(<<"0", rest::binary>>), do: drop_leading_zeros(rest)
   defp drop_leading_zeros(source), do: source
 
-  defp coefficient(digits) do
+  defverified coefficient(digits) do
     case drop_leading_zeros(digits) do
       "" -> "0"
       significant -> significant
     end
   end
 
-  defp parsed_decimal({"0", exponent, negative?}) do
+  defverified parsed_decimal({"0", exponent, negative?}) do
     store_zero(exponent, negative?)
   end
 
-  defp parsed_decimal({digits, exponent, negative?})
-       when exponent + byte_size(digits) - 1 > @max_adjusted_exponent,
-       do: infinity(negative?)
+  defverified parsed_decimal({digits, exponent, negative?})
+              when exponent + byte_size(digits) - 1 > @max_adjusted_exponent,
+              do: infinity(negative?)
 
-  defp parsed_decimal({digits, exponent, negative?}) when exponent < @min_exponent do
+  defverified parsed_decimal({digits, exponent, negative?}) when exponent < @min_exponent do
     keep = byte_size(digits) + exponent - @min_exponent
     parsed_decimal({round_coefficient(digits, keep), @min_exponent, negative?})
   end
 
-  defp parsed_decimal({digits, exponent, negative?}) do
+  defverified parsed_decimal({digits, exponent, negative?}) do
     {:decimal, digits, exponent, negative?, storage_value(digits, exponent, negative?)}
   end
 

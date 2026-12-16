@@ -105,7 +105,7 @@ private theorem replace_last (other old new : Term) :
   simp [«normalize_index/2», «position/2», Elixir.List.«replace_at/3»,
     «</2_integers», «>/2», «length/1», «+/2_integers», Term.true, Term.false, arrayList, array, okValue,
     «is_map/1», «is_list/1», «is_number/1», «==/2», Term.equal_eq_decide, upper]
-  simp [«=:=/2», «is_integer/1», Term.true, Term.false]
+  simp [«=:=/2», Term.false]
   rw [replace_inner]
   rfl
 
@@ -118,7 +118,7 @@ private theorem replace_second (other old new : Term) :
   simp [«normalize_index/2», «position/2», Elixir.List.«replace_at/3»,
     «</2_integers», «>/2», «length/1», Term.true, Term.false, arrayList, array, okValue,
     «is_map/1», «is_list/1», «is_number/1», «==/2», Term.equal_eq_decide, upper]
-  simp [«=:=/2», «is_integer/1», Term.true, Term.false]
+  simp [«=:=/2», Term.false]
   rw [replace_inner]
   rfl
 
@@ -253,7 +253,7 @@ theorem fractional_span_slots (first last : Term.FiniteFloat) :
       ∀ slot : Int, (start ≤ slot ∧ slot < stop) ↔
         (first.toRat < ((slot + 1 : Int) : Rat) ∧ (slot : Rat) < last.toRat) := by
   refine ⟨first.toRat.floor, max first.toRat.floor last.toRat.ceil, ?_, ?_⟩
-  · simp [«slice_span/2», «floor/1», «ceil/1», max_integer, spanTerm]
+  · simp [«slice_span/2», «floor/1», «ceil/1», spanTerm]
   · intro slot
     rw [← Rat.floor_lt_iff, ← Rat.lt_ceil_iff]
     omega

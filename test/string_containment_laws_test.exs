@@ -16,11 +16,18 @@ defmodule BeamJQ.StringContainmentLawsTest do
     cutoff(&Object.entries/1)
     cutoff(&Comparison.equal_bounded/2)
 
-    law(string_containment_matches_bytes(),
-      expects:
-        {Containment.check("éaé", "aé"), Containment.check("éaé", "éé"),
-         Containment.check("éaé", "")} === {{:ok, true}, {:ok, false}, {:ok, true}},
-      proof: ~LEAN"exact string_containment_law"
+    law(every_binary_contains_itself_and_the_empty_pattern(subject),
+      requires: is_binary(subject),
+      ensures:
+        Containment.check(subject, subject) === {:ok, true} and
+          Containment.check(subject, "") === {:ok, true},
+      proof: ~LEAN"exact containment_law subject requires"
     )
+  end
+
+  test "containment matches bytes in a multibyte subject" do
+    assert {Containment.check("éaé", "aé"), Containment.check("éaé", "éé"),
+            Containment.check("éaé", "")} ===
+             {{:ok, true}, {:ok, false}, {:ok, true}}
   end
 end

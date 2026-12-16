@@ -6,7 +6,7 @@ defmodule BeamJQ.GeneratorWrapperLawsTest do
 
   laws "generator and type-selection wrappers" do
     law(isempty_takes_false_from_the_first_result_or_true_on_exhaustion(generator),
-      expects:
+      ensures:
         Resolver.isempty_filter(generator) ===
           {:first, {:comma, [{:pipe, generator, {:literal, false}}, {:literal, true}]}},
       proof: ~LEAN"""
@@ -17,7 +17,7 @@ defmodule BeamJQ.GeneratorWrapperLawsTest do
 
     law(
       skip_binds_the_count_once_and_branches_before_reading(count_filter, count, generator, item),
-      expects:
+      ensures:
         case Resolver.skip_filter(count_filter, count, generator, item) do
           {:bind, slot, source, {:conditional, positive, _, other}} ->
             zero = {:literal, {:decimal, "0", 0, false, 0}}
@@ -37,7 +37,7 @@ defmodule BeamJQ.GeneratorWrapperLawsTest do
     )
 
     law(skip_counts_each_item_before_deciding_to_emit(count_filter, count, generator, item),
-      expects:
+      ensures:
         case Resolver.skip_filter(count_filter, count, generator, item) do
           {:bind, _, _, {:conditional, _, positive, _}} ->
             positive ===
@@ -55,7 +55,7 @@ defmodule BeamJQ.GeneratorWrapperLawsTest do
     )
 
     law(type_selectors_keep_the_original_value_on_a_match(type),
-      expects:
+      ensures:
         Resolver.type_selector_filter(type) ===
           {:conditional, {:binary, :eq, :type, {:literal, type}}, :identity, :empty},
       proof: ~LEAN"""

@@ -16,7 +16,7 @@ theorem selector_diagnostics (item field : Term) :
   simp [«forbidden_update_and_delete_diagnostics_use_the_operand_types:ensures/2»,
     «invalid_path_update/2», «invalid_path_delete/2», «invalid_deletion_path/1», Elixir.BeamJQ.Value.«type/1»,
     «is_number/1», «is_list/1», «is_tuple/1», «is_boolean/1», Lynx.Term.getMapKeys,
-    Lynx.Except.andAlso, Lynx.Except.orElse, «=:=/2», «iolist_to_binary/1», iodataBytes,
+    Lynx.Except.andAlso, Lynx.Except.orElse, «=:=/2», «iolist_to_binary/1», Lynx.Conversions.iodataBytes,
     Elixir.BeamJQ.RuntimeError.lynx_literal_jfheivro]
   exact Term.compareExact_self _
 

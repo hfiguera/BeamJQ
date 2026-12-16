@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Evaluator.Bindings, only: [restore_scope: 2]
   import BeamJQ.Number, only: [is_numeric: 1]
 
@@ -98,7 +100,7 @@ defmodule BeamJQ.Evaluator do
           source: {:unopened, values},
           pending: pending,
           filter: filter,
-          counters: :atomics.new(2, signed: false),
+          counters: new_counters(),
           time_zone: options[:time_zone],
           input_filename: options[:input_filename],
           callbacks: %{debug: options[:on_debug], stderr: options[:on_stderr]},
@@ -193,13 +195,13 @@ defmodule BeamJQ.Evaluator do
 
   defp evaluate(:new_label, _current, pipeline, state) do
     # Isolated collectors share the counter with the stream that created them.
-    number = :atomics.add_get(state.counters, 1, 1) - 1
+    number = next_label(state.counters)
     emit_changed(Object.put(%Object{}, "__jq", {:number, number}), pipeline, state)
   end
 
   defp evaluate(metadata, _current, pipeline, state)
        when metadata in [:input_filename, :input_line_number] do
-    count = :atomics.get(state.counters, 2)
+    count = input_count(state.counters)
     value = Core.input_metadata(metadata, state.input_filename, count, state.source)
     emit_changed(value, pipeline, state)
   end
@@ -1457,7 +1459,7 @@ defmodule BeamJQ.Evaluator do
   defp read_input(state, request) do
     case Input.next(state.source) do
       {:ok, value, source} ->
-        :atomics.add(state.counters, 2, 1)
+        count_input(state.counters)
         consume_input(request, value, source, state)
 
       :done ->
@@ -1494,8 +1496,17 @@ defmodule BeamJQ.Evaluator do
   defp end_input({:input, pipeline, eof}, state),
     do: handle_error(RuntimeError.from_value(eof), pipeline, state)
 
-  defp halt_status(code) when is_float(code) and code >= -2_147_483_648 and code < 2_147_483_648,
-    do: trunc(code)
+  # Isolated collectors share these two atomic slots with their parent stream.
+  @labels 1
+  @inputs 2
+  defverified new_counters(), do: :atomics.new(2, signed: false)
+  defverified next_label(counters), do: :atomics.add_get(counters, @labels, 1) - 1
+  defverified input_count(counters), do: :atomics.get(counters, @inputs)
+  defverified count_input(counters), do: :atomics.add(counters, @inputs, 1)
 
-  defp halt_status(_code), do: -2_147_483_648
+  defverified halt_status(code)
+              when is_float(code) and code >= -2_147_483_648 and code < 2_147_483_648,
+              do: trunc(code)
+
+  defverified halt_status(_code), do: -2_147_483_648
 end

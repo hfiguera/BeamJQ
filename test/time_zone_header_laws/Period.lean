@@ -79,7 +79,7 @@ theorem period_record_decodes_offset_and_name
     match_uint8_field, match_aligned_suffix tailAligned, size, Lynx.Except.ok_bind, «</2_integers»,
     ite_eq_left inBounds, Lynx.Except.tryWith_ok, Lynx.Except.pure_eq_ok, Lynx.Except.guard_ok, Term.true,
     «-/2_integers», subtract]
-  rw [← namePosition, List.append_assoc, part]
+  rw [← namePosition, List.append_assoc, part, Lynx.Except.ok_bind]
   change (Erlang.binary.«split/2» (nameBytes (label ++ 0 :: afterName)) (nameBytes [0]) >>= _) = _
   rw [parts, Lynx.Except.ok_bind]
   rfl

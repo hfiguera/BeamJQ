@@ -33,6 +33,6 @@ theorem field_clamp_law (value : Term)
     «is_float/1», Term.true, Term.false] at numeric
   all_goals
     simp [«calendar_fields_truncate_then_saturate:ensures/1», «integer_field/1», «trunc/1»,
-      min_int, max_int, clamp_piecewise, «=:=/2»]
+      clamp_piecewise, «=:=/2»]
 
 end Elixir.BeamJQ.TimeFieldLawsTest

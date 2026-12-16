@@ -10,7 +10,7 @@ defmodule BeamJQ.OrderRunsLawsTest do
     termination_suffix(&OrderRuns.collect/4, ~LEAN"partial_fixpoint")
 
     law(group_and_unique_keep_stable_order(first, second, third),
-      expects:
+      ensures:
         OrderRuns.collect(:group, [{:a, first}, {:a, second}, {:b, third}], &equal/2) ===
           [{:array, [first, second]}, {:array, [third]}] and
           OrderRuns.collect(:unique, [{:a, first}, {:a, second}, {:b, third}], &equal/2) === [

@@ -7,7 +7,7 @@ defmodule BeamJQ.TerminationLawsTest do
 
   laws "label lowering and terminal errors" do
     law(label_catches_only_its_own_binding(name, body),
-      expects:
+      ensures:
         Resolver.label_filter(name, body) ===
           {:bind, {:label, name}, :new_label,
            {:try, body,
@@ -20,7 +20,7 @@ defmodule BeamJQ.TerminationLawsTest do
     )
 
     law(break_raises_the_bound_label(name),
-      expects:
+      ensures:
         Resolver.break_filter(name) ===
           {:pipe, {:variable, {:label, name}}, {:invoke, "error", []}},
       proof: ~LEAN"""
@@ -30,7 +30,7 @@ defmodule BeamJQ.TerminationLawsTest do
     )
 
     law(halt_error_cuts_off_pending_work(status, message, payload, source, pending, scope),
-      expects:
+      ensures:
         case Core.stop_with_error(
                %RuntimeError{message: message, payload: {:value, payload}},
                status,
@@ -44,7 +44,7 @@ defmodule BeamJQ.TerminationLawsTest do
         end,
       proof: ~LEAN"""
       simp [«halt_error_cuts_off_pending_work:ensures/6», Elixir.BeamJQ.Evaluator.Core.«stop_with_error/3»,
-        Elixir.BeamJQ.Evaluator.Core.«stop/2», Erlang.erlang.«=:=/2», Lynx.Term.getMapKeys,
+        Elixir.BeamJQ.Evaluator.Core.«stop/2», Erlang.erlang.«=:=/2», Lynx.Term.getMapKeys, Lynx.Term.mapLookup, Lynx.Term.mapPut,
         Erlang.erlang.«is_map/1», Erlang.maps.«update/3»]
       """
     )

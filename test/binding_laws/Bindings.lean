@@ -15,23 +15,19 @@ def binding (value origin : Term) : Term := .tuple #[value, origin]
 
 private theorem stored_binding (entries : List (Term × Term)) (slot value origin : Term) :
     «store/4» (.map entries) slot value origin =
-      .ok (.map ((slot, binding value origin) :: entries)) := by
+      .ok (.map (Term.mapPut slot (binding value origin) entries)) := by
   rfl
 
 private theorem fetch_present (entries : List (Term × Term)) (slot value : Term)
     (present : Term.mapLookup entries slot = some value) :
     «fetch/2» (.map entries) slot = .ok value := by
-  unfold «fetch/2» «map_get/2»
-  unfold Term.mapLookup at present
-  generalize found : entries.find? (fun entry => Term.equalExact (Term.fuel slot entry.1) slot entry.1) =
-    result at present ⊢
-  cases result <;> simp_all
+  simp [«fetch/2», «map_get/2», present]
 
 theorem reads_bound_value (entries : List (Term × Term)) (slot value origin : Term) :
     («store/4» (.map entries) slot value origin >>= («fetch/2» · slot)) = .ok (binding value origin) := by
   rw [stored_binding, Lynx.Except.ok_bind]
   apply fetch_present
-  simp [Term.mapLookup]
+  simp
 
 theorem unrelated_binding_preserved (entries : List (Term × Term)) (slot other value origin saved : Term)
     (different : Term.equalExact (Term.fuel other slot) other slot = false)
@@ -39,7 +35,8 @@ theorem unrelated_binding_preserved (entries : List (Term × Term)) (slot other 
     («store/4» (.map entries) slot value origin >>= («fetch/2» · other)) = .ok saved := by
   rw [stored_binding, Lynx.Except.ok_bind]
   apply fetch_present
-  simpa only [Term.mapLookup, List.find?_cons, different, Bool.false_eq_true, ite_false] using present
+  simp [Term.equalExact_eq_decide] at different
+  simp [different, present]
 
 theorem reads_bound_value_law (variables slot value origin : Term)
     (required : «reads_bound_value:requires/4» variables slot value origin = .ok Term.true) :

@@ -11,19 +11,21 @@ defmodule BeamJQ.NumericPredicateLawsTest do
 
     law(finite_classification_matches_binary64_fields(value),
       requires: is_float(value),
-      expects:
+      ensures:
         Numeric.predicate(:normal, {:number, value}) === nonzero_exponent?(value) and
           Numeric.predicate(:infinite, {:number, value}) === false and
           Numeric.predicate(:nan, {:number, value}) === false,
       proof: ~LEAN"exact finite_classification_law _ requires"
     )
 
-    law(special_classifications_are_disjoint(),
-      expects:
-        classifications({:number, :nan}) === [false, false, true] and
-          classifications({:number, :negative_infinity}) === [false, true, false] and
-          classifications({:number, :positive_infinity}) === [false, true, false],
-      proof: ~LEAN"exact special_classifications_law"
+    law(special_classifications_are_disjoint(special),
+      requires: special in [:nan, :negative_infinity, :positive_infinity],
+      ensures: classifications({:number, special}) === [false, special != :nan, special == :nan],
+      proof: ~LEAN"""
+      apply special_classifications_law
+      simp [«special_classifications_are_disjoint:requires/1», Lynx.Term.true] at requires
+      grind
+      """
     )
   end
 

@@ -1,6 +1,8 @@
 defmodule BeamJQ.Gamma do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   @coefficients [
     676.520_368_121_885_1,
     -1259.139_216_722_402_8,
@@ -87,7 +89,7 @@ defmodule BeamJQ.Gamma do
   defp infinity(-1), do: :negative_infinity
   defp infinity(_sign), do: :positive_infinity
 
-  defp zero_pole(value) do
+  defverified zero_pole(value) do
     <<sign::1, _::63>> = <<value::float>>
     infinity(1 - 2 * sign)
   end

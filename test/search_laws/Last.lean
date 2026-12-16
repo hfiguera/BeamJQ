@@ -33,7 +33,7 @@ private theorem last_value_step (dispatch : Dispatcher) (advance value found cal
 private theorem last_halt_step (dispatch : Dispatcher) (advance output saved found caller : Term)
     (fields : List (Term × Term)) :
     «last_result/4» dispatch advance (halted (hasPath found fields)) (withState output saved) caller =
-      .ok (withState output (hasPath saved ((.atom "path", found) :: fields))) := by
+      .ok (withState output (hasPath saved fields)) := by
   unfold «last_result/4»
   rfl
 
@@ -95,7 +95,7 @@ theorem last_retains_final_value (dispatch : Dispatcher) (advance caller state :
     (dispatch.pure advance #[state] >>= fun event =>
       «last_result/4» dispatch advance event (withState previous.1 previous.2) caller) =
       let (output, saved) := lastObservation previous values
-      .ok (withState output (hasPath saved ((.atom "path", found) :: fields))) := by
+      .ok (withState output (hasPath saved fields)) := by
   induction trace generalizing previous with
   | halt observed =>
     rw [observed, Lynx.Except.ok_bind, last_halt_step]

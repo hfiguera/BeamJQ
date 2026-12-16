@@ -1,6 +1,8 @@
 defmodule BeamJQ.RuntimeError do
   @moduledoc "An error produced while evaluating a compiled filter."
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{JSON, Value}
 
   defexception [:message, :exit_status, payload: :message]
@@ -157,17 +159,17 @@ defmodule BeamJQ.RuntimeError do
     %__MODULE__{message: message}
   end
 
-  defp iteration_message(type, rendered),
+  defverified iteration_message(type, rendered),
     do: IO.iodata_to_binary(["Cannot iterate over ", type, " (", rendered, ")"])
 
-  defp path_message(:result, rendered),
+  defverified path_message(:result, rendered),
     do: IO.iodata_to_binary(["Invalid path expression with result ", rendered])
 
-  defp path_message(:iterate, rendered),
+  defverified path_message(:iterate, rendered),
     do:
       IO.iodata_to_binary(["Invalid path expression near attempt to iterate through ", rendered])
 
-  defp operands_message(left_type, left, right_type, right, description) do
+  defverified operands_message(left_type, left, right_type, right, description) do
     IO.iodata_to_binary([
       left_type,
       " (",
@@ -187,17 +189,17 @@ defmodule BeamJQ.RuntimeError do
     %__MODULE__{message: "Cannot index #{Value.type(value)} with #{key_kind} (#{display})"}
   end
 
-  defp truncate(encoded) when byte_size(encoded) <= 29, do: encoded
-  defp truncate(<<"\"", _::binary>> = encoded), do: delimited_preview(encoded, "...\"")
-  defp truncate(<<"{", _::binary>> = encoded), do: delimited_preview(encoded, "...}")
-  defp truncate(<<"[", _::binary>> = encoded), do: delimited_preview(encoded, "...]")
-  defp truncate(encoded), do: binary_part(encoded, 0, 26) <> "..."
+  defverified truncate(encoded) when byte_size(encoded) <= 29, do: encoded
+  defverified truncate(<<"\"", _::binary>> = encoded), do: delimited_preview(encoded, "...\"")
+  defverified truncate(<<"{", _::binary>> = encoded), do: delimited_preview(encoded, "...}")
+  defverified truncate(<<"[", _::binary>> = encoded), do: delimited_preview(encoded, "...]")
+  defverified truncate(encoded), do: binary_part(encoded, 0, 26) <> "..."
 
   defp delimited_preview(encoded, trailer), do: utf8_prefix(encoded, 25) <> trailer
 
   defp display(value), do: value |> JSON.encode() |> truncate()
 
-  defp utf8_prefix(encoded, budget) do
+  defverified utf8_prefix(encoded, budget) do
     suffix = utf8_suffix(encoded, budget)
     binary_part(encoded, 0, byte_size(encoded) - byte_size(suffix))
   end

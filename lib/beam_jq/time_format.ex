@@ -1,6 +1,8 @@
 defmodule BeamJQ.TimeFormat do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Time, TimeZone}
 
   @months ~w(January February March April May June July August September October November December)
@@ -106,7 +108,7 @@ defmodule BeamJQ.TimeFormat do
   defp pad(number, width, fill),
     do: number |> Integer.to_string() |> String.pad_leading(width, fill)
 
-  defp week_number(ordinal, offset), do: div(ordinal + 6 - offset, 7)
+  defverified week_number(ordinal, offset), do: div(ordinal + 6 - offset, 7)
 
   def parse(input, pattern, zone) do
     input = before_null(input)
@@ -281,7 +283,7 @@ defmodule BeamJQ.TimeFormat do
     week_fields(january, ordinal, :os.type())
   end
 
-  defp week_ordinal(first, week, offset), do: first + (week - 1) * 7 + offset
+  defverified week_ordinal(first, week, offset), do: first + (week - 1) * 7 + offset
 
   # The pinned jq-1.8.2 Linux amd64 binary emits month -1 for a weekday
   # before January 1. These observed day offsets are specific to that build.
@@ -304,16 +306,19 @@ defmodule BeamJQ.TimeFormat do
     end
   end
 
-  defp year(%{year: year}), do: year
-  defp year(%{century: century} = fields), do: century * 100 + Map.get(fields, :year_short, 0)
-  defp year(%{year_short: year}) when year < 69, do: 2000 + year
-  defp year(%{year_short: year}), do: 1900 + year
-  defp year(_fields), do: 1900
+  defverified year(%{year: year}), do: year
 
-  defp hour(%{hour12: hour, period: period}),
+  defverified year(%{century: century} = fields),
+    do: century * 100 + Map.get(fields, :year_short, 0)
+
+  defverified year(%{year_short: year}) when year < 69, do: 2000 + year
+  defverified year(%{year_short: year}), do: 1900 + year
+  defverified year(_fields), do: 1900
+
+  defverified hour(%{hour12: hour, period: period}),
     do: rem(hour, 12) + if(period == "PM", do: 12, else: 0)
 
-  defp hour(fields), do: Map.get(fields, :hour, Map.get(fields, :hour12, 0))
+  defverified hour(fields), do: Map.get(fields, :hour, Map.get(fields, :hour12, 0))
 
   defp with_zone([_, _, _, hour, minute, second, _, _] = parts, fields, iso_day, zone) do
     offset = offset(fields)

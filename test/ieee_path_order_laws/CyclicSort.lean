@@ -52,8 +52,8 @@ private theorem rounded_before_lower :
   key_order _ _ .lt (by concrete_order)
 
 theorem strict_key_cycle_law :
-    «rounded_numeric_keys_can_form_a_strict_comparison_cycle:ensures/0» = .ok Term.true := by
-  unfold «rounded_numeric_keys_can_form_a_strict_comparison_cycle:ensures/0» «cyclic_keys_compare_forward?/0» «cyclic_keys/0»
+    «cyclic_keys_compare_forward?/0» = .ok Term.true := by
+  unfold «cyclic_keys_compare_forward?/0» «cyclic_keys/0»
   change (do
     let a ← Elixir.BeamJQ.Comparison.«compare_bounded/2» (encodeKey lowerKey) (encodeKey higherKey)
     Lynx.Except.andAlso
@@ -92,6 +92,7 @@ theorem cyclic_sort_law (first second third : Term) :
     rw [«fmergel/4».eq_def]
     rfl
   unfold Lynx.apply «sort_by_with_cyclic_keys_follows_the_otp_sort:ensures/3»
+  rw [strict_key_cycle_law]
   change («order_by/3» d (.atom "sort") (.list [first, second, third])
     (.tuple #[.atom "array", .list [encodeKey roundedKey, encodeKey higherKey, encodeKey lowerKey]]) >>= _) = _
   rw [order_by_zips, «sort_entries/2»]

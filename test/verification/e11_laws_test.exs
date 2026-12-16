@@ -2,10 +2,9 @@ defmodule BeamJQ.Verification.E11LawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  @compile {:no_warn_undefined, {BeamJQ.Pattern, :field_source, 2}}
   laws "computed destructuring field input" do
     law(computed_pattern_key_runs_on_its_parent(parent, key),
-      expects:
+      ensures:
         BeamJQ.Pattern.field_source(parent, key) ===
           {:pipe, {:variable, parent}, {:index, :identity, key, false}},
       proof: ~LEAN"""

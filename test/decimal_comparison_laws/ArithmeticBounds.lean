@@ -10,6 +10,7 @@ import all Lynx.Modules.Erlang.erlang.Conversions
 namespace Elixir.BeamJQ.DecimalComparisonLawsTest
 
 open Lynx (Term)
+open Lynx.Conversions
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal Erlang.erlang
 
@@ -21,14 +22,7 @@ def roundedBytes : List UInt8 := [49] ++ List.replicate 14 48 ++ [49, 51]
 
 private theorem encode_decimal_bytes (n : Nat) (bytes : List UInt8) (digitsAgree : decimalBytes n = bytes) :
     «integer_to_binary/1» (.integer n) = .ok (coefficient bytes) := by
-  simp only [«integer_to_binary/1», String.toUTF8_eq_toByteArray, Int.toString_eq_repr,
-    Int.repr_eq_ite, Int.natCast_nonneg, ite_true, Int.toNat_natCast]
-  have same : n.repr.toByteArray = ⟨bytes.toArray⟩ := by
-    rw [repr_bytes, digitsAgree]
-    exact bytes_of_toList _ _ (by rw [toList_eq_data, List.toList_data_toByteArray])
-  have binary_eq (left right : ByteArray) (va : Valid left 0) (vb : Valid right 0) (h : left = right) :
-      Term.bitstring left 0 va = Term.bitstring right 0 vb := by subst right; rfl
-  exact congrArg Except.ok (binary_eq _ _ _ _ same)
+  simp [«integer_to_binary/1», signedRadix_decimal, digitsAgree, coefficient]
 
 theorem rounded_decimal_uses_shifted_exponent (exponent : Int) (negative : Bool) (cache : Term) :
     «arithmetic_value/1» (cachedDecimal sourceBytes exponent negative cache) =

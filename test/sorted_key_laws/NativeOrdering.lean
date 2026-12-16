@@ -8,7 +8,8 @@ public import Coverage
 namespace Elixir.BeamJQ.ObjectLawsTest
 
 open Lynx (Term Exception)
-open Erlang.erlang Erlang.lists
+open Erlang.erlang Erlang.beamjq_otp_lists
+open Erlang.lists («reverse/2»)
 
 set_option maxHeartbeats 450000
 
@@ -239,6 +240,10 @@ theorem object_keys_sort_and_preserve_field_names (object : Term) (entries : Lis
   obtain ⟨out, result, shape⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp evaluated
   simp [keyArray] at shape
   subst out
-  exact ordered_list before (fun _ _ _ => before_trans) sorted (native_sort_returns_order _ _ result)
+  simp only [Erlang.lists.«sort/1», Term.properList?_list, Except.ok.injEq] at result
+  have same := congrArg Term.properList? result
+  simp only [Term.properList?_list, Option.some.injEq] at same
+  rw [← same]
+  exact Term.ascending_sort _
 
 end Elixir.BeamJQ.ObjectLawsTest

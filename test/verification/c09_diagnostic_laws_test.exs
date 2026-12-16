@@ -4,18 +4,12 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
 
   alias BeamJQ.RuntimeError
 
-  @compile {:no_warn_undefined, {RuntimeError, :iteration_message, 2}}
-  @compile {:no_warn_undefined, {RuntimeError, :path_message, 2}}
-  @compile {:no_warn_undefined, {RuntimeError, :operands_message, 5}}
-  @compile {:no_warn_undefined, {RuntimeError, :truncate, 1}}
-  @compile {:no_warn_undefined, {RuntimeError, :utf8_prefix, 2}}
-
   laws "flatten diagnostic message assembly" do
     postlude("../c09_diagnostic_laws")
 
     law(iteration_message_preserves_type_and_preview(type, rendered),
       requires: is_binary(type) and is_binary(rendered),
-      expects:
+      ensures:
         RuntimeError.iteration_message(type, rendered) ===
           :erlang.iolist_to_binary(["Cannot iterate over ", type, " (", rendered, ")"]),
       proof: ~LEAN"exact iteration_message_law type rendered requires"
@@ -23,7 +17,7 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
 
     law(path_messages_preserve_the_preview(rendered),
       requires: is_binary(rendered),
-      expects:
+      ensures:
         {RuntimeError.path_message(:result, rendered),
          RuntimeError.path_message(:iterate, rendered)} ===
           {:erlang.iolist_to_binary(["Invalid path expression with result ", rendered]),
@@ -45,7 +39,7 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
       requires:
         is_binary(left_type) and is_binary(left) and is_binary(right_type) and is_binary(right) and
           is_binary(description),
-      expects:
+      ensures:
         RuntimeError.operands_message(left_type, left, right_type, right, description) ===
           :erlang.iolist_to_binary([
             left_type,
@@ -68,16 +62,27 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
 
     law(short_previews_keep_every_byte(encoded),
       requires: is_binary(encoded) and byte_size(encoded) <= 29,
-      expects: RuntimeError.truncate(encoded) === encoded,
+      ensures: RuntimeError.truncate(encoded) === encoded,
       proof: ~LEAN"exact short_previews_keep_every_byte_law encoded requires"
     )
 
-    law(utf8_preview_keeps_only_complete_scalars(),
-      expects:
-        {RuntimeError.utf8_prefix("aé🙂Z", 2), RuntimeError.utf8_prefix("aé🙂Z", 3),
-         RuntimeError.utf8_prefix("aé🙂Z", 5), RuntimeError.utf8_prefix("aé🙂Z", 7)} ===
-          {"a", "aé", "aé", "aé🙂"},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    law(utf8_preview_keeps_only_complete_scalars(budget),
+      requires: budget in [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      ensures:
+        RuntimeError.utf8_prefix("aé🙂Z", budget) ===
+          cond do
+            budget < 1 -> ""
+            budget < 3 -> "a"
+            budget < 7 -> "aé"
+            budget < 8 -> "aé🙂"
+            true -> "aé🙂Z"
+          end,
+      proof: ~LEAN"""
+      have choices : budget = .integer 0 ∨ budget = .integer 1 ∨ budget = .integer 2 ∨ budget = .integer 3 ∨ budget = .integer 4 ∨ budget = .integer 5 ∨ budget = .integer 6 ∨ budget = .integer 7 ∨ budget = .integer 8 := by
+        simp [«utf8_preview_keeps_only_complete_scalars:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
   end
 end

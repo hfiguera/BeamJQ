@@ -6,7 +6,7 @@ defmodule BeamJQ.SQLFilterLawsTest do
 
   laws "index, join, and stream membership lowering" do
     law(index_assigns_each_original_row_to_its_stringified_key(stream, key, slot),
-      expects:
+      ensures:
         Resolver.index_rows_filter(stream, key, slot) ===
           {:fold, stream, slot, {:literal, %Object{}},
            {:assignment, :assign,
@@ -26,7 +26,7 @@ defmodule BeamJQ.SQLFilterLawsTest do
         key,
         project
       ),
-      expects:
+      ensures:
         {Resolver.sql_join_filter(index, slot, stream, key, :collect),
          Resolver.sql_join_filter(index, slot, stream, key, :emit),
          Resolver.sql_join_filter(index, slot, stream, key, {:project, project})} ===
@@ -40,7 +40,7 @@ defmodule BeamJQ.SQLFilterLawsTest do
     )
 
     law(membership_quantifies_equality_results_in_order(source, target),
-      expects:
+      ensures:
         Resolver.membership_filter(source, target) ===
           {:quantify, true, {:binary, :eq, source, target}, :identity},
       proof: ~LEAN"""

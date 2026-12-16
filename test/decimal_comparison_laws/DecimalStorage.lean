@@ -9,6 +9,7 @@ import all Lynx.Term.FiniteFloat
 namespace Elixir.BeamJQ.DecimalComparisonLawsTest
 
 open Lynx (Term)
+open Lynx.Conversions
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal Erlang.erlang
 
@@ -18,21 +19,10 @@ def signTerm (negative : Bool) : Term := if negative then Term.true else Term.fa
 
 private theorem exponent_bytes (exponent : Int) :
     «integer_to_binary/1» (.integer exponent) = .ok (coefficient (intBytes exponent)) := by
-  have same : exponent.repr.toByteArray = ⟨(intBytes exponent).toArray⟩ := by
-    apply bytes_of_toList
-    rw [Int.repr_eq_ite]
-    by_cases negative : exponent < 0
-    · have abs : (-exponent).toNat = exponent.natAbs := by omega
-      simp only [show ¬0 ≤ exponent by omega, ite_false, String.toByteArray_append, repr_bytes,
-        abs, toList_eq_data, ByteArray.data_append, Array.toList_append, List.toList_data_toByteArray,
-        intBytes, negative, ite_true]
-      rfl
-    · simp only [show 0 ≤ exponent by omega, ite_true, repr_bytes, toList_eq_data,
-        List.toList_data_toByteArray, intBytes, negative, ite_false]
-  simp only [«integer_to_binary/1», String.toUTF8_eq_toByteArray, Int.toString_eq_repr]
-  have binary_eq (left right : ByteArray) (va : Valid left 0) (vb : Valid right 0) (h : left = right) :
-      Term.bitstring left 0 va = Term.bitstring right 0 vb := by subst right; rfl
-  exact congrArg Except.ok (binary_eq _ _ _ _ same)
+  simp only [«integer_to_binary/1», signedRadix_decimal, coefficient, intBytes]
+  split
+  · rfl
+  · simp [show exponent.natAbs = exponent.toNat by omega]
 
 private def signedBytes (negative : Bool) : List UInt8 := if negative then [45] else []
 

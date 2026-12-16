@@ -14,18 +14,9 @@ open Erlang.erlang
 theorem halt_clears_pending_law (current pipeline pending context source : Term) :
     «halt_clears_pending_and_stops_source:ensures/5» current pipeline pending context source =
       .ok Term.true := by
-  have updated : «stop/2» (.atom "halt")
-      (.map [(.atom "scope", context), (.atom "pending", pending), (.atom "source", source)]) =
-        .ok (.tuple #[Term.list [.atom "halt"], .map [(.atom "pending", .nil),
-          (.atom "source", .tuple #[.atom "stopped", source]), (.atom "scope", context),
-          (.atom "pending", pending), (.atom "source", source)]]) := rfl
-  unfold «halt_clears_pending_and_stops_source:ensures/5»
   have action : «step/5» (.atom "halt") current pipeline pending context = .ok (.atom "halt") := rfl
-  have observed : Term.getMapKeys [.atom "pending", .atom "scope", .atom "source"]
-      (.map [(.atom "pending", .nil), (.atom "source", .tuple #[.atom "stopped", source]),
-        (.atom "scope", context), (.atom "pending", pending), (.atom "source", source)]) =
-          [.nil, context, .tuple #[.atom "stopped", source]] := rfl
-  simp [action, updated, observed, «=:=/2»]
+  simp [«halt_clears_pending_and_stops_source:ensures/5», action, «stop/2», Erlang.maps.«update/3»,
+    «is_map/1», Term.mapPut, Term.mapLookup, Term.getMapKeys, «=:=/2», Term.true]
 
 inductive ControlEvent where
   | emit (value : Term)

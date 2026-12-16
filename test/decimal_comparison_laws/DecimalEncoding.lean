@@ -26,7 +26,7 @@ theorem coefficient_bytes (bytes : List UInt8) :
 theorem captures_prefix (before after : List UInt8) :
     matchBinary (coefficient (before ++ after)) (.integer before.length) 8 =
       some (coefficient before, coefficient after) := by
-  simp only [coefficient, matchBinary, toBits_append, Int.toNat_natCast]
+  simp only [coefficient, matchBinary_eq_bitwise, toBits_append, Int.toNat_natCast]
   have prefixBits : before.flatMap (fun b => (List.range 8).map fun i => b.toBitVec.getMsbD i) =
       toBits ⟨before.toArray⟩ 0 := by
     have empty : toBits ⟨([] : List UInt8).toArray⟩ 0 = [] := rfl

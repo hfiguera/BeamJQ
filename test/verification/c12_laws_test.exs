@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.C12LawsTest do
 
   laws "from_entries lowering preserves key alias and value presence rules" do
     law(entry_conversion_keeps_order_and_tests_value_presence(slot),
-      expects:
+      ensures:
         BeamJQ.Resolver.from_entries_filter(slot) ===
           {:pipe,
            {:array,

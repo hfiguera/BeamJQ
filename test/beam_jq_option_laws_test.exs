@@ -2,13 +2,6 @@ defmodule BeamJQ.OptionLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  @compile {:no_warn_undefined,
-            [
-              {BeamJQ, :compile_options!, 1},
-              {BeamJQ, :stream_options!, 2},
-              {BeamJQ, :stream_mode, 2}
-            ]}
-
   laws "public compile and stream option defaults" do
     postlude("beam_jq_option_laws")
     cutoff(&Keyword.validate!/2)
@@ -18,9 +11,10 @@ defmodule BeamJQ.OptionLawsTest do
     termination_suffix(&Keyword.find_key!/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Keyword.move_pairs!/2, ~LEAN"partial_fixpoint")
 
-    law(compiler_uses_defaults_for_omitted_options(),
-      expects:
-        BeamJQ.compile_options!([]) ===
+    law(implicit_and_explicit_compiler_defaults_agree(explicit),
+      requires: is_boolean(explicit),
+      ensures:
+        BeamJQ.compile_options!(if(explicit, do: [env: :system, allow_imports: true], else: [])) ===
           [
             module_paths: [],
             source_name: "<top-level>",
@@ -29,11 +23,16 @@ defmodule BeamJQ.OptionLawsTest do
             env: :system,
             allow_imports: true
           ],
-      proof: ~LEAN"cbv"
+      proof: ~LEAN"""
+      have choices : explicit = Lynx.Term.true ∨ explicit = Lynx.Term.false := by
+        unfold «implicit_and_explicit_compiler_defaults_agree:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> cbv
+      """
     )
 
     law(compiler_keeps_explicit_named_and_positional_arguments(named, positional),
-      expects:
+      ensures:
         BeamJQ.compile_options!(bindings: named, arguments: positional) ===
           [
             allow_imports: true,
@@ -46,22 +45,24 @@ defmodule BeamJQ.OptionLawsTest do
       proof: ~LEAN"exact compiler_argument_overrides named positional"
     )
 
-    law(compiler_accepts_empty_environment_and_disabled_imports(),
-      expects:
-        BeamJQ.compile_options!(env: %{}, allow_imports: false) ===
+    law(compiler_keeps_environment_and_import_overrides(env, imports),
+      ensures:
+        BeamJQ.compile_options!(env: env, allow_imports: imports) ===
           [
             module_paths: [],
             source_name: "<top-level>",
             bindings: %{},
             arguments: [],
-            env: %{},
-            allow_imports: false
+            env: env,
+            allow_imports: imports
           ],
-      proof: ~LEAN"cbv"
+      proof: ~LEAN"""
+      exact compiler_environment_overrides env imports
+      """
     )
 
     law(stream_defaults_take_the_supplied_ambient_zone(zone),
-      expects:
+      ensures:
         BeamJQ.stream_options!([], zone) ===
           [
             null_input: false,
@@ -75,7 +76,7 @@ defmodule BeamJQ.OptionLawsTest do
     )
 
     law(stream_explicit_zone_and_modes_override_defaults(ambient, zone, null_input, on_error),
-      expects:
+      ensures:
         BeamJQ.stream_options!(
           [time_zone: zone, null_input: null_input, on_error: on_error],
           ambient
@@ -92,7 +93,7 @@ defmodule BeamJQ.OptionLawsTest do
     )
 
     law(compiler_preserves_all_explicit_options(paths, source, named, positional, env, imports),
-      expects:
+      ensures:
         BeamJQ.compile_options!(
           source_name: source,
           arguments: positional,
@@ -112,7 +113,7 @@ defmodule BeamJQ.OptionLawsTest do
     )
 
     law(stream_preserves_all_explicit_options(zone, input, on_error, null_input, debug, stderr),
-      expects:
+      ensures:
         BeamJQ.stream_options!(
           [
             on_stderr: stderr,
@@ -141,13 +142,13 @@ defmodule BeamJQ.OptionLawsTest do
 
     law(invalid_null_input_takes_priority(null_input, on_error),
       requires: not is_boolean(null_input),
-      expects: BeamJQ.stream_mode(null_input, on_error) === :invalid_null_input,
+      ensures: BeamJQ.stream_mode(null_input, on_error) === :invalid_null_input,
       proof: ~LEAN"exact invalid_null_input_law null_input on_error requires"
     )
 
     law(accepted_modes_preserve_the_boolean_and_error_action(null_input),
       requires: is_boolean(null_input),
-      expects:
+      ensures:
         {BeamJQ.stream_mode(null_input, :raise), BeamJQ.stream_mode(null_input, :emit)} ===
           {{:ok, null_input, :raise}, {:ok, null_input, :emit}},
       proof: ~LEAN"exact accepted_modes_law null_input requires"
@@ -155,7 +156,7 @@ defmodule BeamJQ.OptionLawsTest do
 
     law(other_error_actions_are_rejected(null_input, on_error),
       requires: is_boolean(null_input) and on_error !== :raise and on_error !== :emit,
-      expects: BeamJQ.stream_mode(null_input, on_error) === :invalid_on_error,
+      ensures: BeamJQ.stream_mode(null_input, on_error) === :invalid_on_error,
       proof: ~LEAN"exact invalid_error_mode_law null_input on_error requires"
     )
   end
@@ -168,7 +169,7 @@ defmodule BeamJQ.OptionLawsTest do
     termination_suffix(&Keyword.move_pairs!/2, ~LEAN"partial_fixpoint")
 
     law(unknown_and_repeated_keys_are_rejected(first, second),
-      expects:
+      ensures:
         {Keyword.validate([unrecognized: first], null_input: false),
          Keyword.validate([null_input: first, null_input: second], null_input: false),
          Keyword.validate([null_input: first], null_input: false)} ===

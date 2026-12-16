@@ -1,6 +1,8 @@
 defmodule BeamJQ.Flatten do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Number, only: [is_numeric: 1]
 
   alias BeamJQ.{Number, Object, RuntimeError}
@@ -28,7 +30,7 @@ defmodule BeamJQ.Flatten do
   def depth_order(depth) when is_binary(depth) or is_list(depth) or is_map(depth), do: :gt
   def depth_order({:array, _items}), do: :gt
 
-  defp decrease(depth) do
+  defverified decrease(depth) do
     if depth_order(depth) == :eq do
       :leaf
     else

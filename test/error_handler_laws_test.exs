@@ -11,7 +11,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     termination_suffix(&ErrorHandler.pending_boundary/2, ~LEAN"partial_fixpoint")
 
     law(catch_retains_value(payload, message, exit_status),
-      expects:
+      ensures:
         RuntimeError.catch_value(%RuntimeError{
           message: message,
           payload: {:value, payload},
@@ -21,7 +21,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     )
 
     law(catch_uses_diagnostic(message, exit_status),
-      expects:
+      ensures:
         RuntimeError.catch_value(%RuntimeError{message: message, exit_status: exit_status}) ===
           message,
       proof: ~LEAN"exact catch_uses_diagnostic_law _ _"
@@ -29,7 +29,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
 
     law(
       installed_handler_receives_value(id, handler, pipeline, pending, context, payload, message),
-      expects:
+      ensures:
         case ErrorHandler.install(id, handler, pipeline, pending, context) do
           {active, jobs} ->
             ErrorHandler.route(
@@ -42,7 +42,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     )
 
     law(installed_handler_restores_context(id, handler, pipeline, pending, context),
-      expects:
+      ensures:
         case ErrorHandler.install(id, handler, pipeline, pending, context) do
           {active, jobs} -> ErrorHandler.unwind(active, jobs)
         end === {:caught, handler, pipeline, context, pending},
@@ -50,7 +50,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     )
 
     law(catches_inner_handler(id, handler, context, outer_id, outer_handler, remaining),
-      expects:
+      ensures:
         ErrorHandler.unwind(
           [:ordinary, {:handler_boundary, id}, {:handler_boundary, outer_id}],
           [
@@ -67,7 +67,7 @@ defmodule BeamJQ.ErrorHandlerLawsTest do
     )
 
     law(ignores_suspended_handler(id, handler, context, pending),
-      expects:
+      ensures:
         ErrorHandler.unwind([:ordinary], [{{:handler_boundary, id}, handler, context} | pending]) ===
           :uncaught,
       proof: ~LEAN"""
