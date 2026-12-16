@@ -20,7 +20,6 @@ defmodule BeamJQ.ArraySearchLawsTest do
   laws "binary search through list conversion" do
     postlude("list_search_laws")
     cutoff(&RuntimeError.invalid_type/2)
-    cutoff(&RuntimeError.comparison_too_deep/0)
     cutoff(&Comparison.compare_objects/4)
     cutoff(&Decimal.compare/2)
     cutoff(&Decimal.rounded_arithmetic_value/3)
