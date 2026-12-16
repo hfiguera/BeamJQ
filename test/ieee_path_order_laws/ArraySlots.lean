@@ -76,7 +76,7 @@ theorem reads_signed_alias (left right : List Term) (child : Term) (selector : I
     by_cases negative : selector < 0
     · have normalized := normalize_alias left right child selector alias
       have nonnegative : ¬ ((left.length : Int) < 0) := by omega
-      simp [«</2_integers», negative, Term.true, array_length]
+      simp [«</2_integers», negative, Term.true]
       change («normalize_index/2» (.integer selector) (.integer values.length) >>= _) = _
       rw [normalized, Lynx.Except.ok_bind]
       simp [«</2_integers», nonnegative, Term.false, values, at_prefix]

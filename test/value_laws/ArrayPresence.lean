@@ -150,7 +150,7 @@ theorem array_presence_law (items index : Term)
   rw [finite_array_presence]
   by_cases lower : -1 < value.toRat <;> by_cases upper : value.toRat < 2147483648 <;>
     simp [lower_index_bound, upper_index_bound, lower, upper, flag, present, indexWithinBounds,
-      proper_list_length, «trunc/1», truncatedFloat, «</2_integers», «=:=/2», Term.true, Term.false]
+      «trunc/1», truncatedFloat, «</2_integers», «=:=/2», Term.true, Term.false]
 
 theorem nonfinite_array_presence_law (items : Term)
     (required : «array_presence_rejects_nonfinite_indices:requires/1» items = .ok Term.true) :

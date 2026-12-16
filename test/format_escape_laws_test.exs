@@ -4,8 +4,6 @@ defmodule BeamJQ.FormatEscapeLawsTest do
 
   alias BeamJQ.{Format, JSON, RuntimeError}
 
-  @compile {:no_warn_undefined, {Format, :quote_field, 2}}
-
   laws "HTML and TSV byte escaping" do
     postlude("format_escape_laws")
     termination_suffix(&Format.escape/3, ~LEAN"partial_fixpoint")
@@ -20,21 +18,21 @@ defmodule BeamJQ.FormatEscapeLawsTest do
     cutoff(&String.Chars.to_string/1)
 
     law(html_and_tsv_escape_bytes_without_reescaping_replacements(),
-      expects:
+      ensures:
         {Format.run("html", "é<&>\"'&amp;\0"), Format.quote_field("😀\t\n\r\\x\0", "tsv")} ===
           {{:ok, "é&lt;&amp;&gt;&quot;&apos;&amp;amp;\\0"}, "😀\\t\\n\\r\\\\x\\0"},
       proof: ~LEAN"exact escape_examples"
     )
 
     law(csv_and_shell_quote_strings_and_escape_nul(),
-      expects:
+      ensures:
         {Format.quote_field("é\0\"'", "csv"), Format.quote_field("é\0\"'", "sh")} ===
           {"\"é\\0\"\"'\"", "'é\\0\"'\\'''"},
       proof: ~LEAN"exact quote_examples"
     )
 
     law(table_rows_keep_empty_fields_and_accept_both_array_representations(),
-      expects:
+      ensures:
         {Format.run("csv", [nil, "é\0", nil]), Format.run("csv", {:array, [nil, "é\0", nil]}),
          Format.run("tsv", [nil, "é\t", nil]), Format.run("sh", ["a", "", "c"])} ===
           {{:ok, ",\"é\\0\","}, {:ok, ",\"é\\0\","}, {:ok, "\té\\t\t"}, {:ok, "'a' '' 'c'"}},

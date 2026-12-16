@@ -6,7 +6,7 @@ defmodule BeamJQ.Verification.C05LawsTest do
 
   laws "stepped range direction dispatch" do
     law(step_direction_selects_the_range_stop_order(step),
-      expects:
+      ensures:
         {Core.range_mode(:gt, step), Core.range_mode(:lt, step), Core.range_mode(:eq, step)} ===
           {{:lt, step}, {:gt, step}, :advance},
       proof: ~LEAN"""

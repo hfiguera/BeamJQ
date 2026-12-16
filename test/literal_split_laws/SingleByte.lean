@@ -43,11 +43,31 @@ theorem split_reconstructs_subject (subject : List UInt8) (separator : UInt8) (n
       «split/2» (bytesTerm subject) (bytesTerm [separator]) = .ok (splitArray fields) ∧
       fields ≠ [] ∧ List.intercalate [separator] fields = subject ∧
       (∀ field ∈ fields, separator ∉ field) := by
-  let fields := Erlang.binary.separated separator subject
-  obtain ⟨existsFields, joins, bounded⟩ := Erlang.binary.separated_spec separator subject
-  refine ⟨fields, ?_, existsFields, joins, fun field member => (bounded field member).1⟩
+  have decomposition (bytes : List UInt8) :
+      ∃ head tail, List.intercalate [separator] (head :: tail) = bytes ∧
+        ∀ field ∈ head :: tail, separator ∉ field := by
+    induction bytes with
+    | nil => exact ⟨[], [], by simp, by simp⟩
+    | cons byte rest ih =>
+      obtain ⟨head, tail, joined, clean⟩ := ih
+      by_cases same : byte = separator
+      · subst byte
+        exact ⟨[], head :: tail, by simp [List.intercalate_cons_cons, joined], by
+          intro field member
+          rcases List.mem_cons.mp member with rfl | inside
+          · simp
+          · exact clean field inside⟩
+      · refine ⟨byte :: head, tail, ?_, ?_⟩
+        · rw [← joined]
+          cases tail <;> simp [List.intercalate_cons_cons]
+        · simp only [List.mem_cons, forall_eq_or_imp] at clean ⊢
+          exact ⟨by simp [Ne.symm same, clean.1], clean.2⟩
+  obtain ⟨head, tail, joins, clean⟩ := decomposition subject
+  let fields := head :: tail
+  have existsFields : fields ≠ [] := List.cons_ne_nil _ _
+  refine ⟨fields, ?_, existsFields, joins, clean⟩
   have recovers := split_joined_fields separator fields existsFields (by rwa [joins])
-    (fun field member => (bounded field member).1)
+    clean
   rwa [joins] at recovers
 
 theorem literal_split_law :

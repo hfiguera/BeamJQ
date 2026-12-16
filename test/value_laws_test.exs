@@ -21,23 +21,23 @@ defmodule BeamJQ.ValueLawsTest do
     termination_suffix(&Value.drop_codepoints/2, ~LEAN"partial_fixpoint")
 
     law(slices_complete_utf8_scalars(),
-      expects:
+      ensures:
         {Value.utf8_size("Aé\u0301🙂Z"), Value.utf8_slice("Aé\u0301🙂Z", 1, 4),
          Value.utf8_slice("Aé\u0301🙂Z", 2, 2)} === {5, "é\u0301🙂", ""},
       proof: ~LEAN"exact utf8_slice_example"
     )
 
     law(boolean_conversion_accepts_both_boolean_strings(),
-      expects: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}
+      ensures: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}
     )
 
     law(ltrim_preserves_the_empty_binary(),
-      expects: Value.trim(:left, "") === {:ok, ""},
+      ensures: Value.trim(:left, "") === {:ok, ""},
       proof: ~LEAN"exact leading_trim_law"
     )
 
     law(rtrim_and_trim_preserve_the_empty_binary(),
-      expects: {Value.trim(:right, ""), Value.trim(:both, "")} === {{:ok, ""}, {:ok, ""}},
+      ensures: {Value.trim(:right, ""), Value.trim(:both, "")} === {{:ok, ""}, {:ok, ""}},
       proof: ~LEAN"exact trailing_trim_law"
     )
 
@@ -45,29 +45,29 @@ defmodule BeamJQ.ValueLawsTest do
       requires:
         value !== "true" and value !== "false" and
           is_map(RuntimeError.invalid_type(value, "cannot be parsed as a boolean")),
-      expects:
+      ensures:
         Value.toboolean(value) ===
           {:error, RuntimeError.invalid_type(value, "cannot be parsed as a boolean")},
       proof: ~LEAN"exact invalid_boolean_conversion_law value requires"
     )
 
     law(null_has_no_fields_or_indices(key),
-      expects: Value.has(nil, key) === {:ok, false},
+      ensures: Value.has(nil, key) === {:ok, false},
       proof: ~LEAN"simp [«null_has_no_fields_or_indices:ensures/1», Elixir.BeamJQ.Value.«has/2»]"
     )
 
     law(join_text_leaves_strings_as_they_are(text),
       requires: is_binary(text),
-      expects: Value.join_value(text) === text,
+      ensures: Value.join_value(text) === text,
       proof: ~LEAN"exact join_converts_string_law text requires"
     )
 
     law(join_text_uses_empty_text_for_null(),
-      expects: Value.join_value(nil) === ""
+      ensures: Value.join_value(nil) === ""
     )
 
     law(join_text_keeps_tagged_arrays_for_addition(items),
-      expects: Value.join_value({:array, items}) === {:array, items},
+      ensures: Value.join_value({:array, items}) === {:array, items},
       proof: ~LEAN"""
       unfold «join_text_keeps_tagged_arrays_for_addition:ensures/1»
       let tagged := Lynx.Term.tuple #[.atom "array", items]
@@ -80,7 +80,7 @@ defmodule BeamJQ.ValueLawsTest do
       requires:
         is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
           (codepoint < 0xD800 or codepoint > 0xDFFF),
-      expects:
+      ensures:
         case Value.explode(<<codepoint::utf8>>) do
           {:ok, {:array, points}} ->
             Value.length(<<codepoint::utf8>>) === {:ok, {:number, Kernel.length(points)}}
@@ -90,19 +90,19 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(object_length_counts_stored_fields(fields, order),
       requires: is_map(fields),
-      expects:
+      ensures:
         Value.length(%Object{fields: fields, reverse_keys: order}) ===
           {:ok, {:number, map_size(fields)}},
       proof: ~LEAN"exact ordered_object_length_law fields order requires"
     )
 
     law(explode_accepts_the_empty_binary(),
-      expects: Value.explode("") === {:ok, {:array, []}},
+      ensures: Value.explode("") === {:ok, {:array, []}},
       proof: ~LEAN"exact explode_empty_law"
     )
 
     law(split_with_an_empty_separator_keeps_separate_unicode_scalars(),
-      expects:
+      ensures:
         {Value.split("éé💡", ""), Value.split("", "")} ===
           {{:ok, {:array, ["e", "́", "é", "💡"]}}, {:ok, {:array, []}}},
       proof: ~LEAN"cbv"
@@ -112,7 +112,7 @@ defmodule BeamJQ.ValueLawsTest do
       requires:
         is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
           (codepoint < 0xD800 or codepoint > 0xDFFF),
-      expects: Value.explode(<<codepoint::utf8>>) === {:ok, {:array, [{:number, codepoint}]}},
+      ensures: Value.explode(<<codepoint::utf8>>) === {:ok, {:array, [{:number, codepoint}]}},
       proof: ~LEAN"exact explode_scalar_law codepoint requires"
     )
 
@@ -120,7 +120,7 @@ defmodule BeamJQ.ValueLawsTest do
       requires:
         is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
           (codepoint < 0xD800 or codepoint > 0xDFFF),
-      expects:
+      ensures:
         (
           bytes = <<codepoint::utf8>>
           {:ok, codepoints} = Value.explode(bytes)
@@ -130,7 +130,7 @@ defmodule BeamJQ.ValueLawsTest do
     )
 
     law(implode_builds_ordered_utf8_chunks(),
-      expects:
+      ensures:
         Value.implode_chunks([
           {:number, 65.0},
           {:number, 233.9},
@@ -143,14 +143,14 @@ defmodule BeamJQ.ValueLawsTest do
     )
 
     law(implode_reports_the_first_invalid_value(later),
-      expects:
+      ensures:
         Value.implode_chunks([{:number, 65.0}, {:number, :nan}, later]) ===
           {:invalid, {:number, :nan}},
       proof: ~LEAN"exact implode_first_invalid_law later"
     )
 
     law(implode_joins_the_utf8_chunks_in_input_order(),
-      expects:
+      ensures:
         Value.implode(
           {:array,
            [
@@ -167,13 +167,13 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(binary_length_counts_bytes(text),
       requires: is_binary(text),
-      expects: Value.utf8bytelength(text) === {:ok, {:number, byte_size(text)}},
+      ensures: Value.utf8bytelength(text) === {:ok, {:number, byte_size(text)}},
       proof: ~LEAN"exact binary_byte_count_law text requires"
     )
 
     law(object_presence_checks_own_fields(fields, key, order),
       requires: is_map(fields) and is_binary(key),
-      expects:
+      ensures:
         Value.has(%Object{fields: fields, reverse_keys: order}, key) ===
           {:ok, is_map_key(fields, key)},
       proof: ~LEAN"exact ordered_object_has_law fields key order requires"
@@ -181,13 +181,13 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(plain_object_presence_checks_own_fields(fields, key),
       requires: is_map(fields) and not is_map_key(fields, :__struct__) and is_binary(key),
-      expects: Value.has(fields, key) === {:ok, is_map_key(fields, key)},
+      ensures: Value.has(fields, key) === {:ok, is_map_key(fields, key)},
       proof: ~LEAN"exact plain_object_has_law fields key requires"
     )
 
     law(array_presence_checks_the_truncated_index(items, index),
       requires: is_float(index) and is_integer(length(items)),
-      expects:
+      ensures:
         Value.has({:array, items}, {:number, index}) ===
           {:ok, index > -1 and index < 2_147_483_648 and trunc(index) < length(items)},
       proof: ~LEAN"exact array_presence_law items index requires"
@@ -195,7 +195,7 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(array_presence_rejects_nonfinite_indices(items),
       requires: is_integer(length(items)),
-      expects:
+      ensures:
         Value.has({:array, items}, {:number, :nan}) === {:ok, false} and
           Value.has({:array, items}, {:number, :positive_infinity}) === {:ok, false} and
           Value.has({:array, items}, {:number, :negative_infinity}) === {:ok, false},
@@ -204,14 +204,14 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(magnitude_of_finite_numbers(value),
       requires: is_number(value),
-      expects:
+      ensures:
         Number.absolute(value) === abs(value) and
           Number.absolute({:number, value}) === {:number, abs(value)},
       proof: ~LEAN"exact numeric_magnitude_law value requires"
     )
 
     law(magnitude_of_special_numbers(),
-      expects:
+      ensures:
         Number.absolute({:number, :negative_infinity}) === {:number, :positive_infinity} and
           Number.absolute({:number, :positive_infinity}) === {:number, :positive_infinity} and
           Number.absolute({:number, :nan}) === {:number, :nan},
@@ -220,7 +220,7 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(magnitude_clears_decimal_sign(digits, exponent, value),
       requires: is_binary(digits) and is_number(value),
-      expects:
+      ensures:
         elem(Number.absolute({:decimal, digits, exponent, true, value}), 3) === false and
           Number.absolute({:decimal, digits, exponent, false, value}) ===
             {:decimal, digits, exponent, false, value},
@@ -228,14 +228,14 @@ defmodule BeamJQ.ValueLawsTest do
     )
 
     law(classifies_atomic_values(),
-      expects:
+      ensures:
         Value.type(nil) === "null" and Value.type(false) === "boolean" and
           Value.type(true) === "boolean",
       proof: ~LEAN"rfl"
     )
 
     law(classifies_tagged_values(payload, token, sign, digits, exponent),
-      expects:
+      ensures:
         Value.type({:array, payload}) === "array" and Value.type({:number, payload}) === "number" and
           Value.type({:decimal, token, sign, digits, exponent}) === "number",
       proof: ~LEAN"rfl"
@@ -243,7 +243,7 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(classifies_builtin_values(value),
       requires: is_number(value) or is_binary(value) or is_list(value) or is_map(value),
-      expects:
+      ensures:
         Value.type(value) ===
           cond do
             is_number(value) -> "number"
@@ -256,7 +256,7 @@ defmodule BeamJQ.ValueLawsTest do
 
     law(array_length_counts_one_more(first, rest),
       requires: is_integer(length(rest)),
-      expects: Value.array_length([first | rest]) === {:ok, {:number, length(rest) + 1}},
+      ensures: Value.array_length([first | rest]) === {:ok, {:number, length(rest) + 1}},
       proof: ~LEAN"exact array_length_cons_law first rest requires"
     )
   end

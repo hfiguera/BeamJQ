@@ -9,7 +9,7 @@ namespace Elixir.BeamJQ.StringContainmentLawsTest
 
 open Lynx (Term)
 open Elixir.BeamJQ.Containment
-open Erlang.binary (find longest)
+open Lynx.Binary (find longest)
 open Erlang.erlang
 
 def bytesTerm (bytes : List UInt8) : Term :=
@@ -41,8 +41,8 @@ private theorem binary_match_result (subject pattern : List UInt8) (nonempty : p
   cases pattern with
   | nil => exact (nonempty rfl).elim
   | cons first rest =>
-    simp [Erlang.binary.«match/2», Erlang.binary.«match/3», Erlang.binary.patterns?,
-      Erlang.binary.bytes?, bytesTerm, Term.properList?]
+    simp [Erlang.binary.«match/2», Erlang.binary.«match/3», Lynx.Binary.patterns?,
+      Lynx.Binary.bytes?, Lynx.Binary.matchScope?, bytesTerm, Term.properList?]
     split <;> simp_all
 
 private def stringKind : Term := bytesTerm [115, 116, 114, 105, 110, 103]

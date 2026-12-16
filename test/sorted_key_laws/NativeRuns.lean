@@ -7,7 +7,8 @@ public import NativeMergeOrder
 namespace Elixir.BeamJQ.ObjectLawsTest
 
 open Lynx (Term Exception)
-open Erlang.erlang Erlang.lists
+open Erlang.erlang Erlang.beamjq_otp_lists
+open Erlang.lists («reverse/2»)
 
 set_option maxHeartbeats 1600000
 

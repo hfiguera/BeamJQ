@@ -10,14 +10,14 @@ defmodule BeamJQ.LiteralSplitLawsTest do
     cutoff(&String.codepoints/1)
 
     law(literal_split_keeps_empty_fields(),
-      expects:
+      ensures:
         {Value.split(":é::", ":"), Value.split("", ":")} ===
           {{:ok, {:array, ["", "é", "", ""]}}, {:ok, {:array, []}}},
       proof: ~LEAN"exact literal_split_law"
     )
 
     law(multibyte_split_consumes_each_leftmost_separator(),
-      expects:
+      ensures:
         {Value.split("aaaaa", "aa"), Value.split("éaéé", "é"), Value.split("", "é")} ===
           {{:ok, {:array, ["", "", "a"]}}, {:ok, {:array, ["", "a", "", ""]}},
            {:ok, {:array, []}}},

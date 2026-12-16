@@ -113,7 +113,7 @@ theorem uses_original_indices_law (items paths originalLength : Term)
       have checked := align.check
       unfold taggedPath at dispatch
       simp [«uses_original_indices:ensures/3», «original_indices?/2», preparation,
-        dispatch, deleted, length_list, «-/1», checked]
+        dispatch, deleted, «-/1», checked]
     · simp at eligible
   · simp at eligible
 

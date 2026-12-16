@@ -47,7 +47,7 @@ termination_by sizeOf input
 
 private theorem mark_step (entries : Entries) (first last : Int) (inside : first < last) :
     «mark/3» (.map entries) (.integer first) (.integer last) =
-      «mark/3» (.map ((.integer first, Term.true) :: entries)) (.integer (first + 1)) (.integer last) := by
+      «mark/3» (.map (Term.mapPut (.integer first) Term.true entries)) (.integer (first + 1)) (.integer last) := by
   conv => lhs; unfold «mark/3»
   simp [«</2_integers», inside, Term.true, Erlang.maps.«put/3», «+/2_integers»]
 
@@ -62,9 +62,9 @@ private theorem mark_spec (entries : Entries) (first last : Int) :
         if first ≤ position ∧ position < last then some Term.true else lookup entries (.integer position) := by
   by_cases nonempty : first < last
   · rw [mark_step _ _ _ nonempty]
-    obtain ⟨marked, computed, queries⟩ := mark_spec ((.integer first, Term.true) :: entries) (first + 1) last
+    obtain ⟨marked, computed, queries⟩ := mark_spec (Term.mapPut (.integer first) Term.true entries) (first + 1) last
     refine ⟨marked, computed, fun position => ?_⟩
-    rw [queries, lookup_cons]
+    rw [queries, lookup_put]
     by_cases equal : position = first
     · subst position
       simp [nonempty]
@@ -228,7 +228,7 @@ private theorem clip_integer (size bound : Int) :
     «clip_bound/2» (.integer bound) (.integer size) = .ok (.integer (clamp size (relative size bound))) := by
   unfold «clip_bound/2» «position/2»
   by_cases negative : bound < 0 <;>
-    simp [clamp, relative, negative, «</2_integers», «+/2_integers», max_integer, min_integer, Term.true, Term.false]
+    simp [clamp, relative, negative, «</2_integers», «+/2_integers», Term.true, Term.false]
 
 private theorem reference_bound (size bound : Int) :
     «relative_bound/2» (.integer bound) (.integer size) = .ok (.integer (relative size bound)) := by

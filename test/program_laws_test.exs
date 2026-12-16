@@ -7,7 +7,7 @@ defmodule BeamJQ.ProgramLawsTest do
 
   laws "compiled program representation and core dispatch" do
     law(successful_resolution_stores_the_exact_filter(filter),
-      expects: Program.from_resolution({:ok, filter}) === {:ok, %Program{filter: filter}},
+      ensures: Program.from_resolution({:ok, filter}) === {:ok, %Program{filter: filter}},
       proof: ~LEAN"""
       simp [«successful_resolution_stores_the_exact_filter:ensures/1»,
         Elixir.BeamJQ.Program.«from_resolution/1», Erlang.erlang.«=:=/2»]
@@ -15,7 +15,7 @@ defmodule BeamJQ.ProgramLawsTest do
     )
 
     law(evaluator_filter_extraction_round_trips_resolution(filter),
-      expects:
+      ensures:
         case Program.from_resolution({:ok, filter}) do
           {:ok, program} -> Program.filter(program) === filter
         end,
@@ -27,7 +27,7 @@ defmodule BeamJQ.ProgramLawsTest do
     )
 
     law(failed_resolution_preserves_its_error(reason),
-      expects: Program.from_resolution({:error, reason}) === {:error, reason},
+      ensures: Program.from_resolution({:error, reason}) === {:error, reason},
       proof: ~LEAN"""
       simp [«failed_resolution_preserves_its_error:ensures/1»,
         Elixir.BeamJQ.Program.«from_resolution/1», Erlang.erlang.«=:=/2»]
@@ -42,7 +42,7 @@ defmodule BeamJQ.ProgramLawsTest do
         pending,
         context
       ),
-      expects:
+      ensures:
         {resolved_step(:identity, current, pipeline, pending, context),
          resolved_step(:empty, current, pipeline, pending, context),
          resolved_step({:literal, value}, current, pipeline, pending, context)} ===

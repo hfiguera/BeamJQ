@@ -1,13 +1,14 @@
 module
 
-public import Erlang.lists
+public import Erlang.beamjq_otp_lists
 
 @[expose] public section
 
 namespace Elixir.BeamJQ.ObjectLawsTest
 
 open Lynx (Term)
-open Erlang.lists
+open Erlang.beamjq_otp_lists
+open Erlang.lists («reverse/2»)
 
 set_option maxHeartbeats 1200000
 

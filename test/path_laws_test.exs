@@ -6,8 +6,6 @@ defmodule BeamJQ.PathLawsTest do
   alias BeamJQ.{Decimal, Number, Object, Path, RuntimeError}
   alias BeamJQ.Evaluator.{Assignment, PublicArray}
 
-  @compile {:no_warn_undefined, {PublicArray, :update, 4}}
-
   laws "object and array paths" do
     postlude("path_laws")
 
@@ -37,14 +35,14 @@ defmodule BeamJQ.PathLawsTest do
 
     law(reads_back(root, path, value),
       requires: valid_path?(root, path) and within_path_limit?(path),
-      expects: read_back(root, path, value) === {:ok, value},
+      ensures: read_back(root, path, value) === {:ok, value},
       proof: ~LEAN"""
       exact read_back_law root path value requires
       """
     )
 
     law(object_access_distinguishes_present_values_from_missing_keys(value),
-      expects:
+      ensures:
         {Path.access(%{"a" => value}, "a"), Path.access(%{"a" => value}, "b"),
          Path.access(nil, "a")} ===
           {{:ok, value}, {:ok, nil}, {:ok, nil}},
@@ -66,7 +64,7 @@ defmodule BeamJQ.PathLawsTest do
 
     law(projected_field_matches_path_write(root, key),
       requires: is_binary(key) and valid_path?(root, [key]),
-      expects:
+      ensures:
         case Path.access(root, key) do
           {:ok, value} ->
             Path.update_field(root, key, &wrap_field/1) ===
@@ -76,7 +74,7 @@ defmodule BeamJQ.PathLawsTest do
     )
 
     law(public_field_edit_converts_the_replacement(value, sibling),
-      expects:
+      ensures:
         case PublicArray.update(
                %{"a" => value, "b" => sibling},
                "a",
@@ -89,14 +87,14 @@ defmodule BeamJQ.PathLawsTest do
       refine ⟨0, fun depth _ => ?_⟩
       let a := Lynx.Term.bitstring ⟨#[97]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
       let b := Lynx.Term.bitstring ⟨#[98]⟩ 0 (Lynx.Term.Bitstring.valid_aligned _)
-      let fields := [(b, sibling), (a, value)]
+      let fields := [(a, value), (b, sibling)]
       have read : Elixir.BeamJQ.Path.«access/2» (.map fields) a =
           .ok (.tuple #[.atom "ok", value]) := by
         rw [Elixir.BeamJQ.Path.«access/2»]
         · rfl
         · simp
-      have replaced : Lynx.Term.getMapKeys [a] (.map ((a, .list [value]) :: fields)) = [.list [value]] := rfl
-      have untouched : Lynx.Term.getMapKeys [b] (.map ((a, .list [value]) :: fields)) = [sibling] := rfl
+      have replaced : Lynx.Term.getMapKeys [a] (.map (Lynx.Term.mapPut a (.list [value]) fields)) = [.list [value]] := rfl
+      have untouched : Lynx.Term.getMapKeys [b] (.map (Lynx.Term.mapPut a (.list [value]) fields)) = [sibling] := rfl
       dsimp only [fields, a, b] at read replaced untouched
       unfold Lynx.apply «public_field_edit_converts_the_replacement:ensures/2»
       simp [Elixir.BeamJQ.Evaluator.PublicArray.«update/4», read, «wrap_field/1», «unwrap_array/1»,
@@ -107,7 +105,7 @@ defmodule BeamJQ.PathLawsTest do
     law(
       update_assignment_reaches_the_production_path_writer(root, path, value, deletions, source),
       requires: valid_path?(root, path) and within_path_limit?(path),
-      expects:
+      ensures:
         updated_path(root, {:array, path}, value, deletions, source) ===
           {{:ok, value}, deletions, source},
       proof: ~LEAN"exact actual_update_write_law root path value deletions source requires"
@@ -122,7 +120,7 @@ defmodule BeamJQ.PathLawsTest do
         value,
         source
       ),
-      expects:
+      ensures:
         Assignment.apply_paths(
           %{source: {[[0], [2], [-4]], source}},
           {:array, [first, second, third, fourth]},
@@ -142,7 +140,7 @@ defmodule BeamJQ.PathLawsTest do
         value,
         source
       ),
-      expects:
+      ensures:
         Assignment.apply_paths(
           %{source: {[{[0], :halt}, {[1], [{:value, value}]}, {[-2], :current}], source}},
           {:array, [first, second, third]},
@@ -158,7 +156,7 @@ defmodule BeamJQ.PathLawsTest do
       requires:
         valid_sibling_paths?(root, common_path ++ [key | rest], common_path ++ [sibling]) and
           sibling_path?(root, common_path, key, sibling),
-      expects:
+      ensures:
         preserves_field?(root, common_path ++ [key | rest], common_path ++ [sibling], value),
       proof: ~LEAN"""
       exact preserves_sibling_law root common_path key rest sibling value requires

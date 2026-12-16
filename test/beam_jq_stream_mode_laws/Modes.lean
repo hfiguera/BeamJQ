@@ -1,14 +1,14 @@
 module
 
 public import Elixir.BeamJQ.OptionLawsTest
-public import Elixir.BeamJQ
+public import Elixir.BeamJQ.Options
 
 @[expose] public section
 
 namespace Elixir.BeamJQ.OptionLawsTest
 
 open Lynx (Term)
-open Elixir.BeamJQ Erlang.erlang
+open Elixir.BeamJQ.Options Erlang.erlang
 
 private theorem boolean_values (input : Term) (valid : «is_boolean/1» input = .ok Term.true) :
     input = Term.true ∨ input = Term.false := by

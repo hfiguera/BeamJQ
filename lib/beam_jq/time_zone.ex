@@ -13,7 +13,7 @@ defmodule BeamJQ.TimeZone do
     end
   end
 
-  defp period_from_data(data, timestamp) do
+  def period_from_data(data, timestamp) do
     case time_block(data) do
       {:ok, block, width} -> read_period(block, width, timestamp)
       :error -> @utc
@@ -25,7 +25,7 @@ defmodule BeamJQ.TimeZone do
   defp zone_path(<<"/", _::binary>> = path), do: path
   defp zone_path(zone), do: Path.join("/usr/share/zoneinfo", zone)
 
-  defp time_block(<<"TZif", version, _::binary>> = data) when version in [?2, ?3, ?4] do
+  def time_block(<<"TZif", version, _::binary>> = data) when version in [?2, ?3, ?4] do
     with {:ok, {counts, rest}} <- header(data),
          skip = block_size(counts, 4),
          <<_::binary-size(^skip), next::binary>> <- rest,
@@ -36,7 +36,7 @@ defmodule BeamJQ.TimeZone do
     end
   end
 
-  defp time_block(data) do
+  def time_block(data) do
     with {:ok, block} <- header(data), do: {:ok, block, 4}
   end
 
@@ -52,7 +52,7 @@ defmodule BeamJQ.TimeZone do
   defp block_size({ut, standard, leap, transitions, types, abbreviations}, width),
     do: transitions * (width + 1) + types * 6 + abbreviations + leap * (width + 4) + standard + ut
 
-  defp read_period({{_, _, _, count, types, abbreviations}, data}, width, timestamp) do
+  def read_period({{_, _, _, count, types, abbreviations}, data}, width, timestamp) do
     time_bytes = count * width
     type_bytes = types * 6
 

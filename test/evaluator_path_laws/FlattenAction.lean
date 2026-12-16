@@ -27,14 +27,10 @@ theorem flatten_action_checks_prepared_path (state current prepared path : Term)
   simp only [readPath, validated]
   cases allowed <;> rfl
 
--- Lynx retains overwritten map entries behind the visible binding.
-private def clearedBindingState (saved : Term) : Term :=
-  .map [(.atom "path", .atom "nil"), (.atom "path", saved)]
-
 private theorem prepare_stale_binding_path (keys expected identifier current : Term)
     (different : «=/=/2» expected current = .ok Term.true) :
     «prepare_navigation/2» (pathState (trackedPath keys expected (.tuple #[.atom "binding", identifier])))
-      current = .ok (clearedBindingState (trackedPath keys expected (.tuple #[.atom "binding", identifier]))) := by
+      current = .ok (pathState (.atom "nil")) := by
   let saved := Term.tuple #[keys, expected, Term.tuple #[.atom "binding", identifier]]
   let state := Term.map [(.atom "path", saved)]
   have path : Term.getMapKeys [.atom "path"] state = [saved] := rfl

@@ -38,7 +38,7 @@ theorem reverse_into (input tail : List Term) :
 
 @[simp] theorem reverse_list (input : List Term) :
     Erlang.lists.«reverse/2» (Term.list input) .nil = .ok (Term.list input.reverse) := by
-  simpa using reverse_into input []
+  simp
 
 theorem Prefix.partition {key input pending : Term} {tails : List Term}
     (matched : Prefix key input tails pending) (acc : List Term) :
@@ -151,7 +151,7 @@ private theorem validated_lists (paths : List (List Term)) (acc : List Term)
     have listShape : «is_list/1» (Term.list path) = .ok Term.true := by cases path <;> rfl
     have sameItems : «items/1» (Term.list path) = .ok (Term.list path) := by
       cases path <;> unfold «items/1» <;> rfl
-    simp [listShape, sameItems, «validate_depth/1», length_list, «=</2_integers», bounded, Term.true]
+    simp [listShape, sameItems, «validate_depth/1», «=</2_integers», bounded, Term.true]
     have tailBound : ∀ next ∈ rest, List.length next ≤ 10000 := fun next member => within next (by simp [member])
     simpa [List.reverse_cons, List.append_assoc] using ih (Term.list path :: acc) tailBound
 

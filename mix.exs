@@ -49,7 +49,7 @@ defmodule BeamJQ.MixProject do
       {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.0", only: :dev, runtime: false},
-      {:lynx, "0.2.0", only: :test}
+      {:lynx, "0.4.0", only: :test}
     ]
   end
 end

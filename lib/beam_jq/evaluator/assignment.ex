@@ -58,12 +58,12 @@ defmodule BeamJQ.Evaluator.Assignment do
     end
   end
 
-  defp finish_update({:halt, %{source: source}}, root, path, deletions, _put),
+  def finish_update({:halt, %{source: source}}, root, path, deletions, _put),
     do: {{:ok, root, [path | deletions]}, source}
 
-  defp finish_update({[{:value, value}], %{source: source}}, root, path, deletions, put),
+  def finish_update({[{:value, value}], %{source: source}}, root, path, deletions, put),
     do: write(root, path, value, deletions, source, put)
 
-  defp finish_update({[error], %{source: source}}, _root, _path, _deletions, _put),
+  def finish_update({[error], %{source: source}}, _root, _path, _deletions, _put),
     do: {error, source}
 end

@@ -39,7 +39,7 @@ defmodule BeamJQ.Evaluator.PublicArray do
     end
   end
 
-  defp update(item, key, edit, convert) do
+  def update(item, key, edit, convert) do
     with {:ok, old} <- Path.access(item, key),
          {:ok, value} <- edit.(old) do
       {:ok, Map.put(item || %{}, key, convert.(value))}

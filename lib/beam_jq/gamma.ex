@@ -87,7 +87,7 @@ defmodule BeamJQ.Gamma do
   defp infinity(-1), do: :negative_infinity
   defp infinity(_sign), do: :positive_infinity
 
-  defp zero_pole(value) do
+  def zero_pole(value) do
     <<sign::1, _::63>> = <<value::float>>
     infinity(1 - 2 * sign)
   end

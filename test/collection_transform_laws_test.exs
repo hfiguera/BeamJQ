@@ -8,7 +8,7 @@ defmodule BeamJQ.CollectionTransformLawsTest do
     postlude("collection_transform_laws")
 
     law(to_entries_uses_one_binding_for_the_key_and_lookup(slot),
-      expects:
+      ensures:
         Resolver.to_entries_filter(slot) ===
           {:array,
            {:bind, slot, {:pipe, :keys_unsorted, :iterate},
@@ -24,14 +24,14 @@ defmodule BeamJQ.CollectionTransformLawsTest do
     )
 
     law(reverse_uses_the_array_elements_in_reverse_order(first, second, third),
-      expects:
+      ensures:
         Value.reverse_array({:array, [first, second, third]}) ===
           {:ok, {:array, [third, second, first]}},
       proof: ~LEAN"exact reverse_example first second third"
     )
 
     law(reverse_preserves_the_empty_array_and_defers_other_types(),
-      expects:
+      ensures:
         Value.reverse_array({:array, []}) === {:ok, {:array, []}} and
           Value.reverse_array(nil) === :fallback and Value.reverse_array("text") === :fallback,
       proof: ~LEAN"rfl"

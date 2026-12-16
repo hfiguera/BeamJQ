@@ -65,7 +65,7 @@ theorem match_magic_field (tail : List Bool) :
 
 theorem match_aligned_prefix (bytes : Nat) {head payload : List Bool} (sized : head.length = bytes * 8) :
     matchBinary (ofBits (head ++ payload)) (.integer bytes) 8 = some (ofBits head, ofBits payload) := by
-  simp only [matchBinary, ofBits, pack_toBits]
+  simp only [matchBinary_eq_bitwise, ofBits, pack_toBits]
   simp [← sized]
 
 theorem match_aligned_suffix {bits : List Bool} (aligned : bits.length % 8 = 0) :

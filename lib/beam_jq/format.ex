@@ -33,8 +33,8 @@ defmodule BeamJQ.Format do
 
   def run(name, _value), do: type_error(name, "is not a valid format")
 
-  defp as_text(value) when is_binary(value), do: value
-  defp as_text(value), do: JSON.encode(value)
+  def as_text(value) when is_binary(value), do: value
+  def as_text(value), do: JSON.encode(value)
 
   defp escape(string, replacements), do: escape(string, replacements, "")
 
@@ -54,7 +54,7 @@ defmodule BeamJQ.Format do
     end
   end
 
-  defp decode_uri(text) do
+  def decode_uri(text) do
     with true <- valid_uri_escapes?(text),
          decoded = URI.decode(text),
          true <- String.valid?(decoded) do
@@ -66,7 +66,7 @@ defmodule BeamJQ.Format do
 
   defp hexadecimal?(byte), do: byte in ?0..?9 or byte in ?A..?F or byte in ?a..?f
 
-  defp valid_uri_escapes?(source) do
+  def valid_uri_escapes?(source) do
     case :binary.match(source, "%") do
       :nomatch ->
         true
@@ -89,7 +89,7 @@ defmodule BeamJQ.Format do
     end
   end
 
-  defp base64_input(text) do
+  def base64_input(text) do
     [digits | _padding] = :binary.split(text, "=")
 
     cond do
@@ -141,9 +141,9 @@ defmodule BeamJQ.Format do
   defp field(value, "sh"), do: type_error(value, "can not be escaped for shell")
   defp field(value, _format), do: type_error(value, "is not valid in a csv row")
 
-  defp quote_field(value, "csv"), do: quote(value, ?", @csv)
-  defp quote_field(value, "tsv"), do: escape(value, @tsv)
-  defp quote_field(value, "sh"), do: quote(value, ?', @shell)
+  def quote_field(value, "csv"), do: quote(value, ?", @csv)
+  def quote_field(value, "tsv"), do: escape(value, @tsv)
+  def quote_field(value, "sh"), do: quote(value, ?', @shell)
 
   defp quote(value, delimiter, replacements),
     do: <<delimiter, escape(value, replacements)::binary, delimiter>>

@@ -4,8 +4,6 @@ defmodule BeamJQ.JSONEncoderLawsTest do
 
   alias BeamJQ.{Decimal, JSON, Number, Object}
 
-  @compile {:no_warn_undefined, {JSON, :encode, 2}}
-
   laws "JSON encoder depth guard" do
     postlude("json_encoder_laws")
     cutoff(&JSON.encode_items/2)
@@ -19,7 +17,7 @@ defmodule BeamJQ.JSONEncoderLawsTest do
 
     law(depth_guard_handles_every_value_beyond_the_limit(value, depth),
       requires: is_integer(depth) and depth > 10_000,
-      expects: JSON.encode(value, depth) === "<skipped: too deep>",
+      ensures: JSON.encode(value, depth) === "<skipped: too deep>",
       proof: ~LEAN"exact encoder_depth_guard_law value depth requires"
     )
   end

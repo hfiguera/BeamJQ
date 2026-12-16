@@ -4,7 +4,6 @@ defmodule BeamJQ.BuiltinLawsTest do
 
   alias BeamJQ.{Builtins, Resolver}
 
-  @compile {:no_warn_undefined, {Resolver, :direct_builtin, 1}}
   # The pinned jq executable emits this ordered inventory with -nr 'builtins[]'.
   @external_resource Path.join(__DIR__, "fixtures/jq-1.8.2-builtins.txt")
   @reference_signatures @external_resource |> File.read!() |> String.split("\n", trim: true)
@@ -34,7 +33,7 @@ defmodule BeamJQ.BuiltinLawsTest do
   laws "builtin signatures and definition lookup",
     options: [maxRecDepth: 12_000, maxHeartbeats: 3_000_000] do
     law(date_aliases_and_path_overloads_are_registered(),
-      expects:
+      ensures:
         :lists.member("fromdate/0", Builtins.signatures()) and
           :lists.member("todate/0", Builtins.signatures()) and
           :lists.member("paths/0", Builtins.signatures()) and
@@ -44,7 +43,7 @@ defmodule BeamJQ.BuiltinLawsTest do
     )
 
     law(date_definition_lookup_uses_the_name_and_arity(),
-      expects:
+      ensures:
         {Builtins.fetch({"fromdate", 0}), Builtins.fetch({"todate", 0}),
          Builtins.fetch({"fromdate", 1})} ===
           {{:ok, "def fromdate: fromdateiso8601; ."}, {:ok, "def todate: todateiso8601; ."},
@@ -56,7 +55,7 @@ defmodule BeamJQ.BuiltinLawsTest do
   laws "complete pinned builtin inventory and configuration routes",
     options: [maxRecDepth: 12_000, maxHeartbeats: 3_000_000] do
     law(exported_signatures_match_the_pinned_jq_inventory(),
-      expects: Builtins.signatures() === @reference_signatures,
+      ensures: Builtins.signatures() === @reference_signatures,
       proof: ~LEAN"""
       unfold «exported_signatures_match_the_pinned_jq_inventory:ensures/0»
         Elixir.BeamJQ.Builtins.«signatures/0»
@@ -65,7 +64,7 @@ defmodule BeamJQ.BuiltinLawsTest do
     )
 
     law(configuration_predicates_are_registered_only_at_zero_arity(),
-      expects:
+      ensures:
         {Resolver.direct_builtin({"have_decnum", 0}),
          Resolver.direct_builtin({"have_literal_numbers", 0}),
          Resolver.direct_builtin({"have_decnum", 1}),

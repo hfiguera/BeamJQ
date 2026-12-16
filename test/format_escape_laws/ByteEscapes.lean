@@ -92,11 +92,11 @@ theorem escape_substitutes_each_input_byte_once (entries : List (Nat × List UIn
   simpa using escape_scan entries bytes []
 
 def htmlEntries : List (Nat × List UInt8) :=
-  [(62, [38, 103, 116, 59]), (60, [38, 108, 116, 59]), (39, [38, 97, 112, 111, 115, 59]),
-    (38, [38, 97, 109, 112, 59]), (34, [38, 113, 117, 111, 116, 59])]
+  [(34, [38, 113, 117, 111, 116, 59]), (38, [38, 97, 109, 112, 59]),
+    (39, [38, 97, 112, 111, 115, 59]), (60, [38, 108, 116, 59]), (62, [38, 103, 116, 59])]
 
 def tsvEntries : List (Nat × List UInt8) :=
-  [(92, [92, 92]), (13, [92, 114]), (10, [92, 110]), (9, [92, 116])]
+  [(9, [92, 116]), (10, [92, 110]), (13, [92, 114]), (92, [92, 92])]
 
 theorem html_escapes_metacharacters_and_nul (bytes : List UInt8) :
     «run/2» (escapedBinary [104, 116, 109, 108]) (escapedBinary bytes) =

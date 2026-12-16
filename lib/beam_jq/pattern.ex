@@ -29,7 +29,7 @@ defmodule BeamJQ.Pattern do
     end
   end
 
-  defp capture(captured, name) do
+  def capture(captured, name) do
     case captured do
       %{^name => slot} -> {:variable, slot}
       _ -> {:literal, nil}
@@ -55,6 +55,6 @@ defmodule BeamJQ.Pattern do
     end
   end
 
-  defp field_source(parent, key),
+  def field_source(parent, key),
     do: {:pipe, {:variable, parent}, {:index, :identity, key, false}}
 end

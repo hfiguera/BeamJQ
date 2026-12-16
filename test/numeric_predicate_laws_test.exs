@@ -11,7 +11,7 @@ defmodule BeamJQ.NumericPredicateLawsTest do
 
     law(finite_classification_matches_binary64_fields(value),
       requires: is_float(value),
-      expects:
+      ensures:
         Numeric.predicate(:normal, {:number, value}) === nonzero_exponent?(value) and
           Numeric.predicate(:infinite, {:number, value}) === false and
           Numeric.predicate(:nan, {:number, value}) === false,
@@ -19,7 +19,7 @@ defmodule BeamJQ.NumericPredicateLawsTest do
     )
 
     law(special_classifications_are_disjoint(),
-      expects:
+      ensures:
         classifications({:number, :nan}) === [false, false, true] and
           classifications({:number, :negative_infinity}) === [false, true, false] and
           classifications({:number, :positive_infinity}) === [false, true, false],

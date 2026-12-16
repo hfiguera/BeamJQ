@@ -4,10 +4,9 @@ defmodule BeamJQ.Verification.N10LawsTest do
 
   alias BeamJQ.Evaluator.Assignment
 
-  @compile {:no_warn_undefined, {Assignment, :finish_update, 5}}
   laws "assignment exhaustion keeps the original target and deletion queue" do
     law(exhausted_updates_preserve_root_and_queue_target(source, root, path, deleted),
-      expects:
+      ensures:
         Assignment.finish_update(
           {:halt, %{source: source}},
           root,

@@ -73,7 +73,7 @@ private theorem min_integer (left right : Int) :
 
 theorem truncates_and_saturates_to_int64 (value : Term.FiniteFloat) :
     «truncate_int64/1» (.float value) = .ok (.integer (int64 value)) := by
-  simp [«truncate_int64/1», «trunc/1», max_integer, min_integer, int64, truncated]
+  simp [«truncate_int64/1», «trunc/1», int64, truncated]
 
 def int64Remainder (left right : Int) : Except Lynx.Exception Term :=
   if right = 0 then .ok zeroDivisor

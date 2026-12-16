@@ -6,7 +6,7 @@ defmodule BeamJQ.StreamFilterLawsTest do
 
   laws "stream truncation frames" do
     law(truncate_stream_binds_the_depth_and_runs_the_source_on_null(stream, count, entry),
-      expects:
+      ensures:
         case Resolver.truncate_stream_filter(stream, count, entry) do
           {:bind, depth_slot, :identity,
            {:pipe, {:literal, nil}, {:pipe, generator, {:bind, entry_slot, :identity, _}}}} ->
@@ -19,7 +19,7 @@ defmodule BeamJQ.StreamFilterLawsTest do
     )
 
     law(truncate_stream_drops_short_paths_and_replaces_only_the_path_field(stream, count, entry),
-      expects:
+      ensures:
         case Resolver.truncate_stream_filter(stream, count, entry) do
           {:bind, _, _, {:pipe, _, {:pipe, _, {:bind, _, _, conditional}}}} ->
             conditional === truncation_branch(count, entry)

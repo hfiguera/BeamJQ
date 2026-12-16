@@ -73,7 +73,7 @@ defmodule BeamJQ.Evaluator.ArrayIndex do
     end
   end
 
-  defp address(position), do: {div(position, @stride), rem(position, @stride)}
+  def address(position), do: {div(position, @stride), rem(position, @stride)}
 
   defp extend([], _last, _target, blocks), do: {[], blocks}
   defp extend(tail, target, target, blocks), do: {tail, blocks}

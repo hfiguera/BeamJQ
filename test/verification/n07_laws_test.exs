@@ -4,11 +4,9 @@ defmodule BeamJQ.Verification.N07LawsTest do
 
   alias BeamJQ.{Decimal, Number, Path, RuntimeError}
 
-  @compile {:no_warn_undefined,
-            [{Path, :validate_path, 1}, {Path, :validate_depth, 1}, {Path, :write_index, 2}]}
   laws "path container validation" do
     law(path_validation_preserves_selectors_and_reports_wrong_shape(a, b),
-      expects:
+      ensures:
         case {BeamJQ.Path.validate_path({:array, [a, b]}), BeamJQ.Path.validate_path([a, b]),
               BeamJQ.Path.validate_path(:bad)} do
           {{:ok, tagged}, {:ok, raw}, {:error, %BeamJQ.RuntimeError{message: message}}} ->
@@ -28,7 +26,7 @@ defmodule BeamJQ.Verification.N07LawsTest do
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
 
     law(rejects_signed_and_nonfinite_write_boundaries(),
-      expects:
+      ensures:
         {Path.write_index(-3, 2), Path.write_index(536_870_912, 0),
          Path.write_index({:number, :nan}, 0), Path.write_index(536_870_911, 0),
          Path.write_index(-2, 2)} ===
@@ -41,7 +39,7 @@ defmodule BeamJQ.Verification.N07LawsTest do
 
     law(path_depth_validation_uses_the_exact_limit(path),
       requires: is_integer(length(path)),
-      expects:
+      ensures:
         case Path.validate_depth(path) do
           {:ok, selectors} ->
             selectors === path and length(path) <= 10_000
@@ -53,7 +51,7 @@ defmodule BeamJQ.Verification.N07LawsTest do
     )
 
     law(forbidden_update_and_delete_diagnostics_use_the_operand_types(item, field),
-      expects:
+      ensures:
         case {
           RuntimeError.invalid_path_update([item], [field]),
           RuntimeError.invalid_path_delete([item], %{"key" => field}),

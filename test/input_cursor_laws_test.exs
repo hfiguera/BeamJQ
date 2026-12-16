@@ -9,7 +9,7 @@ defmodule BeamJQ.InputCursorLawsTest do
     termination_suffix(&Input.next/1, ~LEAN"partial_fixpoint")
 
     law(list_step_preserves_tail(head, tail),
-      expects: Input.next([head | tail]) === {:ok, head, tail},
+      ensures: Input.next([head | tail]) === {:ok, head, tail},
       proof: ~LEAN"""
       unfold «list_step_preserves_tail:ensures/2»
       rw [Elixir.BeamJQ.Evaluator.Input.«next/1»]
@@ -18,7 +18,7 @@ defmodule BeamJQ.InputCursorLawsTest do
     )
 
     law(exhausted_cursors_stop(),
-      expects:
+      ensures:
         {Input.next([]), Input.next(:done), Input.next({:range, 3, 2, 1}),
          Input.next({:range, 2, 3, -1})} === {:done, :done, :done, :done},
       proof: ~LEAN"""
@@ -31,7 +31,7 @@ defmodule BeamJQ.InputCursorLawsTest do
       requires:
         is_integer(first) and is_integer(last) and is_integer(step) and
           ((step > 0 and first <= last) or (step < 0 and first >= last)),
-      expects:
+      ensures:
         Input.next({:range, first, last, step}) ===
           {:ok, first, {:range, first + step, last, step}},
       proof: ~LEAN"""

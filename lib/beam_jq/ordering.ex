@@ -149,7 +149,7 @@ defmodule BeamJQ.Ordering do
   # One computed number can change comparisons even between equal-looking keys.
   defp direct_keys?(keys), do: :lists.all(&direct_key?/1, keys)
   @compile {:inline, direct_key?: 1}
-  defp direct_key?(key), do: is_integer(key) or is_binary(key)
+  def direct_key?(key), do: is_integer(key) or is_binary(key)
 
   defp direct_order(mode, items, keys) when mode in @extrema, do: extremum(mode, items, keys)
 
@@ -183,8 +183,8 @@ defmodule BeamJQ.Ordering do
   defp collect(:sort, entries), do: sorted_values(entries)
   defp collect(mode, entries), do: OrderRuns.collect(mode, entries, &same_key?/2)
 
-  defp sorted_values([]), do: []
-  defp sorted_values([{_key, value} | rest]), do: [value | sorted_values(rest)]
+  def sorted_values([]), do: []
+  def sorted_values([{_key, value} | rest]), do: [value | sorted_values(rest)]
 
   defp same_key?(key, other) do
     case Comparison.equal_bounded(key, other) do

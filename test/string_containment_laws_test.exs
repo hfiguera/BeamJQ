@@ -17,7 +17,7 @@ defmodule BeamJQ.StringContainmentLawsTest do
     cutoff(&Comparison.equal_bounded/2)
 
     law(string_containment_matches_bytes(),
-      expects:
+      ensures:
         {Containment.check("éaé", "aé"), Containment.check("éaé", "éé"),
          Containment.check("éaé", "")} === {{:ok, true}, {:ok, false}, {:ok, true}},
       proof: ~LEAN"exact string_containment_law"

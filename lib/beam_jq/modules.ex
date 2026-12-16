@@ -204,8 +204,8 @@ defmodule BeamJQ.Modules do
     |> Object.put("relpath", path)
   end
 
-  defp dependency_alias(:include), do: {nil, false}
-  defp dependency_alias({mode, name}), do: {name, mode == :data}
+  def dependency_alias(:include), do: {nil, false}
+  def dependency_alias({mode, name}), do: {name, mode == :data}
 
   defp import_error(_name, reason) when is_binary(reason), do: reason
   defp import_error(name, reason), do: "#{name}: #{:file.format_error(reason)}"

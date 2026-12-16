@@ -9,6 +9,7 @@ import all Lynx.Term.FiniteFloat
 namespace Elixir.BeamJQ.DecimalComparisonLawsTest
 
 open Lynx (Term)
+open Lynx.Conversions
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal Erlang.erlang
 

@@ -4,14 +4,12 @@ defmodule BeamJQ.PatternLawsTest do
 
   alias BeamJQ.Pattern
 
-  @compile {:no_warn_undefined, {Pattern, :capture, 2}}
-
   laws "pattern capture lookup" do
     postlude("pattern_laws")
 
     law(capture_projects_the_requested_binding(captured, name),
       requires: is_map(captured),
-      expects:
+      ensures:
         Pattern.capture(captured, name) ===
           case :maps.find(name, captured) do
             {:ok, slot} -> {:variable, slot}

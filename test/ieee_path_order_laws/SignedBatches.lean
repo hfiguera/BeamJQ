@@ -130,7 +130,7 @@ private theorem reverse_into (items tail : List Term) :
 
 private theorem reverse_list (items : List Term) :
     Erlang.lists.«reverse/2» (Term.list items) .nil = .ok (Term.list items.reverse) := by
-  simpa using reverse_into items []
+  simp
 
 private theorem integer_group (left right : Int) :
     «same_deletion_group?/2» (.integer left) (.integer right) =
@@ -148,14 +148,14 @@ private theorem gather (selector : Int) (more : List Descendant) (following : Li
   induction more generalizing acc with
   | nil =>
     cases following with
-    | nil => unfold «take_deletion_group/3» encodePaths batchPaths; simp [reverse_list]
+    | nil => unfold «take_deletion_group/3» encodePaths batchPaths; simp
     | cons next following =>
       have different : selector ≠ next.selector := by have := later next List.mem_cons_self; omega
       change «take_deletion_group/3» (.integer selector)
           (.cons (.cons (.integer next.selector) (Term.list next.children.first.keys)) _)
           (Term.list acc) = _
       unfold «take_deletion_group/3»
-      simp [integer_group, different, Term.false, reverse_list, encodePaths, batchPaths,
+      simp [integer_group, different, Term.false, encodePaths, batchPaths,
         Group.paths, Term.list]
   | cons path more ih =>
     change «take_deletion_group/3» (.integer selector)
@@ -335,7 +335,7 @@ private theorem validate_paths (paths : List (List Term)) (acc : List Term)
     «validate_paths/2» (encodePaths paths) (Term.list acc) =
       .ok (okValue (Term.list (acc.reverse ++ paths.map Term.list))) := by
   induction paths generalizing acc with
-  | nil => unfold «validate_paths/2» encodePaths; simp [okValue, reverse_list]
+  | nil => unfold «validate_paths/2» encodePaths; simp [okValue]
   | cons path rest ih =>
     have bounded : (path.length : Int) ≤ 10000 := by
       have := within path List.mem_cons_self
@@ -343,7 +343,7 @@ private theorem validate_paths (paths : List (List Term)) (acc : List Term)
     have untagged : «items/1» (Term.list path) = .ok (Term.list path) := by
       cases path <;> rfl
     conv => lhs; unfold «validate_paths/2» encodePaths
-    simp [array_is_list, untagged, «validate_depth/1», array_length, «=</2_integers», bounded, Term.true]
+    simp [untagged, «validate_depth/1», «=</2_integers», bounded, Term.true]
     simpa [List.reverse_cons, List.append_assoc, encodePaths] using
       ih (Term.list path :: acc) (fun next member => within next (by simp [member]))
 

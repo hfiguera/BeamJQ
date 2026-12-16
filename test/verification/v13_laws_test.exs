@@ -7,7 +7,7 @@ defmodule BeamJQ.Verification.V13LawsTest do
     cutoff(&:binary.compile_pattern/1)
 
     law(empty_pattern_skips_string_scan(subject),
-      expects: BeamJQ.Value.string_indices(subject, "") === {:array, []},
+      ensures: BeamJQ.Value.string_indices(subject, "") === {:array, []},
       proof: ~LEAN"""
       simp [«empty_pattern_skips_string_scan:ensures/1», Elixir.BeamJQ.Value.«string_indices/2», Erlang.erlang.«=:=/2»]
       """

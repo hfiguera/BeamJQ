@@ -8,7 +8,7 @@ defmodule BeamJQ.Verification.N03LawsTest do
     termination_suffix(&Navigation.track/4, ~LEAN"partial_fixpoint")
 
     law(unrelated_values_cannot_extend_the_active_path(keys, added, result, mode),
-      expects:
+      ensures:
         {Navigation.track({keys, :original, mode}, :other, [added], result),
          Navigation.track(nil, :other, [added], result)} ===
           {{keys, :original, mode}, nil},

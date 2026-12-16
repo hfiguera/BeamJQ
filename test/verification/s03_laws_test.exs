@@ -14,7 +14,7 @@ defmodule BeamJQ.Verification.S03LawsTest do
         original,
         rest
       ),
-      expects:
+      ensures:
         case BeamJQ.Compiler.interpolate_string(prefix, expression, formatter) do
           {:binary, operator, left, right} ->
             frame = Core.binary_right_frame(operator, left, original)

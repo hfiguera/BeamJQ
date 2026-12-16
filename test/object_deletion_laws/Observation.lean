@@ -20,8 +20,8 @@ def okTerm (v : Term) : Term := .tuple #[.atom "ok", v]
 def deleted (v changed : Term) : Term := .tuple #[.atom "ok", v, changed]
 def taggedPath (p : Term) : Term := .tuple #[.atom "array", p]
 def objectTerm (fields : Entries) (order : Term) : Term :=
-  .map [(.atom "reverse_keys", order), (.atom "fields", .map fields),
-    (.atom "__struct__", .atom "Elixir.BeamJQ.Object")]
+  .map [(.atom "__struct__", .atom "Elixir.BeamJQ.Object"), (.atom "fields", .map fields),
+    (.atom "reverse_keys", order)]
 
 abbrev Same (a b : Term) : Prop := Term.compareExact (Term.fuel a b) a b = .eq
 abbrev lookup := Term.mapLookup
@@ -31,6 +31,11 @@ theorem same_sym {a b : Term} : Same a b ↔ Same b a :=
 
 theorem same_trans {a b c : Term} (ab : Same a b) (bc : Same b c) : Same a c :=
   Term.compareExact_eq_trans ab bc
+
+theorem lookup_put (key other value : Term) (entries : Entries) :
+    lookup (Term.mapPut other value entries) key =
+      if Same key other then some value else lookup entries key :=
+  Term.mapLookup_mapPut entries other value key
 
 theorem lookup_cons (key other value : Term) (entries : Entries) :
     lookup ((other, value) :: entries) key =

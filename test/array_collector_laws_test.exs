@@ -3,7 +3,6 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
   use Lynx.Case
 
   alias BeamJQ.Evaluator.{ArrayCollector, Projection}
-  @compile {:no_warn_undefined, {Projection, :build_public, 4}}
 
   laws "array collector" do
     postlude("array_collector_laws")
@@ -14,14 +13,14 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
 
     law(collects_list(items),
       requires: proper_list?(items),
-      expects: ArrayCollector.collect(&advance_list/1, items) === {{:value, {:array, items}}, []},
+      ensures: ArrayCollector.collect(&advance_list/1, items) === {{:value, {:array, items}}, []},
       proof: ~LEAN"""
       exact ⟨0, fun depth _ => collects_list_law depth items requires⟩
       """
     )
 
     law(discards_partial_array(first, error, rest),
-      expects:
+      ensures:
         ArrayCollector.collect(&advance_events/1, [{:value, first}, {:error, error} | rest]) ===
           {{:error, error}, rest},
       proof: ~LEAN"""
@@ -30,7 +29,7 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
     )
 
     law(first_field_error_stops_pair(reason),
-      expects:
+      ensures:
         Projection.build_public(
           [{"k", &result/1}, {"k", &success/1}],
           {:error, reason},
@@ -47,19 +46,19 @@ defmodule BeamJQ.ArrayCollectorLawsTest do
 
     law(projection_preserves_list(items),
       requires: proper_list?(items),
-      expects: Projection.map(items, &success/1) === {:ok, {:array, items}},
+      ensures: Projection.map(items, &success/1) === {:ok, {:array, items}},
       proof: ~LEAN"exact ⟨0, fun depth _ => projection_list_law depth items requires⟩"
     )
 
     law(projection_skips_unselected_items(first, last),
-      expects:
+      ensures:
         Projection.map([{:ok, first}, :skip, {:ok, last}], &result/1) ===
           {:ok, {:array, [first, last]}},
       proof: ~LEAN"exact ⟨0, fun depth _ => projection_skip_law depth first last⟩"
     )
 
     law(projection_stops_at_error(first, reason, rest),
-      expects:
+      ensures:
         Projection.map([{:ok, first}, {:error, reason} | rest], &result/1) === {:error, reason},
       proof: ~LEAN"exact ⟨0, fun depth _ => projection_error_law depth first reason rest⟩"
     )

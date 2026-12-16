@@ -43,7 +43,7 @@ private theorem sublist_worker_full (items : List Term) :
 private theorem sublist_full (items : List Term) :
     Erlang.lists.«sublist/2» (Term.list items) (.integer items.length) = .ok (Term.list items) := by
   unfold Erlang.lists.«sublist/2»
-  simp [array_is_list, Term.true, «and/2», sublist_worker_full]
+  simp [Term.true, «and/2», sublist_worker_full]
 
 private theorem nthtail_worker_full (head : Term) (rest : List Term) :
     Erlang.lists.«nthtail_1/2» (.integer ((head :: rest).length : Nat)) (Term.list (head :: rest)) =
@@ -95,7 +95,7 @@ theorem splice_full (items replacement : List Term) :
       .ok (.tuple #[.nil, Term.list items]) := by
     cases items <;> rfl
   unfold «splice/4»
-  simp [splitAtZero, «-/2_integers», nthtail_full, append_empty, «++/2»]
+  simp [splitAtZero, «-/2_integers», nthtail_full, «++/2»]
 
 def span (first last : Int) : Term := .tuple #[.integer first, .integer last]
 
@@ -108,17 +108,17 @@ private theorem mark_window (entries : Entries) (first last : Int) :
         else Term.mapLookup entries (.integer position) := by
   by_cases inside : first < last
   · have step : «mark/3» (.map entries) (.integer first) (.integer last) =
-        «mark/3» (.map ((.integer first, Term.true) :: entries)) (.integer (first + 1)) (.integer last) := by
+        «mark/3» (.map (Term.mapPut (.integer first) Term.true entries)) (.integer (first + 1)) (.integer last) := by
       conv => lhs; unfold «mark/3»
       simp [«</2_integers», inside, Term.true, Erlang.maps.«put/3», «+/2_integers»]
     rw [step]
     obtain ⟨marked, computed, queries⟩ :=
-      mark_window ((.integer first, Term.true) :: entries) (first + 1) last
+      mark_window (Term.mapPut (.integer first) Term.true entries) (first + 1) last
     refine ⟨marked, computed, fun position => ?_⟩
-    rw [queries]
+    rw [queries, Term.mapLookup_mapPut]
     by_cases equal : position = first
     · subst position
-      simp [Term.mapLookup, inside]
+      simp [inside]
     · have later : first + 1 ≤ position ↔ first ≤ position := by omega
       simp [Term.mapLookup, equal, later]
   · refine ⟨entries, ?_, fun position => ?_⟩

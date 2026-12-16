@@ -9,6 +9,7 @@ public import Syntax
 namespace Elixir.BeamJQ.DecimalInputLawsTest
 
 open Lynx (Term)
+open Lynx.Binary
 open Lynx.Term.Bitstring
 open Elixir.BeamJQ.Decimal
 open Erlang.erlang

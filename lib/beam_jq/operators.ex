@@ -118,10 +118,10 @@ defmodule BeamJQ.Operators do
     end
   end
 
-  defp copy_string(string, times) when byte_size(string) * times >= @max_string_bytes,
+  def copy_string(string, times) when byte_size(string) * times >= @max_string_bytes,
     do: {:error, %RuntimeError{message: "Repeat string result too long"}}
 
-  defp copy_string(string, times), do: {:ok, :binary.copy(string, times)}
+  def copy_string(string, times), do: {:ok, :binary.copy(string, times)}
 
   defp put_member({key, value}, object), do: Object.put(object, key, value)
 
@@ -135,8 +135,8 @@ defmodule BeamJQ.Operators do
     end)
   end
 
-  defp merge_member(left, right, depth) when is_map(left) and is_map(right),
+  def merge_member(left, right, depth) when is_map(left) and is_map(right),
     do: merge_objects(left, right, depth)
 
-  defp merge_member(_left, right, _depth), do: right
+  def merge_member(_left, right, _depth), do: right
 end

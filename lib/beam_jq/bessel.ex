@@ -30,19 +30,19 @@ defmodule BeamJQ.Bessel do
     signed_order(yn(n, magnitude(value)), n, order < 0)
   end
 
-  defp jn(_n, :positive_infinity), do: 0.0
-  defp jn(0, x) when x == 0.0, do: 1.0
-  defp jn(_n, x) when x == 0.0, do: 0.0
-  defp jn(n, x) when x < 1.0e-8, do: leading_term(n, x)
-  defp jn(n, x) when n < 2, do: base(:j, n, x)
-  defp jn(n, x) when n <= x, do: climb(:j, n, x, 1, base(:j, 0, x), base(:j, 1, x))
-  defp jn(n, x) when n > 10 * x and n > 10_000, do: 0.0
-  defp jn(n, x), do: backward(n, x)
+  def jn(_n, :positive_infinity), do: 0.0
+  def jn(0, x) when x == 0.0, do: 1.0
+  def jn(_n, x) when x == 0.0, do: 0.0
+  def jn(n, x) when x < 1.0e-8, do: leading_term(n, x)
+  def jn(n, x) when n < 2, do: base(:j, n, x)
+  def jn(n, x) when n <= x, do: climb(:j, n, x, 1, base(:j, 0, x), base(:j, 1, x))
+  def jn(n, x) when n > 10 * x and n > 10_000, do: 0.0
+  def jn(n, x), do: backward(n, x)
 
-  defp yn(_n, :positive_infinity), do: 0.0
-  defp yn(_n, x) when x == 0.0, do: :negative_infinity
-  defp yn(n, x) when n < 2, do: base(:y, n, x)
-  defp yn(n, x), do: climb(:y, n, x, 1, base(:y, 0, x), base(:y, 1, x))
+  def yn(_n, :positive_infinity), do: 0.0
+  def yn(_n, x) when x == 0.0, do: :negative_infinity
+  def yn(n, x) when n < 2, do: base(:y, n, x)
+  def yn(n, x), do: climb(:y, n, x, 1, base(:y, 0, x), base(:y, 1, x))
 
   defp leading_term(0, _x), do: 1.0
   defp leading_term(1, x), do: x / 2.0

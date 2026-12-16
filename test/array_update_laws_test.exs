@@ -9,7 +9,7 @@ defmodule BeamJQ.ArrayUpdateLawsTest do
     termination_suffix(&ArrayUpdate.collect/5, ~LEAN"partial_fixpoint")
 
     law(deletion_preserves_index_and_cursor(first, removed, last, source),
-      expects:
+      ensures:
         ArrayUpdate.collect([first, removed, last], 0, source, [], &edit/3) ===
           {:done, {:array, [{0, source}, {2, removed}]}, last},
       proof: ~LEAN"""

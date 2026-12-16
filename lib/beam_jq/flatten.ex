@@ -28,7 +28,7 @@ defmodule BeamJQ.Flatten do
   def depth_order(depth) when is_binary(depth) or is_list(depth) or is_map(depth), do: :gt
   def depth_order({:array, _items}), do: :gt
 
-  defp decrease(depth) do
+  def decrease(depth) do
     if depth_order(depth) == :eq do
       :leaf
     else

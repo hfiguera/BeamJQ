@@ -8,7 +8,7 @@ defmodule BeamJQ.ModuleLawsTest do
     cutoff(&Modules.load_import/2)
 
     law(disabled_context_rejects_every_import(declaration),
-      expects:
+      ensures:
         Modules.load(declaration, %{
           allow_imports: false,
           paths: [],
@@ -26,14 +26,14 @@ defmodule BeamJQ.ModuleLawsTest do
     termination_suffix(&Modules.append_exports/2, ~LEAN"partial_fixpoint")
 
     law(include_preserves_export_names(exports),
-      expects: Modules.export_names(:include, exports) === exports,
+      ensures: Modules.export_names(:include, exports) === exports,
       proof: ~LEAN"""
       simp [«include_preserves_export_names:ensures/1», Elixir.BeamJQ.Modules.«export_names/2»]
       """
     )
 
     law(module_signatures_keep_source_order(first, second),
-      expects:
+      ensures:
         Modules.signatures(
           {:declare, first, [], :identity, {:declare, second, [:arg], :identity, :identity}}
         ) === [{first, 0}, {second, 1}],
@@ -41,7 +41,7 @@ defmodule BeamJQ.ModuleLawsTest do
     )
 
     law(module_exports_follow_the_existing_declarations(name, body, exports),
-      expects:
+      ensures:
         Modules.append_exports({:declare, name, [], body, :identity}, exports) ===
           {:declare, name, [], body, exports},
       proof: ~LEAN"exact appended_exports_law name body exports"

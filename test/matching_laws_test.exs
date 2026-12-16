@@ -13,7 +13,7 @@ defmodule BeamJQ.MatchingLawsTest do
     termination_suffix(&Matching.contains_fields/4, ~LEAN"partial_fixpoint")
 
     law(search_and_inside_lowering(pattern, container, slot),
-      expects:
+      ensures:
         BeamJQ.Resolver.index_filter(pattern, :first) ===
           {:pipe, {:indices, pattern}, {:access, 0}} and
           BeamJQ.Resolver.index_filter(pattern, :last) ===
@@ -24,19 +24,19 @@ defmodule BeamJQ.MatchingLawsTest do
     )
 
     law(finds_overlapping_windows(value),
-      expects:
+      ensures:
         Matching.indices([value, value, value], [value, value], 0, [], &equal/2) ===
           {:ok, {:array, [0, 1]}},
       proof: ~LEAN"exact ⟨0, fun depth _ => overlaps_law depth value⟩"
     )
 
     law(array_contains_may_reuse_a_match(value),
-      expects: Matching.contains_items([value], [value, value], 0, &equal_at_depth/3) === true,
+      ensures: Matching.contains_items([value], [value, value], 0, &equal_at_depth/3) === true,
       proof: ~LEAN"exact ⟨0, fun depth _ => reuses_member_law depth value⟩"
     )
 
     law(object_containment_checks_missing_fields(value),
-      expects:
+      ensures:
         Matching.contains_fields(%{}, [{:key, value}], 0, &equal_at_depth/3) ===
           (:missing === value),
       proof: ~LEAN"exact ⟨0, fun depth _ => missing_field_law depth value⟩"

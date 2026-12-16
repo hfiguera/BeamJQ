@@ -2,7 +2,7 @@ module
 
 public import Elixir.BeamJQ.ObjectLawsTest
 public import Elixir.BeamJQ.Value
-public import Erlang.lists
+public import Lynx.Modules.Erlang.lists
 
 @[expose] public section
 
@@ -16,11 +16,11 @@ def firstKey : Term := .bitstring ⟨#[97]⟩ 0 (valid_aligned _)
 def secondKey : Term := .bitstring ⟨#[195, 169]⟩ 0 (valid_aligned _)
 
 private theorem two_field_enumeration (first second : Term) :
-    let fields := [(firstKey, second), (secondKey, first)]
+    let fields := [(secondKey, first), (firstKey, second)]
     Term.mapEntries fields = fields ∨ Term.mapEntries fields = fields.reverse := by
   dsimp
-  let p := (firstKey, second)
-  let q := (secondKey, first)
+  let p := (secondKey, first)
+  let q := (firstKey, second)
   change Term.mapEntries [p, q] = [p, q] ∨ Term.mapEntries [p, q] = [q, p]
   have only : ∀ entry ∈ Term.mapEntries [p, q], entry = p ∨ entry = q := by
     intro entry member
@@ -37,8 +37,8 @@ private theorem two_field_enumeration (first second : Term) :
   · cases hasFirst
   rcases rest with _ | ⟨y, rest⟩
   · rcases only x (by simp) with rfl | rfl
-    · cases hasSecond
     · cases hasFirst
+    · cases hasSecond
   have xChoice := only x (by simp)
   have yChoice := only y (by simp)
   rcases xChoice with rfl | rfl <;> rcases yChoice with rfl | rfl
@@ -71,11 +71,11 @@ private theorem reverse_order :
 
 theorem sorted_key_law (first second : Term) :
     «object_keys_sort_text_independently_of_the_values:ensures/2» first second = .ok Term.true := by
-  let fields := Term.map [(firstKey, second), (secondKey, first)]
+  let fields := Term.map [(secondKey, first), (firstKey, second)]
   let object := Term.map [
-    (.atom "reverse_keys", .list [firstKey, secondKey]),
+    (.atom "__struct__", .atom "Elixir.BeamJQ.Object"),
     (.atom "fields", fields),
-    (.atom "__struct__", .atom "Elixir.BeamJQ.Object")
+    (.atom "reverse_keys", .list [firstKey, secondKey])
   ]
   have sorted :
       Elixir.BeamJQ.Value.«keys/1» object =
@@ -87,13 +87,13 @@ theorem sorted_key_law (first second : Term) :
     change (Elixir.BeamJQ.Object.«fields/1» object >>= _) = _
     rw [lookup, Lynx.Except.ok_bind]
     change (Erlang.maps.«keys/1» fields >>= _) = _
-    change (Except.ok (Term.list ((Term.mapEntries [(firstKey, second), (secondKey, first)]).map Prod.fst)) >>= _) = _
+    change (Except.ok (Term.list ((Term.mapEntries [(secondKey, first), (firstKey, second)]).map Prod.fst)) >>= _) = _
     rcases two_field_enumeration first second with chosen | chosen <;>
       rw [chosen] <;>
       simp [Elixir.Enum.«sort/1», «is_list/1», Term.true]
-    · rw [in_order]
-      rfl
     · rw [reverse_order]
+      rfl
+    · rw [in_order]
       rfl
   unfold «object_keys_sort_text_independently_of_the_values:ensures/2»
   change (Elixir.BeamJQ.Value.«keys/1» object >>= _) = _

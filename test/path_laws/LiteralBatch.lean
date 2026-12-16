@@ -24,8 +24,8 @@ def batchScan (targets : List Term) (unread : Term) (history : List (Term × Ter
 
 theorem set_scan_source (before after : List Term) (unread : Term) (history : List (Term × Term)) :
     Erlang.maps.«update/3» (.atom "source") (batchSource after unread) (batchScan before unread history) =
-      .ok (batchScan after unread (sourceBinding before unread :: history)) := by
-  simp [batchScan, sourceBinding, Erlang.maps.«update/3»]
+      .ok (batchScan after unread history) := by
+  simp [batchScan, sourceBinding, Erlang.maps.«update/3», Term.mapLookup, Term.mapPut]
 
 theorem scan_is_map (targets : List Term) (unread : Term) (history : List (Term × Term)) :
     «is_map/1» (batchScan targets unread history) = .ok Term.true := rfl
@@ -55,7 +55,7 @@ theorem read_target (depth : Nat) (targets : List Term) (unread : Term) (history
       .ok (match targets with
         | [] => .tuple #[.atom "halt", batchScan [] unread history]
         | path :: rest => .tuple #[.list [.tuple #[.atom "value", path]],
-            batchScan rest unread (sourceBinding (path :: rest) unread :: history)]) := by
+            batchScan rest unread history]) := by
   unfold readBatchTarget
   rw [Erlang.program.«Elixir.BeamJQ.PathLawsTest:next_batch_target/1».pure]
   cases targets with

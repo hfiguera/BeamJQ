@@ -16,15 +16,15 @@ defmodule BeamJQ.Evaluator.FlattenWorklist do
     end
   end
 
-  defp descend({:array, items}, depth, decrease), do: descend(items, depth, decrease)
-  defp descend(items, :unbounded, _decrease) when is_list(items), do: {:ok, items, :unbounded}
+  def descend({:array, items}, depth, decrease), do: descend(items, depth, decrease)
+  def descend(items, :unbounded, _decrease) when is_list(items), do: {:ok, items, :unbounded}
 
-  defp descend(items, depth, decrease) when is_list(items) do
+  def descend(items, depth, decrease) when is_list(items) do
     case decrease.(depth) do
       {:ok, next_depth} -> {:ok, items, next_depth}
       terminal -> terminal
     end
   end
 
-  defp descend(_item, _depth, _decrease), do: :leaf
+  def descend(_item, _depth, _decrease), do: :leaf
 end

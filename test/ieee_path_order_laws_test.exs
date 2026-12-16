@@ -17,8 +17,6 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
   alias BeamJQ.Evaluator.{ArraySearch, Extrema, Matching, OrderRuns}
 
-  @compile {:no_warn_undefined, {Ordering, :direct_key?, 1}}
-
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
 
@@ -81,7 +79,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(nested_comparison_reaches_first_differing_scalar(left, right),
       requires: is_integer(left) and is_integer(right),
-      expects:
+      ensures:
         Comparison.compare_bounded({:array, [nil, true, ["é", left]]}, [
           nil,
           true,
@@ -97,21 +95,21 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(direct_key_order_matches_singleton_arrays(left, right),
       requires: Ordering.direct_key?(left) and Ordering.direct_key?(right),
-      expects:
+      ensures:
         Comparison.compare_bounded({:array, [left]}, {:array, [right]}) != :gt ===
           left <= right,
       proof: ~LEAN"exact direct_key_order_law left right requires"
     )
 
     law(sort_by_keeps_tied_nested_keys_in_input_order(first, second, third),
-      expects:
+      ensures:
         Ordering.order_by(:sort, [first, second, third], {:array, [[nil, 2], [nil, 1], [nil, 1]]}) ===
           {:ok, {:array, [second, third, first]}},
       proof: ~LEAN"exact sort_by_nested_keys_law first second third"
     )
 
     law(sort_by_orders_binary_keys_and_preserves_ties(first, second, third),
-      expects:
+      ensures:
         Ordering.order_by(
           :sort,
           [first, second, third],
@@ -122,12 +120,12 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(rounded_numeric_keys_can_form_a_strict_comparison_cycle(),
-      expects: cyclic_keys_compare_forward?(),
+      ensures: cyclic_keys_compare_forward?(),
       proof: ~LEAN"exact strict_key_cycle_law"
     )
 
     law(sort_by_with_cyclic_keys_follows_the_otp_sort(first, second, third),
-      expects:
+      ensures:
         Ordering.order_by(:sort, [first, second, third], {:array, cyclic_keys()}) ===
           {:ok, {:array, [third, second, first]}},
       proof: ~LEAN"exact cyclic_sort_law first second third"
@@ -135,7 +133,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(nested_comparison_orders_wrapped_floats(left, right),
       requires: is_float(left) and is_float(right),
-      expects:
+      ensures:
         Comparison.compare_bounded({:array, [nil, true, ["é", {:number, left}]]}, [
           nil,
           true,
@@ -150,7 +148,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(mixed_numeric_ties_continue_to_the_next_element(),
-      expects:
+      ensures:
         Comparison.compare_bounded(
           {:array, [nil, [9_007_199_254_740_993, 0]]},
           [nil, {:array, [{:number, 9_007_199_254_740_992.0}, 1]}]
@@ -163,7 +161,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(nested_nonfinite_order_uses_the_numeric_then_trailing_key(),
-      expects:
+      ensures:
         {Comparison.compare_bounded(nonfinite_key(:nan, true), nonfinite_key(:nan, false)),
          Comparison.compare_bounded(
            nonfinite_key(:positive_infinity, false),
@@ -177,7 +175,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(production_extrema_scan_nonfinite_keys(first_nan, low, high, finite, last_nan),
-      expects:
+      ensures:
         (
           keys = [
             nonfinite_key(:nan, false),
@@ -196,7 +194,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(production_extrema_keep_original_tied_values(first, last),
-      expects:
+      ensures:
         Extrema.select(
           :min,
           [first, last],
@@ -216,7 +214,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(production_searches_single_integer(value, target),
       requires: is_integer(value) and is_integer(target),
-      expects:
+      ensures:
         ArraySearch.search({value}, target, &Comparison.compare_bounded/2) ===
           {:ok,
            {:number,
@@ -230,7 +228,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(numeric_indices_find_overlaps_and_reject_nan(),
-      expects:
+      ensures:
         (
           items = [1, 1, {:number, 1.0}, {:number, :nan}]
 
@@ -242,7 +240,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(numeric_runs_keep_first_signed_zero(first, second, third),
-      expects:
+      ensures:
         (
           entries = [
             {{:number, -0.0}, first},
@@ -258,14 +256,14 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     )
 
     law(otp_sort_keeps_interleaved_ties(first, second, third, fourth),
-      expects:
+      ensures:
         :lists.sort(&key_before?/2, [{2, first}, {1, second}, {2, third}, {1, fourth}]) ===
           [{1, second}, {1, fourth}, {2, first}, {2, third}],
       proof: ~LEAN"exact ⟨0, fun depth _ => otp_interleaved_ties_law depth _ _ _ _⟩"
     )
 
     law(orders_ieee_paths(first_nan_tail, second_nan_tail),
-      expects:
+      ensures:
         PathOrder.sort([
           [{:number, :positive_infinity}],
           [{:number, :nan}, first_nan_tail],
@@ -288,7 +286,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(deletes_ieee_aliases(unrelated, inner, inner_length),
       requires: length(inner) === inner_length,
-      expects:
+      ensures:
         Path.delete(
           {:array, [unrelated, {:array, inner}]},
           {:array,
@@ -310,7 +308,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       requires:
         length(preceding) === position and length(suffix) === trailing and
           length(inner) === inner_length and position <= 536_870_911 and trailing <= 2_147_483_647,
-      expects:
+      ensures:
         Path.delete(
           {:array, preceding ++ [{:array, inner} | suffix]},
           {:array, [[position, {:number, :nan}, 0], [position, 1], [-(trailing + 1), 0]]}
@@ -324,7 +322,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(deletes_two_unsorted_signed_aliases(left, sibling, right, left_length, right_length),
       requires: length(left) === left_length and length(right) === right_length,
-      expects:
+      ensures:
         Path.delete(
           {:array, [{:array, left}, sibling, {:array, right}]},
           {:array, [[-3, {:number, 0.5}], [2, 1], [-1, 0], [0, 1]]}
@@ -343,7 +341,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(deletes_ieee_fractional_aliases(inner, siblings, inner_length, sibling_count),
       requires: length(inner) === inner_length and length(siblings) === sibling_count,
-      expects:
+      ensures:
         Path.delete(
           {:array, [{:array, inner} | siblings]},
           {:array, [[0, 1], [{:number, -0.5}, 0], [{:number, :nan}, 0]]}
@@ -355,7 +353,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(deletes_inside_ieee_slice(items, size),
       requires: length(items) === size,
-      expects:
+      ensures:
         Path.delete(
           {:array, items},
           {:array,
@@ -372,7 +370,7 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
 
     law(deletes_full_ieee_slice(items, size),
       requires: length(items) === size,
-      expects:
+      ensures:
         Path.delete(
           {:array, items},
           {:array,

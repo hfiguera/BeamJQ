@@ -12,10 +12,9 @@ defmodule BeamJQ.ObjectComparisonLawsTest do
     cutoff(&Enum.sort/2)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
-    termination_suffix(&:lists.mergel/2, ~LEAN"partial_fixpoint", recur: true)
 
     law(object_keys_take_precedence_over_values(left, right),
-      expects:
+      ensures:
         Comparison.compare_bounded(%{"a" => left}, %Object{
           fields: %{"é" => right},
           reverse_keys: ["é"]
@@ -25,7 +24,7 @@ defmodule BeamJQ.ObjectComparisonLawsTest do
 
     law(equal_keys_compare_their_values(left, right),
       requires: is_integer(left) and is_integer(right),
-      expects:
+      ensures:
         Comparison.compare_bounded(%{"a" => left}, %Object{
           fields: %{"a" => right},
           reverse_keys: ["a"]

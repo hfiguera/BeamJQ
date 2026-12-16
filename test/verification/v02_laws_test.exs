@@ -10,7 +10,7 @@ defmodule BeamJQ.Verification.V02LawsTest do
     termination_suffix(&BeamJQ.Value.length/1, ~LEAN"partial_fixpoint")
 
     law(length_preserves_positive_decimal_storage(digits, scale, cached),
-      expects:
+      ensures:
         BeamJQ.Value.length({:decimal, digits, scale, false, cached}) ===
           {:ok, {:decimal, digits, scale, false, cached}},
       proof: ~LEAN"""
@@ -25,7 +25,7 @@ defmodule BeamJQ.Verification.V02LawsTest do
     termination_suffix(&Value.length/1, ~LEAN"partial_fixpoint")
 
     law(length_rejects_both_boolean_values_with_their_jq_diagnostic(),
-      expects:
+      ensures:
         {Value.length(false), Value.length(true)} ===
           {{:error, %RuntimeError{message: "boolean (false) has no length"}},
            {:error, %RuntimeError{message: "boolean (true) has no length"}}},
@@ -34,7 +34,7 @@ defmodule BeamJQ.Verification.V02LawsTest do
 
     law(length_preserves_the_coefficient_when_negating_a_decimal_infinity(digits, scale),
       requires: is_binary(digits),
-      expects:
+      ensures:
         Value.length({:decimal, digits, scale, true, :negative_infinity}) ===
           {:ok, {:decimal, digits, scale, false, :positive_infinity}},
       proof: ~LEAN"""
@@ -50,7 +50,7 @@ defmodule BeamJQ.Verification.V02LawsTest do
     )
 
     law(length_preserves_the_literal_infinity_category(scale),
-      expects:
+      ensures:
         Value.length({:decimal, :infinity, scale, true, :negative_infinity}) ===
           {:ok, {:decimal, :infinity, 0, false, :positive_infinity}},
       proof: ~LEAN"cbv"

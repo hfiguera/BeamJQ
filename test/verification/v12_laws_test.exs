@@ -8,7 +8,7 @@ defmodule BeamJQ.Verification.V12LawsTest do
     cutoff(&Extrema.scan/5)
 
     law(empty_extrema_return_null_without_comparing(compare),
-      expects:
+      ensures:
         {Extrema.select(:min, [], [], compare), Extrema.select(:max, [], [], compare)} ===
           {{:ok, nil}, {:ok, nil}},
       proof: ~LEAN"""

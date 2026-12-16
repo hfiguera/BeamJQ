@@ -64,8 +64,8 @@ theorem ordered_bare_float_law (fuel : Nat) (first last depth : Term)
     (.array false .empty (.array true (.array false (.leaf (.number last) .empty) .empty) .empty))
   let entries : List (Term × Term) :=
     [(z, Term.list [number first]), (a, Term.nil), (b, arrayTerm [Term.list [number last]])]
-  let fields := Term.map [(z, Term.list [number first]),
-    (b, arrayTerm [Term.list [number last]]), (a, Term.nil)]
+  let fields := Term.map [(a, Term.nil),
+    (b, arrayTerm [Term.list [number last]]), (z, Term.list [number first])]
   have loaded : ∀ entry ∈ entries, «map_get/2» entry.1 fields = .ok entry.2 := by
     intro entry member
     simp only [entries, List.mem_cons, List.mem_nil_iff, or_false] at member

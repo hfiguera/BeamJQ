@@ -6,7 +6,7 @@ defmodule BeamJQ.Verification.C06LawsTest do
 
   laws "limit count entry decisions" do
     law(limit_dispatches_by_count_order(),
-      expects:
+      ensures:
         {Core.limit_action(:gt), Core.limit_action(:eq), Core.limit_action(:lt)} ===
           {:start_generator, :advance, {:error, "limit doesn't support negative count"}},
       proof: ~LEAN"""

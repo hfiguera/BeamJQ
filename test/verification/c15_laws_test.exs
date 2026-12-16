@@ -4,7 +4,7 @@ defmodule BeamJQ.Verification.C15LawsTest do
 
   laws "iterables and scalars use complementary type tests" do
     law(type_selectors_use_complementary_guards(),
-      expects:
+      ensures:
         {BeamJQ.Resolver.container_selector_filter(:iterables),
          BeamJQ.Resolver.container_selector_filter(:scalars)} ===
           {{:conditional,

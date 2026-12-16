@@ -75,24 +75,15 @@ theorem plain_object_has_law (fields key : Term)
   obtain ⟨tagAbsent, binary⟩ := h
   obtain ⟨bytes, valid, rfl⟩ := binary_shape key binary
   let structKey := Term.atom "__struct__"
-  let matchesStruct := fun (entry : Term × Term) => Term.equalExact (structKey.fuel entry.1) structKey entry.1
-  have absent : entries.any matchesStruct = false := by
-    cases found : entries.any matchesStruct
-    · rfl
-    · have checked : «is_map_key/2» structKey (.map entries) = .ok Term.true := by
-        change Except.ok (if entries.any matchesStruct then Term.true else Term.false) = _
-        rw [found]
-        rfl
-      change («is_map_key/2» structKey (.map entries) >>= «not/1») = .ok Term.true at tagAbsent
-      rw [checked, Lynx.Except.ok_bind] at tagAbsent
-      simp [«not/1», Term.false, Term.true] at tagAbsent
-  have missing : entries.find? matchesStruct = none :=
-    List.find?_eq_none.mpr (List.any_eq_false.mp absent)
-  have located : (entries.find? fun entry => Term.equalExact (structKey.fuel entry.1) structKey entry.1) = none := missing
+  have missing : Term.mapLookup entries structKey = none := by
+    change («is_map_key/2» structKey (.map entries) >>= «not/1») = .ok Term.true at tagAbsent
+    cases found : Term.mapLookup entries structKey with
+    | none => rfl
+    | some value => simp [«is_map_key/2», found, «not/1», Term.true, Term.false] at tagAbsent
   have unpacked : Term.getMapKeys [.atom "__struct__", .atom "fields"] (.map entries) = [] := by
     change Term.getMapKeys [structKey, .atom "fields"] (.map entries) = []
-    simp only [Term.getMapKeys, List.mapM, List.mapM.loop, Bind.bind, located]
-    rfl
+    rw [Term.getMapKeys_map]
+    simp [missing, Bind.bind]
   simp [«plain_object_presence_checks_own_fields:ensures/2», «has/2», «is_map/1», «is_binary/1»,
     Elixir.BeamJQ.Object.«fields/1», unpacked, «=:=/2», «is_map_key/2», Term.true]
 

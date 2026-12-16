@@ -6,12 +6,11 @@ defmodule BeamJQ.Verification.C09LawsTest do
 
   alias BeamJQ.Evaluator.{Core, ErrorHandler, FlattenWorklist}
 
-  @compile {:no_warn_undefined, {FlattenWorklist, :descend, 3}}
   laws "flatten negative depth errors" do
     cutoff(&JSON.encode/1)
 
     law(negative_depth_message_has_the_public_catch_payload(),
-      expects:
+      ensures:
         (
           message = "flatten depth must not be negative"
           error = RuntimeError.from_value(message)
@@ -23,7 +22,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
     )
 
     law(literal_negative_depth_error_is_uncaught(),
-      expects:
+      ensures:
         (
           message = "flatten depth must not be negative"
           error = RuntimeError.from_value(message)
@@ -37,7 +36,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
     termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
 
     law(nested_objects_remain_leaves(value, depth, callback),
-      expects: FlattenWorklist.descend(%{key: value}, depth, callback) === :leaf,
+      ensures: FlattenWorklist.descend(%{key: value}, depth, callback) === :leaf,
       proof: ~LEAN"""
       refine ⟨0, fun fuel _ => ?_⟩
       simp [Lynx.apply, «nested_objects_remain_leaves:ensures/3», Elixir.BeamJQ.Evaluator.FlattenWorklist.«descend/3».eq_def, Erlang.erlang.«is_list/1», Erlang.erlang.«=:=/2»]
@@ -55,7 +54,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
 
     law(flatten_selects_its_branch_from_depth_order(depth),
       requires: is_atom(Flatten.depth_order(depth)),
-      expects:
+      ensures:
         Core.flatten_depth_action(depth) ===
           case Flatten.depth_order(depth) do
             :lt -> {:error, "flatten depth must not be negative"}
@@ -66,7 +65,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
 
     law(integer_depth_order_uses_the_sign(depth),
       requires: is_integer(depth),
-      expects:
+      ensures:
         Flatten.depth_order(depth) ===
           cond do
             depth < 0 -> :lt
@@ -90,7 +89,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
 
     law(depth_order_uses_the_jq_type_order_for_nonnumbers(item, text),
       requires: is_binary(text),
-      expects:
+      ensures:
         {Flatten.depth_order(nil), Flatten.depth_order(false), Flatten.depth_order(true),
          Flatten.depth_order(text), Flatten.depth_order([item]),
          Flatten.depth_order({:array, [item]}), Flatten.depth_order(%{key: item})} ===
@@ -130,7 +129,7 @@ defmodule BeamJQ.Verification.C09LawsTest do
     termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
 
     law(flatten_visits_object_values_in_insertion_order(first, last),
-      expects:
+      ensures:
         Flatten.run(
           %Object{
             fields: %{"a" => [], "b" => {:array, [[{:number, last}]]}, "z" => [{:number, first}]},

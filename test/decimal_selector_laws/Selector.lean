@@ -62,7 +62,7 @@ theorem short_float_index (bytes : ByteArray) (valid : Term.Bitstring.Valid byte
     unfold «double/1»
     rfl
   rw [asFloat, Lynx.Except.ok_bind]
-  simp [«trunc/1», max_integer, min_integer, normalizedIndex]
+  simp [«trunc/1», normalizedIndex]
 
 private theorem binary_shape (term : Term) (binary : «is_binary/1» term = .ok Term.true) :
     ∃ (bytes : ByteArray) (valid : Term.Bitstring.Valid bytes 0), term = .bitstring bytes 0 valid := by
@@ -88,7 +88,7 @@ theorem index_uses_cached_float_law (digits exponent negative cached : Term)
   unfold «index_uses_cached_float:ensures/4»
   change («index/1» (decimal (.bitstring bytes 0 valid) exponent negative (.float float)) >>= _) = _
   rw [short_float_index _ _ _ _ _ short, Lynx.Except.ok_bind]
-  simp [«trunc/1», max_integer, min_integer, normalizedIndex, «=:=/2»]
+  simp [«trunc/1», normalizedIndex, «=:=/2»]
 
 theorem ordered_decimal (digits exponent negative cached rest ordered : Term) (index : Int)
     (normalized : «index/1» (decimal digits exponent negative cached) = .ok (.integer index)) :

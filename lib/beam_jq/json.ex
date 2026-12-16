@@ -16,22 +16,22 @@ defmodule BeamJQ.JSON do
 
   def decode(value), do: {:error, RuntimeError.invalid_type(value, "only strings can be parsed")}
 
-  defp encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
-  defp encode({:array, items}, depth), do: encode(items, depth)
+  def encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
+  def encode({:array, items}, depth), do: encode(items, depth)
 
-  defp encode(items, depth) when is_list(items), do: [?[ | encode_items(items, depth + 1)]
+  def encode(items, depth) when is_list(items), do: [?[ | encode_items(items, depth + 1)]
 
-  defp encode(object, depth) when is_map(object),
+  def encode(object, depth) when is_map(object),
     do: [?{ | encode_fields(Object.entries(object), depth + 1)]
 
-  defp encode({:number, value}, _depth), do: Number.display(value)
-  defp encode({:decimal, _, _, _, _} = value, _depth), do: Decimal.display(value)
+  def encode({:number, value}, _depth), do: Number.display(value)
+  def encode({:decimal, _, _, _, _} = value, _depth), do: Decimal.display(value)
 
-  defp encode(value, _depth) when is_float(value),
+  def encode(value, _depth) when is_float(value),
     do: value |> Decimal.from_float() |> Decimal.display()
 
-  defp encode(value, _depth) when is_binary(value), do: encode_string(value)
-  defp encode(value, _depth), do: Elixir.JSON.encode!(value)
+  def encode(value, _depth) when is_binary(value), do: encode_string(value)
+  def encode(value, _depth), do: Elixir.JSON.encode!(value)
 
   defp encode_items([], _depth), do: [?]]
   defp encode_items([item], depth), do: [encode(item, depth), ?]]

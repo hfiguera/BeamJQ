@@ -6,7 +6,7 @@ defmodule BeamJQ.Verification.S06LawsTest do
     cutoff(&BeamJQ.JSON.encode/1)
 
     law(join_preserves_both_array_representations(value),
-      expects:
+      ensures:
         {BeamJQ.Value.join_value([value]), BeamJQ.Value.join_value({:array, [value]})} ===
           {[value], {:array, [value]}},
       proof: ~LEAN"""

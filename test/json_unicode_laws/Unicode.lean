@@ -100,7 +100,7 @@ private theorem surrogate_introducer (tail : List Bool) :
 
 private theorem four_byte_prefix {head tail : List Bool} (width : head.length = 32) :
     matchBinary (ofBits (head ++ tail)) (.integer 4) 8 = some (ofBits head, ofBits tail) := by
-  simp only [matchBinary, ofBits, pack_toBits]
+  simp only [matchBinary_eq_bitwise, ofBits, pack_toBits]
   simp [← width]
 
 private theorem suffix_is_binary {bits : List Bool} (aligned : bits.length % 8 = 0) :

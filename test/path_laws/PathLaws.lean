@@ -18,7 +18,7 @@ private def objectTag : Term := .atom "Elixir.BeamJQ.Object"
 
 private abbrev Entries := List (Term × Term)
 
--- Look up struct fields by name because Lynx map updates retain shadowed entries.
+-- Look up struct fields by name independently of their positions.
 private def parts (entries : Entries) (fields : Entries) (order : Term) : Prop :=
   Term.mapLookup entries structKey = some objectTag ∧
     Term.mapLookup entries fieldsKey = some (.map fields) ∧
@@ -33,17 +33,15 @@ private def field (entries : Entries) (key : Term) : Term :=
 private theorem mapKeys (keys : List Term) (entries : Entries) :
     Term.getMapKeys keys (.map entries) = (keys.mapM (Term.mapLookup entries)).getD [] := rfl
 
-private theorem lookup_cons (entries : Entries) (lookup key value : Term) :
-    Term.mapLookup ((key, value) :: entries) lookup =
+private theorem lookup_put (entries : Entries) (lookup key value : Term) :
+    Term.mapLookup (Term.mapPut key value entries) lookup =
       if Term.equalExact (Term.fuel lookup key) lookup key then some value
       else Term.mapLookup entries lookup := by
-  by_cases equal : Term.equalExact (Term.fuel lookup key) lookup key = true <;>
-    simp_all only [Term.mapLookup, List.find?_cons, Bool.not_eq_true, ↓reduceIte,
-      Bool.false_eq_true, Option.map_some]
+  simp only [Term.mapLookup_mapPut, Term.equalExact_eq_decide, decide_eq_true_eq]
 
 private theorem lookup_absent (entries : Entries) (key : Term) :
     «is_map_key/2» key (.map entries) = .ok Term.false ↔ Term.mapLookup entries key = none := by
-  simp [«is_map_key/2», Term.mapLookup, List.find?_eq_none]
+  cases found : Term.mapLookup entries key <;> simp [«is_map_key/2», found, Term.true, Term.false]
 
 private theorem map_get (entries : Entries) (key : Term) :
     Elixir.Map.«get/2» (.map entries) key = .ok (field entries key) := by
@@ -93,29 +91,27 @@ private theorem parts_from_keys {entries : Entries} {contents order : Term}
 
 private theorem map_update {entries : Entries} {key old : Term}
     (present : Term.mapLookup entries key = some old) (value : Term) :
-    Erlang.maps.«update/3» key value (.map entries) = .ok (.map ((key, value) :: entries)) := by
-  have found := congrArg Option.isSome present
-  simp [Term.mapLookup] at found
-  simp [Erlang.maps.«update/3», found]
+    Erlang.maps.«update/3» key value (.map entries) = .ok (.map (Term.mapPut key value entries)) := by
+  simp [Erlang.maps.«update/3», present]
 
 private theorem write_fields {entries fields order : _}
     (h : parts entries fields order) (key value : Term) :
     ∃ updated newOrder, Elixir.BeamJQ.Object.«put/3» (.map entries) key value = .ok (.map updated) ∧
-      parts updated ((key, value) :: fields) newOrder := by
+      parts updated (Term.mapPut key value fields) newOrder := by
   have keys := (keys_of_parts h).2.2
   unfold structKey fieldsKey orderKey objectTag at keys
   have present := h.2.1
   have rev := h.2.2
-  have revAfter : Term.mapLookup ((fieldsKey, .map ((key, value) :: fields)) :: entries)
+  have revAfter : Term.mapLookup (Term.mapPut fieldsKey (.map (Term.mapPut key value fields)) entries)
       orderKey = some order := by
-    simpa [lookup_cons, orderKey, fieldsKey] using rev
+    simpa [lookup_put, orderKey, fieldsKey] using rev
 
-  let presentKey := fields.any (fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1)
+  let presentKey := (Term.mapLookup fields key).isSome
   have result : «is_map_key/2» key (.map fields) =
       .ok (if presentKey then Term.true else Term.false) := rfl
   let newOrder := if presentKey then order else .cons key order
-  let updated := (orderKey, newOrder) :: (fieldsKey, .map ((key, value) :: fields)) :: entries
-  have updatedFields := map_update present (.map ((key, value) :: fields))
+  let updated := Term.mapPut orderKey newOrder (Term.mapPut fieldsKey (.map (Term.mapPut key value fields)) entries)
+  have updatedFields := map_update present (.map (Term.mapPut key value fields))
   have updatedOrder := map_update revAfter newOrder
   unfold fieldsKey at updatedFields updatedOrder
   unfold orderKey at updatedOrder
@@ -128,7 +124,7 @@ private theorem write_fields {entries fields order : _}
         updatedFields, updatedOrder, updated, newOrder, orderKey, fieldsKey, Term.true, Term.false]
   refine ⟨updated, newOrder, writes, ?_⟩
   have tag := h.1
-  simpa [parts, updated, lookup_cons, orderKey, fieldsKey, structKey] using tag
+  simpa [parts, updated, lookup_put, orderKey, fieldsKey, structKey] using tag
 
 private theorem struct_is_not_binary {key : Term} (binary : Binary key) :
     Term.equalExact (Term.fuel structKey key) structKey key = false := by
@@ -149,16 +145,16 @@ private theorem read_key {root fields key} (obj : ObjectAt root fields) (binary 
   | present _ _ _ shape plain => exact access_object shape plain binary
 
 private theorem empty_parts :
-    parts [(orderKey, .nil), (structKey, objectTag), (fieldsKey, .map [])] [] .nil := by
+    parts [(structKey, objectTag), (fieldsKey, .map []), (orderKey, .nil)] [] .nil := by
   simp [parts, orderKey, fieldsKey, structKey, Term.mapLookup]
 
 private theorem write_key {root fields key} (obj : ObjectAt root fields)
     (binary : Binary key) (value : Term) :
     ∃ updated, «put/3» root key value = .ok (okTerm updated) ∧
-      ObjectAt updated ((key, value) :: fields) := by
+      ObjectAt updated (Term.mapPut key value fields) := by
   have plainAfter (fields : Entries) (plain : Term.mapLookup fields structKey = none) :
-      Term.mapLookup ((key, value) :: fields) structKey = none := by
-    simp only [lookup_cons, struct_is_not_binary binary, Bool.false_eq_true, ite_false, plain]
+      Term.mapLookup (Term.mapPut key value fields) structKey = none := by
+    simp only [lookup_put, struct_is_not_binary binary, Bool.false_eq_true, ite_false, plain]
   obtain ⟨bytes, valid, rfl⟩ := binary
   have binary : Binary (.bitstring bytes 0 valid) := ⟨bytes, valid, rfl⟩
   cases obj with
@@ -212,8 +208,7 @@ private theorem object_child_witness {root key child : Term}
             Lynx.Except.andAlso_true, Lynx.Except.guard_eq, Lynx.Except.tryWith_ok,
             Pure.pure, Except.pure] at read <;> try (simp [okTerm] at read)
         rename_i fields
-        cases present : (fields.any fun entry =>
-            Term.equalExact (Term.fuel structKey entry.1) structKey entry.1) <;>
+        cases present : (Term.mapLookup fields structKey).isSome <;>
           unfold structKey at present <;>
           simp only [«is_map_key/2», present, Bool.false_eq_true, ite_false, ite_true,
             Term.true, Term.false, Lynx.Except.ok_bind, «not/1», Lynx.Except.tryWith_ok,
@@ -285,7 +280,7 @@ private theorem Step.write {root key child : Term} (step : Step root key child) 
   | object fields obj binary =>
     obtain ⟨updated, written, updatedObj⟩ := write_key obj binary value
     refine ⟨updated, written, ?_⟩
-    simpa [field, lookup_cons, Term.equalExact_eq_decide] using read_key updatedObj binary
+    simpa [field, lookup_put, Term.equalExact_eq_decide] using read_key updatedObj binary
   | array _ _ array numeric selector lower upper =>
     exact read_updated_array array numeric selector lower upper value
 
@@ -311,7 +306,7 @@ private theorem Step.sibling {root key child sibling : Term} (step : Step root k
     have separate := different_exact different
     obtain ⟨updated, written, updatedObj⟩ := write_key obj binary value
     refine ⟨updated, field fields sibling, written, read_key obj siblingBinary, ?_⟩
-    simpa only [field, lookup_cons, separate, Bool.false_eq_true, ite_false] using
+    simpa only [field, lookup_put, separate, Bool.false_eq_true, ite_false] using
       read_key updatedObj siblingBinary
   | array items index array numeric selector lower upper =>
     simp only [«distinct_sibling?/3», numeric_is_not_binary numeric, Term.false, Term.true,

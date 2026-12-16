@@ -9,7 +9,7 @@ defmodule BeamJQ.AssignmentLawsTest do
     termination_suffix(&Assignment.apply_paths/6, ~LEAN"partial_fixpoint")
 
     law(map_values_resolves_to_iteration_updates(filter),
-      expects:
+      ensures:
         BeamJQ.Resolver.map_values_filter(filter) === {:assignment, :update, :iterate, filter},
       proof: ~LEAN"exact map_values_lowering_law _"
     )
@@ -25,7 +25,7 @@ defmodule BeamJQ.AssignmentLawsTest do
         pending,
         context
       ),
-      expects:
+      ensures:
         case Assignment.update(
                {:halt, source},
                {:array, [first, second, third | rest]},
@@ -42,7 +42,7 @@ defmodule BeamJQ.AssignmentLawsTest do
     )
 
     law(update_writes_first_value(root, path, value, deletions, source),
-      expects:
+      ensures:
         Assignment.update(
           {[{:value, value}], source},
           root,
@@ -57,7 +57,7 @@ defmodule BeamJQ.AssignmentLawsTest do
     )
 
     law(empty_update_defers_deletion(root, path, deletions, source),
-      expects:
+      ensures:
         Assignment.update({:halt, source}, root, path, deletions, &observe/1, &record_write/3) ===
           {{:ok, root, [path | deletions]}, source},
       proof: ~LEAN"""
@@ -66,7 +66,7 @@ defmodule BeamJQ.AssignmentLawsTest do
     )
 
     law(update_preserves_error_and_source(root, path, deletions, error, source),
-      expects:
+      ensures:
         Assignment.update(
           {[{:error, error}], source},
           root,
@@ -82,7 +82,7 @@ defmodule BeamJQ.AssignmentLawsTest do
     )
 
     law(assignments_resume_each_path_with_the_new_source(root, deletions),
-      expects:
+      ensures:
         Assignment.apply_paths(
           %{source: :left},
           root,

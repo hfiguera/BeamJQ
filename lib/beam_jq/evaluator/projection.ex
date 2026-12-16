@@ -148,16 +148,16 @@ defmodule BeamJQ.Evaluator.Projection do
   defp prepare_members(_members, _reversed, _template, _mode), do: :fallback
 
   # Write pairs together to avoid copying the intermediate map for each key.
-  defp build_public([{k, first}, {j, second} | rest], item, fields, convert) do
+  def build_public([{k, first}, {j, second} | rest], item, fields, convert) do
     with {:ok, a} <- first.(item),
          {:ok, b} <- second.(item) do
       build_public(rest, item, %{fields | k => convert.(a), j => convert.(b)}, convert)
     end
   end
 
-  defp build_public([], _item, fields, _convert), do: {:ok, fields}
+  def build_public([], _item, fields, _convert), do: {:ok, fields}
 
-  defp build_public([{key, project} | rest], item, fields, convert) do
+  def build_public([{key, project} | rest], item, fields, convert) do
     with {:ok, value} <- project.(item) do
       build_public(rest, item, %{fields | key => convert.(value)}, convert)
     end

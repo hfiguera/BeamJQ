@@ -197,7 +197,7 @@ defmodule BeamJQ.Resolver do
     resolve(filter, module_scope(globals, Modules.context(source, options), env))
   end
 
-  defp environment(:system, globals, filter, source) do
+  def environment(:system, globals, filter, source) do
     # Imported code can reference $ENV even if the main source does not.
     globals =
       if match?({:import, _, _}, filter) or String.contains?(source, "ENV") do
@@ -209,7 +209,7 @@ defmodule BeamJQ.Resolver do
     {globals, :env}
   end
 
-  defp environment(env, globals, _filter, _source) do
+  def environment(env, globals, _filter, _source) do
     object = Object.from_map(env)
     {Map.put(globals, "ENV", object), {:literal, object}}
   end
@@ -382,7 +382,7 @@ defmodule BeamJQ.Resolver do
     )
   end
 
-  defp resolve_name(name, variables, constants) do
+  def resolve_name(name, variables, constants) do
     case variables do
       %{^name => slot} ->
         {:ok, {:variable, slot}}
@@ -672,7 +672,7 @@ defmodule BeamJQ.Resolver do
     end
   end
 
-  defp direct_builtin(signature), do: Map.fetch(@builtins, signature)
+  def direct_builtin(signature), do: Map.fetch(@builtins, signature)
 
   defp lower_library(arguments, build_body) do
     id = make_ref()

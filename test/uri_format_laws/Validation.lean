@@ -44,7 +44,7 @@ private theorem exact_prefix (before after : List UInt8) :
     simp [head, toBits_length_aligned, ByteArray.size]
   have beforeTerm : ofBits head = uriBinary before := ofBits_toBits_aligned _
   have afterTerm : ofBits tail = uriBinary after := ofBits_toBits_aligned _
-  simp only [matchBinary, uriBinary, joined, Int.natCast_nonneg, Int.toNat_natCast, Nat.reduceLeDiff,
+  simp only [matchBinary_eq_bitwise, uriBinary, joined, Int.natCast_nonneg, Int.toNat_natCast, Nat.reduceLeDiff,
     true_and, ← size, List.length_append, Nat.le_add_right, ↓reduceIte, List.take_left, List.drop_left]
   exact congrArg some (Prod.ext beforeTerm afterTerm)
 

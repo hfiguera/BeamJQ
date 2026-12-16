@@ -9,7 +9,7 @@ namespace Elixir.BeamJQ.LiteralSplitLawsTest
 
 open Lynx (Term)
 open Elixir.BeamJQ.Value
-open Erlang.binary (find longest parts)
+open Lynx.Binary (find longest parts)
 open Erlang.erlang
 
 -- Each cut is a separator at the earliest remaining offset.
@@ -111,8 +111,8 @@ private theorem split_matches_binary_model (subject separator : List UInt8)
   cases separator with
   | nil => exact (hasSeparator rfl).elim
   | cons first rest =>
-    simp [Erlang.binary.«split/3», Erlang.binary.bytes?, Erlang.binary.patterns?, Term.properList?,
-      Erlang.binary.splitOptions?, Erlang.binary.binary_eq, bytesTerm, splitArray]
+    simp [Erlang.binary.«split/3», Lynx.Binary.bytes?, Lynx.Binary.patterns?, Term.properList?,
+      Lynx.Binary.splitOptions?, Erlang.binary.binary_eq, bytesTerm, splitArray]
     rfl
 
 theorem literal_split_is_greedy (subject separator : List UInt8) (hasSubject : subject ≠ [])

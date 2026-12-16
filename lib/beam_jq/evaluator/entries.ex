@@ -22,15 +22,15 @@ defmodule BeamJQ.Evaluator.Entries do
 
   def run(value), do: {:error, RuntimeError.invalid_keys(value)}
 
-  defp enumerate([], _index, reversed, _mode), do: :lists.reverse(reversed, [])
+  def enumerate([], _index, reversed, _mode), do: :lists.reverse(reversed, [])
 
-  defp enumerate([value | rest], index, reversed, mode),
+  def enumerate([value | rest], index, reversed, mode),
     do: enumerate(rest, index + 1, [indexed(mode, index, value) | reversed], mode)
 
   defp indexed(:public, index, value), do: pair(index, value)
   defp indexed(:ordered, index, value), do: entry({:number, index}, value)
 
-  defp entry(key, value) do
+  def entry(key, value) do
     %Object{fields: pair(key, value), reverse_keys: ["value", "key"]}
   end
 

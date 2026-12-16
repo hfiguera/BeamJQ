@@ -15,7 +15,7 @@ defmodule BeamJQ.StringPredicateLawsTest do
 
     law(string_edges_are_byte_slices(text, part),
       requires: is_binary(text) and is_binary(part),
-      expects:
+      ensures:
         Value.string_predicate(:startswith, text, part) ===
           {:ok,
            byte_size(part) <= byte_size(text) and part == binary_part(text, 0, byte_size(part))} and

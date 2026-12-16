@@ -19,10 +19,10 @@ defmodule BeamJQ.Containment do
     end
   end
 
-  defp nested_contains(_container, _pattern, depth) when depth > @max_depth, do: :too_deep
-  defp nested_contains(:missing, _pattern, _depth), do: false
+  def nested_contains(_container, _pattern, depth) when depth > @max_depth, do: :too_deep
+  def nested_contains(:missing, _pattern, _depth), do: false
 
-  defp nested_contains(container, pattern, depth) do
+  def nested_contains(container, pattern, depth) do
     kind = kind(container)
     kind == kind(pattern) and contains(kind, container, pattern, depth)
   end
