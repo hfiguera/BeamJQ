@@ -39,6 +39,11 @@ process, so CI runs up to four groups at once with two Lean threads each.
 With an empty cache, a group can take longer than ExUnit's default minute.
 The five-minute timeout applies only to proof groups.
 
+For repeated local duplication checks, run
+`mix ex_dna lib compat --max-clones 0 --cache`. ExDNA reuses the result
+when the sources are unchanged. CI runs the full scan. An analyzer crash
+fails the check so a skipped file cannot hide clones.
+
 ## Documentation and packaging
 
 CI builds the API docs on the pinned toolchain and treats ExDoc warnings
