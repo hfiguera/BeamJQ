@@ -51,9 +51,18 @@ The [stream counter law](../test/counter_laws_test.exs) uses Lynx’s bounded
 concurrency checker on a fixed sequence of atomic operations.
 
 Lynx checks that a function called from another module is exported.
-Some internal helpers are exported so that laws can call the production
-implementation directly. These helpers are outside the documented
-`BeamJQ` API.
+The [`defverified` macro](../lib/beam_jq/internal.ex) compiles the same
+function body as `def` under `MIX_ENV=test` and `defp` in other builds.
+This lets the laws call internal helpers directly while keeping them
+private in the published library.
+
+Several proofs need the abstract code for OTP’s `:lists`. If that module
+is stripped, `mix test` recompiles the installed `stdlib/src/lists.erl`
+with debug information. It checks the BEAM module checksum against the
+running `:lists` before starting a separate test VM with the rebuilt file.
+If the source is installed elsewhere, set `BEAMJQ_OTP_LISTS_SOURCE` to
+the path of the matching `lists.erl`. Missing or mismatched source fails
+the proof run. `mix test --exclude laws` works without this source.
 
 For repeated local duplication checks, run
 `mix ex_dna lib compat --max-clones 0 --cache`. ExDNA reuses the result
@@ -219,7 +228,7 @@ The bounded comparator agrees with recursive lexicographic comparison for finite
 
 The object comparison laws connect the production comparator to lexicographic comparison of the binary key lists returned by sorting, within its depth budget. A differing key decides the result before any value is read. For equal key lists, the field scan reads the matching fields in order and stops at the first non-equal comparison, including a depth error. The general law takes successful key extraction, sorting, and field comparison outcomes as inputs. The full production entry point is checked for singleton maps with different names and with arbitrary integer values under the same name. Shared-container equality still depends on the opaque `:erts_debug.same/2` operation.
 
-The sorted object `keys` laws connect production key extraction to the Lynx model of `:lists.sort/1`. The [sort tests](../test/object_laws_test.exs) also translate the installed OTP `:lists` code under a separate module name so the implementation proofs continue to check its splitters and merges. This requires OTP abstract code on the proof toolchain. Every successful native sort of a finite key list returns a proper list ordered by the modeled Erlang comparator. The result is a permutation of the enumerated field names, including for arbitrarily many keys. The proofs cover both directions of the run splitters and every two-way and three-way merge pass. For binary names, the comparator uses UTF-8 byte order. The insertion-order law covers `keys_unsorted`.
+The sorted object `keys` laws connect production key extraction to the Lynx model of `:lists.sort/1`. The [sort tests](../test/object_laws_test.exs) also translate the installed OTP `:lists` code under a separate module name so the implementation proofs continue to check its splitters and merges. Every successful native sort of a finite key list returns a proper list ordered by the modeled Erlang comparator. The result is a permutation of the enumerated field names, including for arbitrarily many keys. The proofs cover both directions of the run splitters and every two-way and three-way merge pass. For binary names, the comparator uses UTF-8 byte order. The insertion-order law covers `keys_unsorted`.
 
 For any finite array, `keys` and `keys_unsorted` return each zero-based index in order, independently of the elements. The proof covers both raw lists and tagged arrays, including an empty array.
 

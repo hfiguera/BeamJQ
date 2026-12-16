@@ -130,5 +130,5 @@ Exact jq equivalence also has four known behavioral differences. Oniguruma synta
 
 ## Audit checks
 
-- The pinned toolchain passed 108 Lynx groups with the proof cache disabled, plus 167 ExUnit tests and 5 doctests. Of 369 laws, 368 quantify over inputs and one checks atomic stream counters with bounded concurrency.
+- The pinned toolchain passed 108 Lynx groups with the proof cache disabled, plus 169 ExUnit tests and 5 doctests. Of 369 laws, 368 quantify over inputs and one checks atomic stream counters with bounded concurrency.
 - `mix beamjq.compat --strict-upstream` passed all 3,978 checks, including 1,103 direct comparisons with jq 1.8.2. These fixture results provide additional evidence for the checklist domains and errors. The status column counts only checked proofs.

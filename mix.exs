@@ -1,12 +1,15 @@
 defmodule BeamJQ.MixProject do
   use Mix.Project
 
+  alias BeamJQ.Test.OTPLists
+
   @version "0.2.1"
   @source_url "https://github.com/hfiguera/BeamJQ"
 
   def project do
     [
       app: :beamjq,
+      aliases: [test: &test/1],
       name: "BeamJQ",
       version: @version,
       source_url: @source_url,
@@ -37,6 +40,19 @@ defmodule BeamJQ.MixProject do
       dialyzer: [plt_add_apps: [:mix]],
       deps: deps()
     ]
+  end
+
+  # Several Lynx groups translate :lists itself, so a stripped OTP needs
+  # matching debug information on the code path before the test VM starts.
+  defp test(args) do
+    case :beam_lib.chunks(:code.which(:lists), [:abstract_code]) do
+      {:ok, {:lists, [abstract_code: :no_abstract_code]}} ->
+        Code.require_file("mix/otp_lists.exs", __DIR__)
+        OTPLists.run(args)
+
+      _ ->
+        Mix.Task.run("test", args)
+    end
   end
 
   defp elixirc_paths(env) when env in [:dev, :test], do: ["lib", "compat"]
