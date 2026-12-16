@@ -1,6 +1,8 @@
 defmodule BeamJQ.Operators do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Number, only: [is_numeric: 1]
   alias BeamJQ.{ArrayDifference, Comparison, Number, Object, RuntimeError, Value}
 
@@ -118,10 +120,10 @@ defmodule BeamJQ.Operators do
     end
   end
 
-  def copy_string(string, times) when byte_size(string) * times >= @max_string_bytes,
+  defverified copy_string(string, times) when byte_size(string) * times >= @max_string_bytes,
     do: {:error, %RuntimeError{message: "Repeat string result too long"}}
 
-  def copy_string(string, times), do: {:ok, :binary.copy(string, times)}
+  defverified copy_string(string, times), do: {:ok, :binary.copy(string, times)}
 
   defp put_member({key, value}, object), do: Object.put(object, key, value)
 
@@ -135,8 +137,8 @@ defmodule BeamJQ.Operators do
     end)
   end
 
-  def merge_member(left, right, depth) when is_map(left) and is_map(right),
+  defverified merge_member(left, right, depth) when is_map(left) and is_map(right),
     do: merge_objects(left, right, depth)
 
-  def merge_member(_left, right, _depth), do: right
+  defverified merge_member(_left, right, _depth), do: right
 end

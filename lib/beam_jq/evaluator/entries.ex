@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.Entries do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Object, RuntimeError}
 
   def public(items) when is_list(items), do: {:ok, enumerate(items, 0, [], :public)}
@@ -22,15 +24,15 @@ defmodule BeamJQ.Evaluator.Entries do
 
   def run(value), do: {:error, RuntimeError.invalid_keys(value)}
 
-  def enumerate([], _index, reversed, _mode), do: :lists.reverse(reversed, [])
+  defverified enumerate([], _index, reversed, _mode), do: :lists.reverse(reversed, [])
 
-  def enumerate([value | rest], index, reversed, mode),
+  defverified enumerate([value | rest], index, reversed, mode),
     do: enumerate(rest, index + 1, [indexed(mode, index, value) | reversed], mode)
 
   defp indexed(:public, index, value), do: pair(index, value)
   defp indexed(:ordered, index, value), do: entry({:number, index}, value)
 
-  def entry(key, value) do
+  defverified entry(key, value) do
     %Object{fields: pair(key, value), reverse_keys: ["value", "key"]}
   end
 

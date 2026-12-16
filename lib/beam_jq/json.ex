@@ -1,6 +1,8 @@
 defmodule BeamJQ.JSON do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Decimal, JSON.Parser, Number, Object, RuntimeError}
 
   @max_depth 10_000
@@ -16,22 +18,22 @@ defmodule BeamJQ.JSON do
 
   def decode(value), do: {:error, RuntimeError.invalid_type(value, "only strings can be parsed")}
 
-  def encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
-  def encode({:array, items}, depth), do: encode(items, depth)
+  defverified encode(_value, depth) when depth > @max_depth, do: "<skipped: too deep>"
+  defverified encode({:array, items}, depth), do: encode(items, depth)
 
-  def encode(items, depth) when is_list(items), do: [?[ | encode_items(items, depth + 1)]
+  defverified encode(items, depth) when is_list(items), do: [?[ | encode_items(items, depth + 1)]
 
-  def encode(object, depth) when is_map(object),
+  defverified encode(object, depth) when is_map(object),
     do: [?{ | encode_fields(Object.entries(object), depth + 1)]
 
-  def encode({:number, value}, _depth), do: Number.display(value)
-  def encode({:decimal, _, _, _, _} = value, _depth), do: Decimal.display(value)
+  defverified encode({:number, value}, _depth), do: Number.display(value)
+  defverified encode({:decimal, _, _, _, _} = value, _depth), do: Decimal.display(value)
 
-  def encode(value, _depth) when is_float(value),
+  defverified encode(value, _depth) when is_float(value),
     do: value |> Decimal.from_float() |> Decimal.display()
 
-  def encode(value, _depth) when is_binary(value), do: encode_string(value)
-  def encode(value, _depth), do: Elixir.JSON.encode!(value)
+  defverified encode(value, _depth) when is_binary(value), do: encode_string(value)
+  defverified encode(value, _depth), do: Elixir.JSON.encode!(value)
 
   defp encode_items([], _depth), do: [?]]
   defp encode_items([item], depth), do: [encode(item, depth), ?]]

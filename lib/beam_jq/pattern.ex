@@ -1,6 +1,8 @@
 defmodule BeamJQ.Pattern do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   def compile(patterns, resolve) do
     names = patterns |> Enum.flat_map(&names/1) |> Enum.uniq()
 
@@ -29,7 +31,7 @@ defmodule BeamJQ.Pattern do
     end
   end
 
-  def capture(captured, name) do
+  defverified capture(captured, name) do
     case captured do
       %{^name => slot} -> {:variable, slot}
       _ -> {:literal, nil}
@@ -55,6 +57,6 @@ defmodule BeamJQ.Pattern do
     end
   end
 
-  def field_source(parent, key),
+  defverified field_source(parent, key),
     do: {:pipe, {:variable, parent}, {:index, :identity, key, false}}
 end

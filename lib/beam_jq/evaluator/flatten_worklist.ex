@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.FlattenWorklist do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   def run(items, depth, decrease), do: collect([{items, depth}], [], decrease)
 
   defp collect([], output, _decrease), do: {:ok, {:array, :lists.reverse(output, [])}}
@@ -16,15 +18,17 @@ defmodule BeamJQ.Evaluator.FlattenWorklist do
     end
   end
 
-  def descend({:array, items}, depth, decrease), do: descend(items, depth, decrease)
-  def descend(items, :unbounded, _decrease) when is_list(items), do: {:ok, items, :unbounded}
+  defverified descend({:array, items}, depth, decrease), do: descend(items, depth, decrease)
 
-  def descend(items, depth, decrease) when is_list(items) do
+  defverified descend(items, :unbounded, _decrease) when is_list(items),
+    do: {:ok, items, :unbounded}
+
+  defverified descend(items, depth, decrease) when is_list(items) do
     case decrease.(depth) do
       {:ok, next_depth} -> {:ok, items, next_depth}
       terminal -> terminal
     end
   end
 
-  def descend(_item, _depth, _decrease), do: :leaf
+  defverified descend(_item, _depth, _decrease), do: :leaf
 end

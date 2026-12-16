@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.PublicArray do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.Evaluator.{ArrayUpdate, Projection}
   alias BeamJQ.Path
 
@@ -39,7 +41,7 @@ defmodule BeamJQ.Evaluator.PublicArray do
     end
   end
 
-  def update(item, key, edit, convert) do
+  defverified update(item, key, edit, convert) do
     with {:ok, old} <- Path.access(item, key),
          {:ok, value} <- edit.(old) do
       {:ok, Map.put(item || %{}, key, convert.(value))}

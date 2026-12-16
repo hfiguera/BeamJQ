@@ -1,6 +1,8 @@
 defmodule BeamJQ.Bessel do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import Bitwise
   alias BeamJQ.{Gamma, Number}
 
@@ -30,19 +32,19 @@ defmodule BeamJQ.Bessel do
     signed_order(yn(n, magnitude(value)), n, order < 0)
   end
 
-  def jn(_n, :positive_infinity), do: 0.0
-  def jn(0, x) when x == 0.0, do: 1.0
-  def jn(_n, x) when x == 0.0, do: 0.0
-  def jn(n, x) when x < 1.0e-8, do: leading_term(n, x)
-  def jn(n, x) when n < 2, do: base(:j, n, x)
-  def jn(n, x) when n <= x, do: climb(:j, n, x, 1, base(:j, 0, x), base(:j, 1, x))
-  def jn(n, x) when n > 10 * x and n > 10_000, do: 0.0
-  def jn(n, x), do: backward(n, x)
+  defverified jn(_n, :positive_infinity), do: 0.0
+  defverified jn(0, x) when x == 0.0, do: 1.0
+  defverified jn(_n, x) when x == 0.0, do: 0.0
+  defverified jn(n, x) when x < 1.0e-8, do: leading_term(n, x)
+  defverified jn(n, x) when n < 2, do: base(:j, n, x)
+  defverified jn(n, x) when n <= x, do: climb(:j, n, x, 1, base(:j, 0, x), base(:j, 1, x))
+  defverified jn(n, x) when n > 10 * x and n > 10_000, do: 0.0
+  defverified jn(n, x), do: backward(n, x)
 
-  def yn(_n, :positive_infinity), do: 0.0
-  def yn(_n, x) when x == 0.0, do: :negative_infinity
-  def yn(n, x) when n < 2, do: base(:y, n, x)
-  def yn(n, x), do: climb(:y, n, x, 1, base(:y, 0, x), base(:y, 1, x))
+  defverified yn(_n, :positive_infinity), do: 0.0
+  defverified yn(_n, x) when x == 0.0, do: :negative_infinity
+  defverified yn(n, x) when n < 2, do: base(:y, n, x)
+  defverified yn(n, x), do: climb(:y, n, x, 1, base(:y, 0, x), base(:y, 1, x))
 
   defp leading_term(0, _x), do: 1.0
   defp leading_term(1, x), do: x / 2.0

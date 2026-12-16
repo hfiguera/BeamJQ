@@ -1,6 +1,8 @@
 defmodule BeamJQ.JSON.Parser do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Decimal, Object}
 
   @max_depth 10_000
@@ -19,10 +21,10 @@ defmodule BeamJQ.JSON.Parser do
       {:error, "#{message} (while parsing '#{before_null(source)}')"}
   end
 
-  def strip_bom(<<0xEF, 0xBB, 0xBF, rest::binary>>), do: rest
-  def strip_bom(prefix) when prefix in [<<0xEF>>, <<0xEF, 0xBB>>], do: ""
-  def strip_bom(<<0xEF, _rest::binary>>), do: fail("Malformed BOM")
-  def strip_bom(source), do: source
+  defverified strip_bom(<<0xEF, 0xBB, 0xBF, rest::binary>>), do: rest
+  defverified strip_bom(prefix) when prefix in [<<0xEF>>, <<0xEF, 0xBB>>], do: ""
+  defverified strip_bom(<<0xEF, _rest::binary>>), do: fail("Malformed BOM")
+  defverified strip_bom(source), do: source
 
   defp scan("", %{depth: depth} = state) when depth > 0,
     do: fail_at("Unfinished JSON term", state, true)
@@ -275,7 +277,7 @@ defmodule BeamJQ.JSON.Parser do
 
   defp read_hex(_rest, state), do: fail_at(~S'Invalid \uXXXX escape', state)
 
-  def hex_value(<<a, b, c, d>>) do
+  defverified hex_value(<<a, b, c, d>>) do
     a = hex_digit(a)
     b = hex_digit(b)
     c = hex_digit(c)
@@ -286,14 +288,14 @@ defmodule BeamJQ.JSON.Parser do
       else: {:ok, ((a * 16 + b) * 16 + c) * 16 + d}
   end
 
-  def hex_value(_hex), do: :error
+  defverified hex_value(_hex), do: :error
 
   defp hex_digit(byte) when byte in ?0..?9, do: byte - ?0
   defp hex_digit(byte) when byte in ?A..?F, do: byte - ?A + 10
   defp hex_digit(byte) when byte in ?a..?f, do: byte - ?a + 10
   defp hex_digit(_byte), do: -1
 
-  def read_surrogate(high, rest, state) when high in 0xD800..0xDBFF do
+  defverified read_surrogate(high, rest, state) when high in 0xD800..0xDBFF do
     with <<"\\u", hex::binary-size(4), suffix::binary>> <- rest,
          {:ok, low} when low in 0xDC00..0xDFFF <- hex_value(hex) do
       {0x10000 + (high - 0xD800) * 1024 + low - 0xDC00, suffix}
@@ -302,8 +304,8 @@ defmodule BeamJQ.JSON.Parser do
     end
   end
 
-  def read_surrogate(low, rest, _state) when low in 0xDC00..0xDFFF, do: {0xFFFD, rest}
-  def read_surrogate(codepoint, rest, _state), do: {codepoint, rest}
+  defverified read_surrogate(low, rest, _state) when low in 0xDC00..0xDFFF, do: {0xFFFD, rest}
+  defverified read_surrogate(codepoint, rest, _state), do: {codepoint, rest}
 
   defp advance(state, ?\n), do: %{state | line: state.line + 1, column: 0}
   defp advance(state, _char), do: %{state | column: state.column + 1}

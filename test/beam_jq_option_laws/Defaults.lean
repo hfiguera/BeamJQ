@@ -1,7 +1,7 @@
 module
 
 public import Elixir.BeamJQ.OptionLawsTest
-public import Elixir.BeamJQ.Options
+public import Elixir.BeamJQ
 
 @[expose] public section
 
@@ -9,7 +9,7 @@ namespace Elixir.BeamJQ.OptionLawsTest
 
 open Lynx (Term)
 open Lynx.Term.Bitstring
-open Elixir.BeamJQ.Options Erlang.erlang
+open Elixir.BeamJQ Erlang.erlang
 
 private def option (key : String) (value : Term) : Term := .tuple #[.atom key, value]
 

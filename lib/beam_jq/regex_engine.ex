@@ -1,6 +1,8 @@
 defmodule BeamJQ.RegexEngine do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.{Object, RuntimeError, Value}
 
   @flags ~c"gixmspln"
@@ -187,10 +189,10 @@ defmodule BeamJQ.RegexEngine do
     defp translate_boundaries(pattern), do: pattern
   end
 
-  def translate_escape(<<"\\", kind, "{Word}">>) when kind in [?p, ?P],
+  defverified translate_escape(<<"\\", kind, "{Word}">>) when kind in [?p, ?P],
     do: <<"\\", kind, "{Xwd}">>
 
-  def translate_escape(escape), do: escape
+  defverified translate_escape(escape), do: escape
 
   defp subject_error(string),
     do: {:error, RuntimeError.invalid_type(string, "cannot be matched, as it is not a string")}
@@ -221,10 +223,10 @@ defmodule BeamJQ.RegexEngine do
     end
   end
 
-  def compile_option(?i), do: [:caseless]
-  def compile_option(?x), do: [:extended]
-  def compile_option(flag) when flag in [?m, ?p], do: [:dotall]
-  def compile_option(_flag), do: []
+  defverified compile_option(?i), do: [:caseless]
+  defverified compile_option(?x), do: [:extended]
+  defverified compile_option(flag) when flag in [?m, ?p], do: [:dotall]
+  defverified compile_option(_flag), do: []
 
   defp compile(pattern, options) do
     case :re.compile(pattern, options) do
@@ -263,10 +265,10 @@ defmodule BeamJQ.RegexEngine do
     end
   end
 
-  def next_offset(string, false, _start, _length), do: byte_size(string) + 1
+  defverified next_offset(string, false, _start, _length), do: byte_size(string) + 1
 
-  def next_offset(_string, true, start, 0), do: start + 1
-  def next_offset(_string, true, start, length), do: start + length
+  defverified next_offset(_string, true, start, 0), do: start + 1
+  defverified next_offset(_string, true, start, length), do: start + length
 
   defp next_match(string, search, run, offset) do
     if continuation?(string, offset) do
@@ -320,7 +322,7 @@ defmodule BeamJQ.RegexEngine do
   defp continuation?(string, offset),
     do: offset < byte_size(string) and :binary.at(string, offset) in 0x80..0xBF
 
-  def next_boundary(string, offset) do
+  defverified next_boundary(string, offset) do
     if continuation?(string, offset), do: next_boundary(string, offset + 1), else: offset
   end
 

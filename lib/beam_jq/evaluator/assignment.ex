@@ -1,6 +1,8 @@
 defmodule BeamJQ.Evaluator.Assignment do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   alias BeamJQ.Evaluator.Search
   alias BeamJQ.Path
 
@@ -58,12 +60,12 @@ defmodule BeamJQ.Evaluator.Assignment do
     end
   end
 
-  def finish_update({:halt, %{source: source}}, root, path, deletions, _put),
+  defverified finish_update({:halt, %{source: source}}, root, path, deletions, _put),
     do: {{:ok, root, [path | deletions]}, source}
 
-  def finish_update({[{:value, value}], %{source: source}}, root, path, deletions, put),
+  defverified finish_update({[{:value, value}], %{source: source}}, root, path, deletions, put),
     do: write(root, path, value, deletions, source, put)
 
-  def finish_update({[error], %{source: source}}, _root, _path, _deletions, _put),
+  defverified finish_update({[error], %{source: source}}, _root, _path, _deletions, _put),
     do: {error, source}
 end

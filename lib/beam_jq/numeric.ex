@@ -1,6 +1,8 @@
 defmodule BeamJQ.Numeric do
   @moduledoc false
 
+  import BeamJQ.Internal, only: [defverified: 2]
+
   import BeamJQ.Number, only: [is_numeric: 1]
   import Bitwise
   alias BeamJQ.{Bessel, Gamma, Number, RuntimeError}
@@ -235,7 +237,7 @@ defmodule BeamJQ.Numeric do
     operate(:multiply, high, hypot_factor(ratio))
   end
 
-  def hypot_factor(ratio), do: :math.sqrt(1.0 + ratio * ratio)
+  defverified hypot_factor(ratio), do: :math.sqrt(1.0 + ratio * ratio)
 
   defp scale(x, _exponent) when x in @infinities or x == 0.0, do: x
   defp scale(x, exponent) when exponent > 2098, do: copy_sign(:positive_infinity, x)
@@ -358,10 +360,10 @@ defmodule BeamJQ.Numeric do
   defp integral(x, :trunc), do: copy_sign(trunc(x), x)
   defp integral(x, :round), do: copy_sign(round(x), x)
 
-  def extreme(:nan, y, _mode), do: y
-  def extreme(x, :nan, _mode), do: x
-  def extreme(x, y, :max), do: if(less?(x, y), do: y, else: x)
-  def extreme(x, y, :min), do: if(less?(y, x), do: y, else: x)
+  defverified extreme(:nan, y, _mode), do: y
+  defverified extreme(x, :nan, _mode), do: x
+  defverified extreme(x, y, :max), do: if(less?(x, y), do: y, else: x)
+  defverified extreme(x, y, :min), do: if(less?(y, x), do: y, else: x)
 
   defp less?(x, y), do: Number.compare({:number, x}, {:number, y}) == :lt
 

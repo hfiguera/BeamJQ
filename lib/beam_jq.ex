@@ -16,7 +16,9 @@ defmodule BeamJQ do
   application data separately from the filter source with `:bindings`.
   """
 
-  alias BeamJQ.{Compiler, Evaluator, Options, Program, RuntimeError}
+  import BeamJQ.Internal, only: [defverified: 2]
+
+  alias BeamJQ.{Compiler, Evaluator, Program, RuntimeError}
 
   @typedoc """
   A JSON value represented in Elixir. Objects use string keys, arrays use
@@ -74,7 +76,7 @@ defmodule BeamJQ do
   """
   @spec compile(String.t(), keyword()) :: {:ok, Program.t()} | {:error, String.t()}
   def compile(source, options \\ []) when is_binary(source) do
-    normalized = Options.compile_options!(options)
+    normalized = compile_options!(options)
 
     if options != [] do
       validate_env!(normalized[:env], normalized[:bindings])
@@ -123,11 +125,11 @@ defmodule BeamJQ do
           Enumerable.t(value() | {:error, RuntimeError.t()})
   def stream(program, values, options \\ []) do
     zone = Keyword.get_lazy(options, :time_zone, fn -> System.get_env("TZ") end)
-    options = Options.stream_options!(options, zone)
+    options = stream_options!(options, zone)
     null_input = options[:null_input]
     on_error = options[:on_error]
 
-    case Options.stream_mode(null_input, on_error) do
+    case stream_mode(null_input, on_error) do
       {:ok, null_input, on_error} ->
         Evaluator.stream(program, values, null_input, on_error, options)
 
@@ -137,6 +139,17 @@ defmodule BeamJQ do
       :invalid_on_error ->
         raise ArgumentError, "expected :on_error to be :raise or :emit, got: #{inspect(on_error)}"
     end
+  end
+
+  defverified compile_options!(options) do
+    validate_options!(options,
+      module_paths: [],
+      source_name: "<top-level>",
+      bindings: %{},
+      arguments: [],
+      env: :system,
+      allow_imports: true
+    )
   end
 
   defp validate_env!(:system, _bindings), do: :ok
@@ -163,4 +176,33 @@ defmodule BeamJQ do
 
   defp validate_imports!(_other, _paths),
     do: raise(ArgumentError, "expected :allow_imports to be a boolean")
+
+  defverified stream_options!(options, time_zone) do
+    validate_options!(options,
+      null_input: false,
+      on_error: :raise,
+      time_zone: time_zone,
+      input_filename: "<stdin>",
+      on_debug: nil,
+      on_stderr: nil
+    )
+  end
+
+  defp validate_options!([], defaults), do: defaults
+
+  defp validate_options!(options, defaults) do
+    case Keyword.validate(options, defaults) do
+      {:ok, validated} -> validated
+      # Let Keyword format unknown and duplicate key diagnostics.
+      {:error, _keys} -> Keyword.validate!(options, defaults)
+    end
+  end
+
+  defverified stream_mode(null_input, _on_error) when not is_boolean(null_input),
+    do: :invalid_null_input
+
+  defverified stream_mode(null_input, on_error) when on_error in [:raise, :emit],
+    do: {:ok, null_input, on_error}
+
+  defverified stream_mode(_null_input, _on_error), do: :invalid_on_error
 end
