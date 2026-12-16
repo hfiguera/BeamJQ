@@ -13,9 +13,10 @@ defmodule BeamJQ.OptionLawsTest do
     termination_suffix(&Keyword.find_key!/3, ~LEAN"partial_fixpoint")
     termination_suffix(&Keyword.move_pairs!/2, ~LEAN"partial_fixpoint")
 
-    law(compiler_uses_defaults_for_omitted_options(),
+    law(implicit_and_explicit_compiler_defaults_agree(explicit),
+      requires: is_boolean(explicit),
       ensures:
-        Options.compile_options!([]) ===
+        Options.compile_options!(if(explicit, do: [env: :system, allow_imports: true], else: [])) ===
           [
             module_paths: [],
             source_name: "<top-level>",
@@ -24,7 +25,12 @@ defmodule BeamJQ.OptionLawsTest do
             env: :system,
             allow_imports: true
           ],
-      proof: ~LEAN"cbv"
+      proof: ~LEAN"""
+      have choices : explicit = Lynx.Term.true ∨ explicit = Lynx.Term.false := by
+        unfold «implicit_and_explicit_compiler_defaults_agree:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> cbv
+      """
     )
 
     law(compiler_keeps_explicit_named_and_positional_arguments(named, positional),
@@ -41,18 +47,20 @@ defmodule BeamJQ.OptionLawsTest do
       proof: ~LEAN"exact compiler_argument_overrides named positional"
     )
 
-    law(compiler_accepts_empty_environment_and_disabled_imports(),
+    law(compiler_keeps_environment_and_import_overrides(env, imports),
       ensures:
-        Options.compile_options!(env: %{}, allow_imports: false) ===
+        Options.compile_options!(env: env, allow_imports: imports) ===
           [
             module_paths: [],
             source_name: "<top-level>",
             bindings: %{},
             arguments: [],
-            env: %{},
-            allow_imports: false
+            env: env,
+            allow_imports: imports
           ],
-      proof: ~LEAN"cbv"
+      proof: ~LEAN"""
+      exact compiler_environment_overrides env imports
+      """
     )
 
     law(stream_defaults_take_the_supplied_ambient_zone(zone),

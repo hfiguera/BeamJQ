@@ -148,16 +148,27 @@ theorem uri_validation_checks_every_percent_escape (source : List UInt8) :
 termination_by source.length
 
 set_option maxRecDepth 4096 in
-theorem uri_validation_examples :
-    «uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:ensures/0» = .ok Term.true := by
-  unfold «uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:ensures/0»
+theorem uri_validation_examples (suffix : Term)
+    (typed : «uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:requires/1» suffix = .ok Term.true) :
+    «uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:ensures/1» suffix = .ok Term.true := by
+  unfold «uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:requires/1» at typed
+  cases suffix <;> simp [«is_binary/1», Lynx.Term.true, Lynx.Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
+  have mark : integerSegment (.integer 623194672) (.integer 32) 1 false = .ok (uriBinary [37,37,50,48]) := rfl
+  have joined := append_bytes [37,37,50,48] data.toList
+  simp [uriBinary] at joined mark
+  simp only [«uri_validation_requires_two_ascii_hexadecimal_digits_after_every_percent:ensures/1», mark, binarySegment_aligned, Except.bind, joined, Lynx.Except.ok_bind]
   change (do
     let a ← «valid_uri_escapes?/1» (uriBinary [195, 169, 37, 50, 48, 37, 50, 102, 37, 70, 70])
     let b ← «valid_uri_escapes?/1» (uriBinary [110, 111, 116, 104, 105, 110, 103, 32, 116, 111, 32, 101, 115, 99, 97, 112, 101])
     let c ← «valid_uri_escapes?/1» (uriBinary [97, 37, 50, 48, 98, 37])
     let d ← «valid_uri_escapes?/1» (uriBinary [37, 48])
     let e ← «valid_uri_escapes?/1» (uriBinary [37, 239, 188, 167, 102])
-    let f ← «valid_uri_escapes?/1» (uriBinary [37, 37, 50, 48])
+    let f ← «valid_uri_escapes?/1» (uriBinary (37 :: 37 :: 50 :: 48 :: data.toList))
     «=:=/2» (.tuple #[a, b, c, d, e, f]) _) = _
   simp only [uri_validation_checks_every_percent_escape, Lynx.Except.ok_bind]
   rfl

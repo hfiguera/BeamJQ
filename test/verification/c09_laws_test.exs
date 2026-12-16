@@ -9,26 +9,37 @@ defmodule BeamJQ.Verification.C09LawsTest do
   laws "flatten negative depth errors" do
     cutoff(&JSON.encode/1)
 
-    law(negative_depth_message_has_the_public_catch_payload(),
+    law(binary_errors_preserve_the_public_catch_payload(message),
+      requires: is_binary(message),
       ensures:
         (
-          message = "flatten depth must not be negative"
           error = RuntimeError.from_value(message)
 
           error === %RuntimeError{message: message, payload: {:value, message}} and
             RuntimeError.catch_value(error) === message
         ),
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+      proof: ~LEAN"""
+      cases message <;> simp [«binary_errors_preserve_the_public_catch_payload:requires/1», Erlang.erlang.«is_binary/1», Lynx.Term.true, Lynx.Term.false] at requires
+      rename_i bytes bits valid
+      by_cases aligned : bits = 0
+      case neg => simp [aligned] at requires
+      subst bits
+      simp [«binary_errors_preserve_the_public_catch_payload:ensures/1», Elixir.BeamJQ.RuntimeError.«from_value/1», Elixir.BeamJQ.RuntimeError.«catch_value/1»,
+        Erlang.erlang.«=:=/2», Lynx.Term.getMapKeys]
+      """
     )
 
-    law(literal_negative_depth_error_is_uncaught(),
-      ensures:
-        (
-          message = "flatten depth must not be negative"
-          error = RuntimeError.from_value(message)
-          ErrorHandler.route(error, [], [nil]) === :uncaught
-        ),
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+    law(binary_errors_without_a_handler_are_uncaught(message, pending),
+      requires: is_binary(message),
+      ensures: ErrorHandler.route(RuntimeError.from_value(message), [], pending) === :uncaught,
+      proof: ~LEAN"""
+      cases message <;> simp [«binary_errors_without_a_handler_are_uncaught:requires/2», Erlang.erlang.«is_binary/1», Lynx.Term.true, Lynx.Term.false] at requires
+      rename_i bytes bits valid
+      by_cases aligned : bits = 0
+      case neg => simp [aligned] at requires
+      subst bits
+      rfl
+      """
     )
   end
 

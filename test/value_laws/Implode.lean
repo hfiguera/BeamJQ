@@ -243,25 +243,25 @@ theorem first_invalid_codepoint {inputs : List Term} {codes : List Nat} {chunks 
   rw [invalid]
   rfl
 
-private def fixtureNumbers : List ImplodeNumber :=
+private def fixtureNumbers (negative : Bool) : List ImplodeNumber :=
   [.finite ⟨false, 1029, 70368744177664⟩, .finite ⟨false, 1030, 3726025004207309⟩,
-   .finite ⟨false, 1038, 3096224743817216⟩, .infinity false, .finite ⟨true, 1022, 0⟩,
+   .finite ⟨false, 1038, 3096224743817216⟩, .infinity negative, .finite ⟨true, 1022, 0⟩,
    .finite ⟨false, 1039, 4327677766926336⟩]
 
 private def fixtureChunks : List Term :=
   [binaryKey ⟨#[65]⟩, binaryKey ⟨#[195, 169]⟩, binaryKey ⟨#[239, 191, 189]⟩,
    binaryKey ⟨#[239, 191, 189]⟩, binaryKey ⟨#[0]⟩, binaryKey ⟨#[240, 159, 152, 128]⟩]
 
-theorem implode_chunks_law : «implode_builds_ordered_utf8_chunks:ensures/0» = .ok Term.true := by
-  have fixtureScalars : fixtureNumbers.map ImplodeNumber.scalarValue = [65, 233, 65533, 65533, 0, 128512] :=
-    by decide +kernel
+theorem implode_chunks_law (negative : Bool) : «implode_builds_ordered_utf8_chunks:ensures/1» (.atom (if negative then "negative_infinity" else "positive_infinity")) = .ok Term.true := by
+  have fixtureScalars : (fixtureNumbers negative).map ImplodeNumber.scalarValue = [65, 233, 65533, 65533, 0, 128512] :=
+    by cases negative <;> decide +kernel
   have encoded : EncodedChunks [65, 233, 65533, 65533, 0, 128512] fixtureChunks :=
     .cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl .nil)))))
   rw [← fixtureScalars] at encoded
-  unfold «implode_builds_ordered_utf8_chunks:ensures/0»
-  change («implode_chunks/1» (Term.list (fixtureNumbers.map ImplodeNumber.encode)) >>= _) = _
-  rw [returns_ordered_chunks (inputs_normalize fixtureNumbers) encoded]
-  rfl
+  unfold «implode_builds_ordered_utf8_chunks:ensures/1»
+  change («implode_chunks/1» (Term.list ((fixtureNumbers negative).map ImplodeNumber.encode)) >>= _) = _
+  all_goals rw [returns_ordered_chunks (inputs_normalize (fixtureNumbers negative)) encoded]
+  all_goals rfl
 
 private theorem join_byte_arrays (chunks : List ByteArray) :
     «iolist_to_binary/1» (Term.list (chunks.map binaryKey)) =
@@ -276,17 +276,24 @@ private theorem join_fixture_chunks :
       .ok (binaryKey ⟨#[65, 195, 169, 239, 191, 189, 239, 191, 189, 0, 240, 159, 152, 128]⟩) :=
   join_byte_arrays [⟨#[65]⟩, ⟨#[195, 169]⟩, ⟨#[239, 191, 189]⟩, ⟨#[239, 191, 189]⟩, ⟨#[0]⟩, ⟨#[240, 159, 152, 128]⟩]
 
-theorem implode_join_law : «implode_joins_the_utf8_chunks_in_input_order:ensures/0» = .ok Term.true := by
-  have fixtureScalars : fixtureNumbers.map ImplodeNumber.scalarValue = [65, 233, 65533, 65533, 0, 128512] :=
+theorem implode_join_law (tagged : Bool) : «implode_joins_the_utf8_chunks_in_input_order:ensures/1» (if tagged then Term.true else Term.false) = .ok Term.true := by
+  have fixtureScalars : (fixtureNumbers false).map ImplodeNumber.scalarValue = [65, 233, 65533, 65533, 0, 128512] :=
     by decide +kernel
   have encoded : EncodedChunks [65, 233, 65533, 65533, 0, 128512] fixtureChunks :=
     .cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl (.cons rfl .nil)))))
   rw [← fixtureScalars] at encoded
-  unfold «implode_joins_the_utf8_chunks_in_input_order:ensures/0»
-  change («implode/1» (.tuple #[.atom "array", Term.list (fixtureNumbers.map ImplodeNumber.encode)]) >>= _) = _
-  rw [implode_joins_a_successful_chunk_result _ _ _ (returns_ordered_chunks (inputs_normalize fixtureNumbers) encoded)
-    join_fixture_chunks, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
+  have joined := implode_joins_a_successful_chunk_result _ _ _ (returns_ordered_chunks (inputs_normalize (fixtureNumbers false)) encoded)
+    join_fixture_chunks
+  have raw := joined
+  rw [«implode/1».eq_def] at raw
+  change «implode/1» (Term.list ((fixtureNumbers false).map ImplodeNumber.encode)) = _ at raw
+  cases tagged
+  · change («implode/1» (Term.list ((fixtureNumbers false).map ImplodeNumber.encode)) >>= _) = _
+    rw [raw, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
+  · change («implode/1» (.tuple #[.atom "array", Term.list ((fixtureNumbers false).map ImplodeNumber.encode)]) >>= _) = _
+    rw [joined, Lynx.Except.ok_bind]
+    exact «=:=/2_self» _
 
 theorem implode_first_invalid_law (later : Term) :
     «implode_reports_the_first_invalid_value:ensures/1» later = .ok Term.true := by

@@ -10,18 +10,20 @@ namespace Elixir.BeamJQ.DecimalComparisonLawsTest
 open Lynx (Term)
 open Elixir.BeamJQ.Decimal Erlang.erlang
 
-theorem half_even_rounding_law :
-    «arithmetic_coefficient_uses_half_even_rounding:ensures/0» = .ok Term.true := by
-  unfold «arithmetic_coefficient_uses_half_even_rounding:ensures/0»
-  change (do
-    let a ← «round_arithmetic_coefficient/3» (.integer 24) (.integer 52) (coefficient [57, 57])
-    let b ← «round_arithmetic_coefficient/3» (.integer 24) (.integer 53) (coefficient [48, 48, 48])
-    let c ← «round_arithmetic_coefficient/3» (.integer 25) (.integer 53) (coefficient [48, 48, 48])
-    let d ← «round_arithmetic_coefficient/3» (.integer 24) (.integer 53) (coefficient [48, 48, 49])
-    let e ← «round_arithmetic_coefficient/3» (.integer 24) (.integer 54) (coefficient [48, 48, 48])
-    «=:=/2» (.tuple #[a, b, c, d, e])
-      (.tuple #[.integer 24, .integer 24, .integer 26, .integer 25, .integer 25])) = _
-  simp only [arithmetic_coefficient_rounds_half_even, Lynx.Except.ok_bind]
-  simp [roundsUp, «=:=/2»]
+theorem half_even_rounding_law (kept : Term)
+    (valid : «arithmetic_coefficient_uses_half_even_rounding:requires/1» kept = .ok Term.true) :
+    «arithmetic_coefficient_uses_half_even_rounding:ensures/1» kept = .ok Term.true := by
+  cases kept <;> simp [«arithmetic_coefficient_uses_half_even_rounding:requires/1»,
+    «is_integer/1», Term.true, Term.false] at valid
+  rename_i n
+  unfold «arithmetic_coefficient_uses_half_even_rounding:ensures/1»
+  have round (next : Int) (rest : List UInt8) := arithmetic_coefficient_rounds_half_even n next rest
+  have even : n.tmod 2 = 0 ∨ n.tmod 2 = 1 := by
+    rw [Int.tmod_eq_emod_of_nonneg valid]
+    omega
+  simp [coefficient] at round
+  rcases even with h | h <;>
+    simp [round 52 [57,57], round 53 [48,48,48], round 53 [48,48,49], round 54 [48,48,48],
+      «rem/2», h, roundsUp, «=:=/2»]
 
 end Elixir.BeamJQ.DecimalComparisonLawsTest

@@ -122,8 +122,8 @@ theorem literal_split_is_greedy (subject separator : List UInt8) (hasSubject : s
   refine ⟨_, ?_, split_matches_binary_model subject separator hasSubject hasSeparator⟩
   simpa only [Nat.zero_add] using parts_are_greedy separator subject hasSeparator subject.length 0 (by omega)
 
-theorem multibyte_split_law :
-    «multibyte_split_consumes_each_leftmost_separator:ensures/0» = .ok Term.true := by
+theorem multibyte_split_law (overlapping : Bool) :
+    «multibyte_split_consumes_each_leftmost_separator:ensures/1» (if overlapping then Term.true else Term.false) = .ok Term.true := by
   let a : List UInt8 := [97, 97, 97, 97, 97]
   let aa : List UInt8 := [97, 97]
   let text : List UInt8 := [195, 169, 97, 195, 169, 195, 169]
@@ -134,11 +134,12 @@ theorem multibyte_split_law :
   have utf8 := split_matches_binary_model text accent (by decide) (by decide)
   rw [cutsA] at repeated
   rw [cutsText] at utf8
-  unfold «multibyte_split_consumes_each_leftmost_separator:ensures/0»
-  change («split/2» (bytesTerm a) (bytesTerm aa) >>= _) = _
-  rw [repeated, Lynx.Except.ok_bind]
-  change («split/2» (bytesTerm text) (bytesTerm accent) >>= _) = _
-  rw [utf8]
-  rfl
+  cases overlapping
+  · change («split/2» (bytesTerm text) (bytesTerm accent) >>= _) = _
+    rw [utf8]
+    rfl
+  · change («split/2» (bytesTerm a) (bytesTerm aa) >>= _) = _
+    rw [repeated]
+    rfl
 
 end Elixir.BeamJQ.LiteralSplitLawsTest

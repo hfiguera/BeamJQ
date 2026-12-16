@@ -66,12 +66,23 @@ defmodule BeamJQ.Verification.C09DiagnosticLawsTest do
       proof: ~LEAN"exact short_previews_keep_every_byte_law encoded requires"
     )
 
-    law(utf8_preview_keeps_only_complete_scalars(),
+    law(utf8_preview_keeps_only_complete_scalars(budget),
+      requires: budget in [0, 1, 2, 3, 4, 5, 6, 7, 8],
       ensures:
-        {RuntimeError.utf8_prefix("aé🙂Z", 2), RuntimeError.utf8_prefix("aé🙂Z", 3),
-         RuntimeError.utf8_prefix("aé🙂Z", 5), RuntimeError.utf8_prefix("aé🙂Z", 7)} ===
-          {"a", "aé", "aé", "aé🙂"},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+        RuntimeError.utf8_prefix("aé🙂Z", budget) ===
+          cond do
+            budget < 1 -> ""
+            budget < 3 -> "a"
+            budget < 7 -> "aé"
+            budget < 8 -> "aé🙂"
+            true -> "aé🙂Z"
+          end,
+      proof: ~LEAN"""
+      have choices : budget = .integer 0 ∨ budget = .integer 1 ∨ budget = .integer 2 ∨ budget = .integer 3 ∨ budget = .integer 4 ∨ budget = .integer 5 ∨ budget = .integer 6 ∨ budget = .integer 7 ∨ budget = .integer 8 := by
+        simp [«utf8_preview_keeps_only_complete_scalars:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
   end
 end

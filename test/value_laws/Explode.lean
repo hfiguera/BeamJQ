@@ -42,12 +42,8 @@ theorem explode_round_trips_unicode_scalars (values : List Nat) (valid : ∀ n �
   obtain ⟨bits, encoding⟩ := utf8_sequence_exists values valid
   exact ⟨bits, encoding, explode_decodes_sequence encoding⟩
 
-theorem explode_empty_law : «explode_accepts_the_empty_binary:ensures/0» = .ok Term.true := by
-  have decoded := explode_decodes_sequence Utf8Sequence.empty
-  rw [empty_binary] at decoded
-  unfold «explode_accepts_the_empty_binary:ensures/0»
-  rw [decoded, Lynx.Except.ok_bind]
-  simp [explodeResult, codepointTerms, «=:=/2»]
+theorem explode_empty_law : «explode_handles_empty_and_each_utf8_width:ensures/1» (.integer 0) = .ok Term.true := by
+  cbv
 
 theorem scalar_from_explode_requirements (codepoint : Term)
     (required : «explode_decodes_a_utf8_scalar:requires/1» codepoint = .ok Term.true) :

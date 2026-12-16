@@ -120,10 +120,22 @@ theorem without_padding (bytes : List UInt8) (absent : 61 ∉ bytes) :
     «base64_input/1» (binary bytes) = .ok (validation bytes) := by
   exact classification_after_split _ _ _ _ rfl (Erlang.binary.split_absent 61 bytes absent)
 
-theorem base64_input_examples :
-    «base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:ensures/0» = .ok Term.true := by
-  unfold «base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:ensures/0»
-  change («base64_input/1» (binary ([90, 109, 57, 118] ++ 61 :: [61, 105, 103, 110, 111, 114, 101, 100])) >>= _) = _
+theorem base64_input_examples (suffix : Term)
+    (typed : «base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:requires/1» suffix = .ok Term.true) :
+    «base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:ensures/1» suffix = .ok Term.true := by
+  cases suffix <;> simp [«base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:requires/1»,
+    «is_binary/1», Term.true, Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
+  have mark : integerSegment (.integer 388379539005) (.integer 40) 1 false = .ok (binary [90,109,57,118,61]) := rfl
+  have joined := append_bytes [90,109,57,118,61] data.toList
+  simp [binary] at joined mark
+
+  simp only [«base64_validation_uses_the_prefix_and_prioritizes_invalid_digits:ensures/1», mark, binarySegment_aligned, Except.bind, joined, Lynx.Except.ok_bind]
+  change («base64_input/1» (binary ([90, 109, 57, 118] ++ 61 :: data.toList)) >>= _) = _
   rw [before_padding _ _ (by decide), Lynx.Except.ok_bind]
   change («base64_input/1» (binary ([] ++ 61 :: [])) >>= _) = _
   rw [before_padding _ _ (by decide), Lynx.Except.ok_bind]

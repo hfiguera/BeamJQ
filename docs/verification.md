@@ -38,9 +38,17 @@ The second test command runs only the proofs. Each proof group starts a Lean
 process, so CI runs up to four groups at once with two Lean threads each.
 With an empty cache, a group can take longer than ExUnit's default minute.
 The five-minute timeout applies only to proof groups. Set `LYNX_CACHE=0`
-to recheck every proof. Lynx 0.4.0 flags nonconcurrent laws without
-variables as single examples. We keep those kernel-checked examples and
-report their scope separately from general results.
+to recheck every proof.
+
+Each nonconcurrent law ranges over inputs. Check the `requires` clause
+for its domain. For example, the [URI laws](../test/uri_format_laws_test.exs)
+verify encoding for arbitrary binaries and round trips for valid UTF-8.
+The [trim law](../test/value_laws_test.exs) checks all three directions
+on the empty string, combining the former leading and trailing trim checks.
+The [cyclic sort law](../test/ieee_path_order_laws_test.exs) verifies both
+the strict comparison cycle and its effect on sorting arbitrary payloads.
+The [stream counter law](../test/counter_laws_test.exs) uses Lynx’s bounded
+concurrency checker on a fixed sequence of atomic operations.
 
 Lynx checks that a function called from another module is exported.
 Some internal helpers are exported so that laws can call the production

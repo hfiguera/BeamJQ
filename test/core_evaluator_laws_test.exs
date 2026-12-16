@@ -310,12 +310,14 @@ defmodule BeamJQ.CoreEvaluatorLawsTest do
       """
     )
 
-    law(exhausted_quantifier_defaults(),
-      ensures:
-        Core.quantifier_default(true) === {:literal, false} and
-          Core.quantifier_default(false) === {:literal, true},
+    law(exhausted_quantifier_defaults(decisive),
+      requires: is_boolean(decisive),
+      ensures: Core.quantifier_default(decisive) === {:literal, not decisive},
       proof: ~LEAN"""
-      rfl
+      have choices : decisive = Lynx.Term.true ∨ decisive = Lynx.Term.false := by
+        unfold «exhausted_quantifier_defaults:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> cbv
       """
     )
   end

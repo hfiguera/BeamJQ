@@ -27,6 +27,18 @@ theorem compiler_argument_overrides (named positional : Term) :
   rw [normalized, Lynx.Except.ok_bind]
   exact «=:=/2_self» _
 
+theorem compiler_environment_overrides (env imports : Term) :
+    «compiler_keeps_environment_and_import_overrides:ensures/2» env imports = .ok Term.true := by
+  have normalized :
+      «compile_options!/1» (Term.list [option "env" env, option "allow_imports" imports]) =
+        .ok (Term.list [option "module_paths" .nil, option "source_name" (text "<top-level>"),
+          option "bindings" (.map []), option "arguments" .nil, option "env" env,
+          option "allow_imports" imports]) := by cbv
+  unfold «compiler_keeps_environment_and_import_overrides:ensures/2»
+  change («compile_options!/1» (Term.list [option "env" env, option "allow_imports" imports]) >>= _) = _
+  rw [normalized, Lynx.Except.ok_bind]
+  exact «=:=/2_self» _
+
 theorem ambient_zone_defaults (zone : Term) :
     «stream_defaults_take_the_supplied_ambient_zone:ensures/1» zone = .ok Term.true := by
   have normalized : «stream_options!/2» .nil zone =

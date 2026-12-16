@@ -17,13 +17,23 @@ defmodule BeamJQ.InputCursorLawsTest do
       """
     )
 
-    law(exhausted_cursors_stop(),
+    law(exhausted_cursors_stop(first, last, step),
+      requires:
+        is_integer(first) and is_integer(last) and is_integer(step) and
+          ((step > 0 and first > last) or (step < 0 and first < last)),
       ensures:
-        {Input.next([]), Input.next(:done), Input.next({:range, 3, 2, 1}),
-         Input.next({:range, 2, 3, -1})} === {:done, :done, :done, :done},
+        {Input.next([]), Input.next(:done), Input.next({:range, first, last, step})} ===
+          {:done, :done, :done},
       proof: ~LEAN"""
-      simp [«exhausted_cursors_stop:ensures/0», Elixir.BeamJQ.Evaluator.Input.«next/1»,
-        Erlang.erlang.«=:=/2», Lynx.Except.andAlso, Erlang.erlang.«or/2», Lynx.Term.true, Lynx.Term.false]
+      cases first <;> simp [«exhausted_cursors_stop:requires/3», Erlang.erlang.«is_integer/1», Lynx.Term.true, Lynx.Term.false] at requires
+      case integer first =>
+        cases last <;> simp [Lynx.Term.true, Lynx.Term.false] at requires
+        case integer last =>
+          cases step <;> simp [Lynx.Term.true, Lynx.Term.false] at requires
+          case integer step =>
+            rcases requires with ⟨positive, past⟩ | ⟨_, negative, past⟩ <;>
+              simp [«exhausted_cursors_stop:ensures/3», Elixir.BeamJQ.Evaluator.Input.«next/1», Erlang.erlang.«=:=/2»,
+                Erlang.erlang.«or/2», Lynx.Term.true, Lynx.Term.false] <;> (repeat' split) <;> first | omega | rfl
       """
     )
 

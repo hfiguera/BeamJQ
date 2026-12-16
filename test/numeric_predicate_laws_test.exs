@@ -18,12 +18,14 @@ defmodule BeamJQ.NumericPredicateLawsTest do
       proof: ~LEAN"exact finite_classification_law _ requires"
     )
 
-    law(special_classifications_are_disjoint(),
-      ensures:
-        classifications({:number, :nan}) === [false, false, true] and
-          classifications({:number, :negative_infinity}) === [false, true, false] and
-          classifications({:number, :positive_infinity}) === [false, true, false],
-      proof: ~LEAN"exact special_classifications_law"
+    law(special_classifications_are_disjoint(special),
+      requires: special in [:nan, :negative_infinity, :positive_infinity],
+      ensures: classifications({:number, special}) === [false, special != :nan, special == :nan],
+      proof: ~LEAN"""
+      apply special_classifications_law
+      simp [«special_classifications_are_disjoint:requires/1», Lynx.Term.true] at requires
+      grind
+      """
     )
   end
 

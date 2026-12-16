@@ -82,12 +82,32 @@ theorem string_contains_iff_infix (subject pattern : List UInt8) :
       have occurs : first :: rest <:+: subject := of_decide_eq_true present.symm
       simp [containsResult, occurs, «/=/2», Term.true]
 
+theorem containment_law (subject : Term)
+    (typed : «every_binary_contains_itself_and_the_empty_pattern:requires/1» subject = .ok Term.true) :
+    «every_binary_contains_itself_and_the_empty_pattern:ensures/1» subject = .ok Term.true := by
+  cases subject <;> simp [«every_binary_contains_itself_and_the_empty_pattern:requires/1»,
+    «is_binary/1», Term.true, Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
+  unfold «every_binary_contains_itself_and_the_empty_pattern:ensures/1»
+  have full := string_contains_iff_infix data.toList data.toList
+  have empty := string_contains_iff_infix data.toList []
+  simp [bytesTerm, containsResult] at full empty
+  simp [full, empty, «=:=/2»]
+
 theorem string_containment_law :
-    «string_containment_matches_bytes:ensures/0» = .ok Term.true := by
+    (do
+      let a ← «check/2» (bytesTerm [195,169,97,195,169]) (bytesTerm [97,195,169])
+      let b ← «check/2» (bytesTerm [195,169,97,195,169]) (bytesTerm [195,169,195,169])
+      let c ← «check/2» (bytesTerm [195,169,97,195,169]) (bytesTerm [])
+      «=:=/2» (.tuple #[a,b,c]) (.tuple #[containsResult True, containsResult False, containsResult True])) =
+        .ok Term.true := by
   let subject : List UInt8 := [195, 169, 97, 195, 169]
   let present : List UInt8 := [97, 195, 169]
   let absent : List UInt8 := [195, 169, 195, 169]
-  unfold «string_containment_matches_bytes:ensures/0»
   change («check/2» (bytesTerm subject) (bytesTerm present) >>= _) = _
   rw [string_contains_iff_infix, Lynx.Except.ok_bind]
   change («check/2» (bytesTerm subject) (bytesTerm absent) >>= _) = _

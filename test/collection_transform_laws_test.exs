@@ -30,11 +30,13 @@ defmodule BeamJQ.CollectionTransformLawsTest do
       proof: ~LEAN"exact reverse_example first second third"
     )
 
-    law(reverse_preserves_the_empty_array_and_defers_other_types(),
+    law(reverse_preserves_the_empty_array_and_defers_other_types(other),
+      requires: not is_tuple(other),
       ensures:
         Value.reverse_array({:array, []}) === {:ok, {:array, []}} and
-          Value.reverse_array(nil) === :fallback and Value.reverse_array("text") === :fallback,
-      proof: ~LEAN"rfl"
+          Value.reverse_array(other) === :fallback,
+      proof:
+        ~LEAN"cases other <;> simp [«reverse_preserves_the_empty_array_and_defers_other_types:requires/1», Erlang.erlang.«is_tuple/1», Erlang.erlang.«not/1», Lynx.Term.true, Lynx.Term.false] at requires <;> rfl"
     )
   end
 end

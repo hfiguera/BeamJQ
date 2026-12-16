@@ -146,16 +146,67 @@ theorem uri_format_round_trip (bytes : List UInt8) (depth : Nat)
     (uriBinary (bytes.flatMap escapedOctet)) = _
   exact uri_decoder_returns_the_source_for_valid_utf8 bytes depth utf8
 
-theorem uri_round_trip_example : ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
-    Lynx.apply «uri_decoding_reads_back_encoded_utf8_and_nul:ensures/0»
-      Erlang.program.fun_table depth = .ok Term.true := by
+set_option maxRecDepth 4096 in
+theorem uri_example (text : Term)
+    (required : «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:requires/1» text = .ok Term.true) :
+    ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
+    Lynx.apply «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:ensures/1»
+      Erlang.program.fun_table depth text = .ok Term.true := by
+  unfold «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:requires/1» at required
+  have typed := required
+  cases text <;> simp [«is_binary/1», Lynx.Term.true, Lynx.Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
+  refine ⟨0, ?_⟩
+  intro depth _
+  unfold Lynx.apply «uri_encoding_preserves_unreserved_bytes_and_encodes_utf8_bytewise:ensures/1»
+  change (Elixir.BeamJQ.Format.«run/2» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
+    (uriBinary [117, 114, 105]) (uriBinary [97, 90, 48, 126, 45, 95, 46, 32, 43, 47, 195, 169, 0]) >>= _) = _
+  rw [uri_format_matches_percent_encoding, Lynx.Except.ok_bind]
+  apply (Lynx.Except.andAlso_eq_true _ _ _).mpr
+  constructor
+  · exact «=:=/2_self» _
+  change (Elixir.BeamJQ.Format.«run/2» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
+    (uriBinary [117, 114, 105]) (uriBinary data.toList) >>= _) = _
+  rw [uri_format_matches_percent_encoding, Lynx.Except.ok_bind]
+  change «valid_uri_escapes?/1» (uriBinary (data.toList.flatMap escapedOctet)) = _
+  rw [uri_validation_checks_every_percent_escape, encoded_uri_has_valid_escape_syntax]
+  rfl
+
+theorem uri_round_trip_example (text : Term)
+    (required : «uri_decoding_reads_back_encoded_utf8_and_nul:requires/1» text = .ok Term.true) :
+    ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
+    Lynx.apply «uri_decoding_reads_back_encoded_utf8_and_nul:ensures/1»
+      Erlang.program.fun_table depth text = .ok Term.true := by
+  unfold «uri_decoding_reads_back_encoded_utf8_and_nul:requires/1» at required
+  obtain ⟨typed, utf8⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp required
+  cases text <;> simp [«is_binary/1», Lynx.Term.true, Lynx.Term.false] at typed
+  rename_i bytes bits valid
+  by_cases aligned : bits = 0
+  case neg => simp [aligned] at typed
+  subst bits
+  obtain ⟨data⟩ := bytes
   refine ⟨0, ?_⟩
   intro depth _
   have valid : Elixir.String.«valid?/1» (uriBinary [195, 169, 43, 47, 0]) = .ok Term.true := by cbv
-  unfold Lynx.apply «uri_decoding_reads_back_encoded_utf8_and_nul:ensures/0»
+  unfold Lynx.apply «uri_decoding_reads_back_encoded_utf8_and_nul:ensures/1»
   change («decode_uri/1» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
       (uriBinary ([195, 169, 43, 47, 0].flatMap escapedOctet)) >>= _) = _
   rw [uri_decoder_returns_the_source_for_valid_utf8 _ _ valid, Lynx.Except.ok_bind]
-  exact «=:=/2_self» _
+  apply (Lynx.Except.andAlso_eq_true _ _ _).mpr
+  constructor
+  · exact «=:=/2_self» _
+  change (Elixir.BeamJQ.Format.«run/2» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
+    (uriBinary [117, 114, 105]) (uriBinary data.toList) >>= _) = _
+  rw [uri_format_matches_percent_encoding, Lynx.Except.ok_bind]
+  change (Elixir.BeamJQ.Format.«decode_uri/1» (Lynx.Dispatcher.ofTable Erlang.program.fun_table depth)
+    (uriBinary (data.toList.flatMap escapedOctet)) >>= _) = _
+  have checked : Elixir.String.«valid?/1» (uriBinary data.toList) = .ok Term.true := by
+    simpa [uriBinary] using utf8
+  rw [uri_decoder_returns_the_source_for_valid_utf8 _ _ checked, Lynx.Except.ok_bind]
+  simp [uriBinary]
 
 end Elixir.BeamJQ.URIFormatLawsTest

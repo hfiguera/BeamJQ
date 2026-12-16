@@ -95,7 +95,7 @@ theorem block_size_counts_every_section (counts : HeaderCounts) (width : Nat) :
   simp [«block_size/2», countsTerm, countBytes]
 
 theorem empty_header_law (dispatch : Lynx.Dispatcher) :
-    «empty_tzif_data_has_no_header:ensures/0» dispatch = .ok Term.true := by
-  rfl
+    «incomplete_tzif_magic_has_no_header:ensures/1» dispatch (.integer 0) = .ok Term.true := by
+  cbv
 
 end Elixir.BeamJQ.TimeZoneLawsTest

@@ -33,12 +33,14 @@ defmodule BeamJQ.TimeZoneLawsTest do
       proof: ~LEAN"exact transition_law timestamp requires"
     )
 
-    law(empty_tzif_data_has_no_header(),
-      ensures: TimeZone.time_block("") === :error,
+    law(incomplete_tzif_magic_has_no_header(size),
+      requires: size in [0, 1, 2, 3, 4],
+      ensures: TimeZone.time_block(binary_part("TZif", 0, size)) === :error,
       proof: ~LEAN"""
-      refine ⟨0, ?_⟩
-      intro depth bounded
-      exact empty_header_law _
+      have choices : size = .integer 0 ∨ size = .integer 1 ∨ size = .integer 2 ∨ size = .integer 3 ∨ size = .integer 4 := by
+        simp [«incomplete_tzif_magic_has_no_header:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl | rfl <;> (exact ⟨0, fun depth _ => by cbv⟩)
       """
     )
 

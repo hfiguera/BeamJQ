@@ -119,15 +119,11 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact sort_by_binary_keys_law first second third"
     )
 
-    law(rounded_numeric_keys_can_form_a_strict_comparison_cycle(),
-      ensures: cyclic_keys_compare_forward?(),
-      proof: ~LEAN"exact strict_key_cycle_law"
-    )
-
     law(sort_by_with_cyclic_keys_follows_the_otp_sort(first, second, third),
       ensures:
-        Ordering.order_by(:sort, [first, second, third], {:array, cyclic_keys()}) ===
-          {:ok, {:array, [third, second, first]}},
+        cyclic_keys_compare_forward?() and
+          Ordering.order_by(:sort, [first, second, third], {:array, cyclic_keys()}) ===
+            {:ok, {:array, [third, second, first]}},
       proof: ~LEAN"exact cyclic_sort_law first second third"
     )
 
@@ -147,31 +143,53 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
       proof: ~LEAN"exact nested_wrapped_floats_law left right requires"
     )
 
-    law(mixed_numeric_ties_continue_to_the_next_element(),
+    law(mixed_numeric_ties_continue_to_the_next_element(tagged),
+      requires: is_boolean(tagged),
       ensures:
         Comparison.compare_bounded(
-          {:array, [nil, [9_007_199_254_740_993, 0]]},
+          if(tagged,
+            do: {:array, [nil, [9_007_199_254_740_993, 0]]},
+            else: [nil, [9_007_199_254_740_993, 0]]
+          ),
           [nil, {:array, [{:number, 9_007_199_254_740_992.0}, 1]}]
         ) === :lt and
           Comparison.compare_bounded(
             [nil, {:array, [{:number, 9_007_199_254_740_992.0}, 1]}],
-            {:array, [nil, [9_007_199_254_740_993, 0]]}
+            if(tagged,
+              do: {:array, [nil, [9_007_199_254_740_993, 0]]},
+              else: [nil, [9_007_199_254_740_993, 0]]
+            )
           ) === :gt,
-      proof: ~LEAN"exact mixed_numeric_ties_law"
+      proof: ~LEAN"""
+      have choices : tagged = Lynx.Term.true ∨ tagged = Lynx.Term.false := by
+        unfold «mixed_numeric_ties_continue_to_the_next_element:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact mixed_numeric_ties_law true
+      · exact mixed_numeric_ties_law false
+      """
     )
 
-    law(nested_nonfinite_order_uses_the_numeric_then_trailing_key(),
+    law(nested_nonfinite_order_uses_the_numeric_then_trailing_key(trailing),
+      requires: is_boolean(trailing),
       ensures:
-        {Comparison.compare_bounded(nonfinite_key(:nan, true), nonfinite_key(:nan, false)),
+        {Comparison.compare_bounded(nonfinite_key(:nan, trailing), nonfinite_key(:nan, false)),
          Comparison.compare_bounded(
            nonfinite_key(:positive_infinity, false),
            nonfinite_key(:positive_infinity, true)
          ),
          Comparison.compare_bounded(
-           nonfinite_key(:negative_infinity, true),
+           nonfinite_key(:negative_infinity, trailing),
            nonfinite_key(0.0, false)
          )} === {:lt, :lt, :lt},
-      proof: ~LEAN"exact nested_nonfinite_order_law"
+      proof: ~LEAN"""
+      have choices : trailing = Lynx.Term.true ∨ trailing = Lynx.Term.false := by
+        unfold «nested_nonfinite_order_uses_the_numeric_then_trailing_key:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact nested_nonfinite_order_law true
+      · exact nested_nonfinite_order_law false
+      """
     )
 
     law(production_extrema_scan_nonfinite_keys(first_nan, low, high, finite, last_nan),
@@ -227,16 +245,21 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
         ~LEAN"exact ⟨0, fun depth _ => production_search_single_integer_law depth _ _ requires⟩"
     )
 
-    law(numeric_indices_find_overlaps_and_reject_nan(),
+    law(numeric_indices_find_overlaps_and_reject_nan(start),
+      requires: is_integer(start),
       ensures:
         (
           items = [1, 1, {:number, 1.0}, {:number, :nan}]
 
-          {Matching.indices(items, [{:number, 1.0}, 1], 0, [], &Comparison.equal_bounded/2),
-           Matching.indices(items, [{:number, :nan}], 0, [], &Comparison.equal_bounded/2)}
+          {Matching.indices(items, [{:number, 1.0}, 1], start, [], &Comparison.equal_bounded/2),
+           Matching.indices(items, [{:number, :nan}], start, [], &Comparison.equal_bounded/2)}
         ) ===
-          {{:ok, {:array, [0, 1]}}, {:ok, {:array, []}}},
-      proof: ~LEAN"exact ⟨0, fun depth _ => numeric_indices_law depth⟩"
+          {{:ok, {:array, [start, start + 1]}}, {:ok, {:array, []}}},
+      proof: ~LEAN"""
+      cases start <;> simp [«numeric_indices_find_overlaps_and_reject_nan:requires/1», Erlang.erlang.«is_integer/1», Lynx.Term.true, Lynx.Term.false] at requires
+      rename_i index
+      exact ⟨0, fun depth _ => numeric_indices_law depth index⟩
+      """
     )
 
     law(numeric_runs_keep_first_signed_zero(first, second, third),

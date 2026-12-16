@@ -155,7 +155,8 @@ theorem trim_drops_whitespace_at_both_ends {values : List Nat} {bits : List Bool
   rw [← utf8_sequence_binary encoding, leading, Lynx.Except.ok_bind, trimmed]
   rfl
 
-theorem trailing_trim_law : «rtrim_and_trim_preserve_the_empty_binary:ensures/0» = .ok Term.true := by
+theorem trailing_trim_law : «all_trim_directions_preserve_empty_text:ensures/1» (.atom "right") = .ok Term.true ∧
+    «all_trim_directions_preserve_empty_text:ensures/1» (.atom "both") = .ok Term.true := by
   obtain ⟨r, s, rs, _, _, right⟩ := rtrim_drops_trailing_whitespace Utf8Sequence.empty
   have emptyRight : r = [] := by
     simpa using (List.append_eq_nil_iff.mp rs.symm).1
@@ -164,7 +165,7 @@ theorem trailing_trim_law : «rtrim_and_trim_preserve_the_empty_binary:ensures/0
   have emptyBoth : p = [] := (List.append_eq_nil_iff.mp pt.symm).1
   rw [emptyRight, empty_binary] at right
   rw [emptyBoth, empty_binary] at both
-  unfold «rtrim_and_trim_preserve_the_empty_binary:ensures/0»
+  unfold «all_trim_directions_preserve_empty_text:ensures/1»
   rw [right, Lynx.Except.ok_bind, both, Lynx.Except.ok_bind]
   simp [trimResult, «=:=/2»]
 

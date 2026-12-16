@@ -24,12 +24,24 @@ defmodule BeamJQ.Verification.V02LawsTest do
     cutoff(&RuntimeError.describe/1)
     termination_suffix(&Value.length/1, ~LEAN"partial_fixpoint")
 
-    law(length_rejects_both_boolean_values_with_their_jq_diagnostic(),
+    law(length_rejects_both_boolean_values_with_their_jq_diagnostic(value),
+      requires: is_boolean(value),
       ensures:
-        {Value.length(false), Value.length(true)} ===
-          {{:error, %RuntimeError{message: "boolean (false) has no length"}},
-           {:error, %RuntimeError{message: "boolean (true) has no length"}}},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+        Value.length(value) ===
+          {:error,
+           %RuntimeError{
+             message:
+               if(value,
+                 do: "boolean (true) has no length",
+                 else: "boolean (false) has no length"
+               )
+           }},
+      proof: ~LEAN"""
+      have choices : value = Lynx.Term.true ∨ value = Lynx.Term.false := by
+        unfold «length_rejects_both_boolean_values_with_their_jq_diagnostic:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
     law(length_preserves_the_coefficient_when_negating_a_decimal_infinity(digits, scale),

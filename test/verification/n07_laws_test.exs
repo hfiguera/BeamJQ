@@ -25,16 +25,22 @@ defmodule BeamJQ.Verification.N07LawsTest do
     cutoff(&Decimal.arithmetic_value/1)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
 
-    law(rejects_signed_and_nonfinite_write_boundaries(),
+    law(rejects_signed_and_nonfinite_write_boundaries(size),
+      requires: size in [0, 1, 2, 3],
       ensures:
-        {Path.write_index(-3, 2), Path.write_index(536_870_912, 0),
-         Path.write_index({:number, :nan}, 0), Path.write_index(536_870_911, 0),
-         Path.write_index(-2, 2)} ===
+        {Path.write_index(-size - 1, size), Path.write_index(536_870_912, size),
+         Path.write_index({:number, :nan}, size), Path.write_index(536_870_911, size),
+         Path.write_index(-size, size)} ===
           {{:error, %RuntimeError{message: "Out of bounds negative array index"}},
            {:error, %RuntimeError{message: "Array index too large"}},
            {:error, %RuntimeError{message: "Cannot set array element at NaN index"}},
            {:ok, 536_870_911}, {:ok, 0}},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+      proof: ~LEAN"""
+      have choices : size = .integer 0 ∨ size = .integer 1 ∨ size = .integer 2 ∨ size = .integer 3 := by
+        simp [«rejects_signed_and_nonfinite_write_boundaries:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
     law(path_depth_validation_uses_the_exact_limit(path),

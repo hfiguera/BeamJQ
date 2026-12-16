@@ -78,11 +78,11 @@ theorem ltrim_drops_leading_whitespace {values : List Nat} {bits : List Bool}
   rw [← utf8_sequence_binary encoding, scan]
   rfl
 
-theorem leading_trim_law : «ltrim_preserves_the_empty_binary:ensures/0» = .ok Term.true := by
+theorem leading_trim_law : «all_trim_directions_preserve_empty_text:ensures/1» (.atom "left") = .ok Term.true := by
   obtain ⟨_, trimmed, remains⟩ := ltrim_drops_leading_whitespace Utf8Sequence.empty
   cases remains
   rw [empty_binary] at trimmed
-  unfold «ltrim_preserves_the_empty_binary:ensures/0»
+  unfold «all_trim_directions_preserve_empty_text:ensures/1»
   rw [trimmed, Lynx.Except.ok_bind]
   simp [trimResult, «=:=/2»]
 

@@ -38,13 +38,20 @@ theorem shell_quotes_single_quote_bytes (bytes : List UInt8) :
       .ok (escapedBinary (39 :: bytes.flatMap (substitute shellEntries) ++ [39])) :=
   wraps_substitution_in_the_delimiter 39 shellEntries bytes
 
-theorem quote_examples : «csv_and_shell_quote_strings_and_escape_nul:ensures/0» = .ok Term.true := by
-  unfold «csv_and_shell_quote_strings_and_escape_nul:ensures/0»
-  change (do
-    let csv ← «quote_field/2» (escapedBinary [195, 169, 0, 34, 39]) (escapedBinary [99, 115, 118])
-    let shell ← «quote_field/2» (escapedBinary [195, 169, 0, 34, 39]) (escapedBinary [115, 104])
-    «=:=/2» (.tuple #[csv, shell]) _) = _
-  simp only [csv_doubles_inner_quotes, shell_quotes_single_quote_bytes, Lynx.Except.ok_bind]
-  rfl
+theorem quote_examples (nul : Bool) : «csv_and_shell_quote_strings_and_escape_nul:ensures/1» (if nul then Term.true else Term.false) = .ok Term.true := by
+  unfold «csv_and_shell_quote_strings_and_escape_nul:ensures/1»
+  cases nul
+  · change (do
+      let csv ← «quote_field/2» (escapedBinary [195, 169, 34, 39]) (escapedBinary [99, 115, 118])
+      let shell ← «quote_field/2» (escapedBinary [195, 169, 34, 39]) (escapedBinary [115, 104])
+      «=:=/2» (.tuple #[csv, shell]) _) = _
+    simp only [csv_doubles_inner_quotes, shell_quotes_single_quote_bytes, Lynx.Except.ok_bind]
+    rfl
+  · change (do
+      let csv ← «quote_field/2» (escapedBinary [195, 169, 0, 34, 39]) (escapedBinary [99, 115, 118])
+      let shell ← «quote_field/2» (escapedBinary [195, 169, 0, 34, 39]) (escapedBinary [115, 104])
+      «=:=/2» (.tuple #[csv, shell]) _) = _
+    simp only [csv_doubles_inner_quotes, shell_quotes_single_quote_bytes, Lynx.Except.ok_bind]
+    rfl
 
 end Elixir.BeamJQ.FormatEscapeLawsTest

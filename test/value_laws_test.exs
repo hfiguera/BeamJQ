@@ -20,25 +20,52 @@ defmodule BeamJQ.ValueLawsTest do
     termination_suffix(&Value.implode_chunks/2, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.drop_codepoints/2, ~LEAN"partial_fixpoint")
 
-    law(slices_complete_utf8_scalars(),
+    law(slices_complete_utf8_scalars(index),
+      requires: index in [0, 1, 2, 3, 4],
       ensures:
-        {Value.utf8_size("Aé\u0301🙂Z"), Value.utf8_slice("Aé\u0301🙂Z", 1, 4),
-         Value.utf8_slice("Aé\u0301🙂Z", 2, 2)} === {5, "é\u0301🙂", ""},
-      proof: ~LEAN"exact utf8_slice_example"
+        (
+          scalar =
+            case index do
+              0 -> "A"
+              1 -> "é"
+              2 -> "\u0301"
+              3 -> "🙂"
+              4 -> "Z"
+            end
+
+          text = "Aé\u0301🙂Z"
+
+          {Value.utf8_size(text), Value.utf8_slice(text, 1, 4),
+           Value.utf8_slice(text, index, index), Value.utf8_slice(text, index, index + 1)} ===
+            {5, "é\u0301🙂", "", scalar}
+        ),
+      proof: ~LEAN"""
+      apply utf8_slice_example
+      simp [«slices_complete_utf8_scalars:requires/1», Lynx.Term.true] at requires
+      grind
+      """
     )
 
-    law(boolean_conversion_accepts_both_boolean_strings(),
-      ensures: {Value.toboolean("true"), Value.toboolean("false")} === {{:ok, true}, {:ok, false}}
+    law(boolean_conversion_accepts_both_boolean_strings(value),
+      requires: is_boolean(value),
+      ensures: Value.toboolean(if(value, do: "true", else: "false")) === {:ok, value},
+      proof: ~LEAN"""
+      have choices : value = Lynx.Term.true ∨ value = Lynx.Term.false := by
+        unfold «boolean_conversion_accepts_both_boolean_strings:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> cbv
+      """
     )
 
-    law(ltrim_preserves_the_empty_binary(),
-      ensures: Value.trim(:left, "") === {:ok, ""},
-      proof: ~LEAN"exact leading_trim_law"
-    )
-
-    law(rtrim_and_trim_preserve_the_empty_binary(),
-      ensures: {Value.trim(:right, ""), Value.trim(:both, "")} === {{:ok, ""}, {:ok, ""}},
-      proof: ~LEAN"exact trailing_trim_law"
+    law(all_trim_directions_preserve_empty_text(direction),
+      requires: direction in [:left, :right, :both],
+      ensures: Value.trim(direction, "") === {:ok, ""},
+      proof: ~LEAN"""
+      have choices : direction = .atom "left" ∨ direction = .atom "right" ∨ direction = .atom "both" := by
+        simp [«all_trim_directions_preserve_empty_text:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl <;> (first | exact leading_trim_law | exact trailing_trim_law.1 | exact trailing_trim_law.2)
+      """
     )
 
     law(boolean_conversion_reports_the_invalid_value(value),
@@ -62,8 +89,17 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact join_converts_string_law text requires"
     )
 
-    law(join_text_uses_empty_text_for_null(),
-      ensures: Value.join_value(nil) === ""
+    law(joining_null_and_binary_keeps_only_the_binary_text(text),
+      requires: is_binary(text),
+      ensures: {Value.join_value(nil), Value.join_value(text)} === {"", text},
+      proof: ~LEAN"""
+      cases text <;> simp [«joining_null_and_binary_keeps_only_the_binary_text:requires/1», Erlang.erlang.«is_binary/1», Lynx.Term.true, Lynx.Term.false] at requires
+      rename_i bytes bits valid
+      by_cases aligned : bits = 0
+      case neg => simp [aligned] at requires
+      subst bits
+      exact Erlang.erlang.«=:=/2_self» _
+      """
     )
 
     law(join_text_keeps_tagged_arrays_for_addition(items),
@@ -96,16 +132,50 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact ordered_object_length_law fields order requires"
     )
 
-    law(explode_accepts_the_empty_binary(),
-      ensures: Value.explode("") === {:ok, {:array, []}},
-      proof: ~LEAN"exact explode_empty_law"
+    law(explode_handles_empty_and_each_utf8_width(width),
+      requires: width in [0, 1, 2, 3, 4],
+      ensures:
+        (
+          {text, values} =
+            case width do
+              0 -> {"", []}
+              1 -> {"A", [{:number, 65}]}
+              2 -> {"é", [{:number, 233}]}
+              3 -> {"€", [{:number, 8364}]}
+              4 -> {"🙂", [{:number, 128_578}]}
+            end
+
+          Value.explode(text) === {:ok, {:array, values}}
+        ),
+      proof: ~LEAN"""
+      have choices : width = .integer 0 ∨ width = .integer 1 ∨ width = .integer 2 ∨ width = .integer 3 ∨ width = .integer 4 := by
+        simp [«explode_handles_empty_and_each_utf8_width:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl | rfl <;> (first | exact explode_empty_law | cbv)
+      """
     )
 
-    law(split_with_an_empty_separator_keeps_separate_unicode_scalars(),
+    law(split_with_an_empty_separator_keeps_separate_unicode_scalars(count),
+      requires: count in [0, 1, 2, 3, 4],
       ensures:
-        {Value.split("éé💡", ""), Value.split("", "")} ===
-          {{:ok, {:array, ["e", "́", "é", "💡"]}}, {:ok, {:array, []}}},
-      proof: ~LEAN"cbv"
+        (
+          {text, scalars} =
+            case count do
+              0 -> {"", []}
+              1 -> {"e", ["e"]}
+              2 -> {"é", ["e", "́"]}
+              3 -> {"éé", ["e", "́", "é"]}
+              4 -> {"éé💡", ["e", "́", "é", "💡"]}
+            end
+
+          Value.split(text, "") === {:ok, {:array, scalars}}
+        ),
+      proof: ~LEAN"""
+      have choices : count = .integer 0 ∨ count = .integer 1 ∨ count = .integer 2 ∨ count = .integer 3 ∨ count = .integer 4 := by
+        simp [«split_with_an_empty_separator_keeps_separate_unicode_scalars:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl | rfl <;> cbv
+      """
     )
 
     law(explode_decodes_a_utf8_scalar(codepoint),
@@ -129,17 +199,25 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact implode_explode_scalar_law codepoint requires"
     )
 
-    law(implode_builds_ordered_utf8_chunks(),
+    law(implode_builds_ordered_utf8_chunks(sign),
+      requires: sign in [:positive_infinity, :negative_infinity],
       ensures:
         Value.implode_chunks([
           {:number, 65.0},
           {:number, 233.9},
           {:number, 55_296.0},
-          {:number, :positive_infinity},
+          {:number, sign},
           {:number, -0.5},
           {:number, 128_512.0}
         ]) === {:ok, ["A", "é", "�", "�", <<0>>, "😀"]},
-      proof: ~LEAN"exact implode_chunks_law"
+      proof: ~LEAN"""
+      have choices : sign = .atom "positive_infinity" ∨ sign = .atom "negative_infinity" := by
+        simp [«implode_builds_ordered_utf8_chunks:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl
+      · exact implode_chunks_law false
+      · exact implode_chunks_law true
+      """
     )
 
     law(implode_reports_the_first_invalid_value(later),
@@ -149,20 +227,29 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact implode_first_invalid_law later"
     )
 
-    law(implode_joins_the_utf8_chunks_in_input_order(),
+    law(implode_joins_the_utf8_chunks_in_input_order(tagged),
+      requires: is_boolean(tagged),
       ensures:
-        Value.implode(
-          {:array,
-           [
-             {:number, 65.0},
-             {:number, 233.9},
-             {:number, 55_296.0},
-             {:number, :positive_infinity},
-             {:number, -0.5},
-             {:number, 128_512.0}
-           ]}
-        ) === {:ok, "Aé��\0😀"},
-      proof: ~LEAN"exact implode_join_law"
+        (
+          items = [
+            {:number, 65.0},
+            {:number, 233.9},
+            {:number, 55_296.0},
+            {:number, :positive_infinity},
+            {:number, -0.5},
+            {:number, 128_512.0}
+          ]
+
+          Value.implode(if(tagged, do: {:array, items}, else: items)) === {:ok, "Aé��\0😀"}
+        ),
+      proof: ~LEAN"""
+      have choices : tagged = Lynx.Term.true ∨ tagged = Lynx.Term.false := by
+        unfold «implode_joins_the_utf8_chunks_in_input_order:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact implode_join_law true
+      · exact implode_join_law false
+      """
     )
 
     law(binary_length_counts_bytes(text),
@@ -210,12 +297,17 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact numeric_magnitude_law value requires"
     )
 
-    law(magnitude_of_special_numbers(),
+    law(magnitude_of_special_numbers(special),
+      requires: special in [:nan, :negative_infinity, :positive_infinity],
       ensures:
-        Number.absolute({:number, :negative_infinity}) === {:number, :positive_infinity} and
-          Number.absolute({:number, :positive_infinity}) === {:number, :positive_infinity} and
-          Number.absolute({:number, :nan}) === {:number, :nan},
-      proof: ~LEAN"rfl"
+        Number.absolute({:number, special}) ===
+          {:number, if(special == :nan, do: :nan, else: :positive_infinity)},
+      proof: ~LEAN"""
+      have choices : special = .atom "nan" ∨ special = .atom "negative_infinity" ∨ special = .atom "positive_infinity" := by
+        simp [«magnitude_of_special_numbers:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl <;> rfl
+      """
     )
 
     law(magnitude_clears_decimal_sign(digits, exponent, value),
@@ -227,11 +319,15 @@ defmodule BeamJQ.ValueLawsTest do
       proof: ~LEAN"exact decimal_magnitude_law digits exponent value requires"
     )
 
-    law(classifies_atomic_values(),
-      ensures:
-        Value.type(nil) === "null" and Value.type(false) === "boolean" and
-          Value.type(true) === "boolean",
-      proof: ~LEAN"rfl"
+    law(classifies_atomic_values(value),
+      requires: value in [nil, true, false],
+      ensures: Value.type(value) === if(is_nil(value), do: "null", else: "boolean"),
+      proof: ~LEAN"""
+      have choices : value = .atom "nil" ∨ value = .atom "true" ∨ value = .atom "false" := by
+        simp [«classifies_atomic_values:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl <;> cbv
+      """
     )
 
     law(classifies_tagged_values(payload, token, sign, digits, exponent),

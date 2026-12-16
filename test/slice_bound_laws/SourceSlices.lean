@@ -111,11 +111,11 @@ theorem accepted_endpoints_select_utf8_scalars {values : List Nat} {bits : List 
     start stop firstPosition lastPosition).2.2
 
 set_option maxRecDepth 4096 in
-theorem half_source_selects_the_first_scalar :
-    «parsed_half_slices_the_first_utf8_scalar:ensures/0» = .ok Term.true := by
-  unfold «parsed_half_slices_the_first_utf8_scalar:ensures/0»
+theorem half_source_selects_the_first_scalar (ascii : Bool) :
+    «parsed_half_slices_the_first_utf8_scalar:ensures/1» (if ascii then Term.true else Term.false) = .ok Term.true := by
+  unfold «parsed_half_slices_the_first_utf8_scalar:ensures/1»
   change («parse/1» (decimalBinary halfSpelling.bytes) >>= _) = _
   rw [half_source_creates_its_cache, Lynx.Except.ok_bind]
-  cbv
+  cases ascii <;> cbv
 
 end Elixir.BeamJQ.Verification.N05LawsTest

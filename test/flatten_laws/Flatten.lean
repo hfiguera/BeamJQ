@@ -16,9 +16,12 @@ private def stopDispatch (depth : Nat) : Dispatcher :=
 
 private def stopFunction : Term := .function false "Elixir.BeamJQ.FlattenLawsTest" "stop" 1 #[]
 
-theorem unbounded_order_law (depth : Nat) :
-    Lynx.apply «unbounded_visits_nested_values_in_order:ensures/0» Erlang.program.fun_table depth = .ok Term.true := by
-  let scalars : List Term := [.integer 1, .atom "true"]
+theorem unbounded_order_law (depth : Nat) (number : Term)
+    (typed : «unbounded_visits_nested_values_in_order:requires/1» number = .ok Term.true) :
+    Lynx.apply «unbounded_visits_nested_values_in_order:ensures/1» Erlang.program.fun_table depth number = .ok Term.true := by
+  cases number <;> simp [«unbounded_visits_nested_values_in_order:requires/1», Erlang.erlang.«is_integer/1», Term.true, Term.false] at typed
+  rename_i n
+  let scalars : List Term := [.integer n, .atom "true"]
   let nested : List Term := [.nil, arrayTerm scalars]
   let items : List Term := [arrayTerm nested, .atom "nil"]
   let leaves := scalars ++ [.atom "nil"]
@@ -31,11 +34,11 @@ theorem unbounded_order_law (depth : Nat) :
           .empty))
       (.leaf (by unfold «descend/3»; rfl) .empty)
   have result := flatten_visits_leaves_in_order _ _ _ _ _ walk
-  unfold Lynx.apply «unbounded_visits_nested_values_in_order:ensures/0»
+  unfold Lynx.apply «unbounded_visits_nested_values_in_order:ensures/1»
   simp only [Lynx.Except.pure_eq_ok, Lynx.Except.ok_bind]
   change («run/3» dispatcher (Term.list items) unbounded stopFunction >>= _) = _
   rw [result, Lynx.Except.ok_bind]
-  rfl
+  exact Erlang.erlang.«=:=/2_self» _
 
 theorem depth_stop_law (depth : Nat) (value : Term) :
     Lynx.apply «depth_stop_keeps_the_nested_array:ensures/1» Erlang.program.fun_table depth value = .ok Term.true := by

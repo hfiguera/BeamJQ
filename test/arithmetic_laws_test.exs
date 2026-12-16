@@ -86,11 +86,16 @@ defmodule BeamJQ.ArithmeticLawsTest do
       """
     )
 
-    law(depth_order_places_nan_and_negative_infinity_below_zero(),
+    law(depth_order_places_nan_and_negative_infinity_below_zero(special),
+      requires: special in [:nan, :negative_infinity, :positive_infinity],
       ensures:
-        {Flatten.depth_order({:number, :nan}), Flatten.depth_order({:number, :negative_infinity}),
-         Flatten.depth_order({:number, :positive_infinity})} === {:lt, :lt, :gt},
-      proof: ~LEAN"exact special_depth_order_law"
+        Flatten.depth_order({:number, special}) ===
+          if(special == :positive_infinity, do: :gt, else: :lt),
+      proof: ~LEAN"""
+      apply special_depth_order_law
+      simp [«depth_order_places_nan_and_negative_infinity_below_zero:requires/1», Lynx.Term.true] at requires
+      grind
+      """
     )
 
     law(production_flatten_keeps_the_same_positive_infinite_depth(number),
@@ -128,15 +133,26 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact ⟨0, fun fuel _ => exact_decimal_depth_law fuel cache⟩"
     )
 
-    law(parsed_depth_orders_underflows_before_subtracting(),
+    law(parsed_depth_orders_underflows_before_subtracting(negative),
+      requires: is_boolean(negative),
       ensures:
-        case {Decimal.parse("1e-1000"), Decimal.parse("-1e-1000")} do
-          {{:ok, positive}, {:ok, negative}} ->
-            {Flatten.depth_order(positive), Flatten.depth_order(negative),
-             Flatten.decrease(positive)} ===
-              {:gt, :lt, {:ok, {:number, -1.0}}}
+        case Decimal.parse(if(negative, do: "-1e-1000", else: "1e-1000")) do
+          {:ok, value} ->
+            if negative do
+              Flatten.depth_order(value) === :lt
+            else
+              {Flatten.depth_order(value), Flatten.decrease(value)} ===
+                {:gt, {:ok, {:number, -1.0}}}
+            end
         end,
-      proof: ~LEAN"exact ⟨0, fun fuel _ => parsed_underflowed_depth_law fuel⟩"
+      proof: ~LEAN"""
+      have choices : negative = Lynx.Term.true ∨ negative = Lynx.Term.false := by
+        unfold «parsed_depth_orders_underflows_before_subtracting:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact ⟨0, fun fuel _ => parsed_underflowed_depth_law fuel true⟩
+      · exact ⟨0, fun fuel _ => parsed_underflowed_depth_law fuel false⟩
+      """
     )
 
     law(ordinary_finite_arithmetic(operation, left, right),
@@ -213,11 +229,13 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact binary_concatenation_law left right requires"
     )
 
-    law(addition_concatenates_raw_and_tagged_arrays(),
+    law(addition_concatenates_raw_and_tagged_arrays(left, right),
       ensures:
-        {Operators.binary(:add, [1], {:array, [2]}), Operators.binary(:add, {:array, [3]}, [4])} ===
-          {{:ok, {:array, [1, 2]}}, {:ok, {:array, [3, 4]}}},
-      proof: ~LEAN"exact ⟨0, fun _ _ => by rfl⟩"
+        {Operators.binary(:add, [left], {:array, [right]}),
+         Operators.binary(:add, {:array, [left]}, [right])} ===
+          {{:ok, {:array, [left, right]}}, {:ok, {:array, [left, right]}}},
+      proof:
+        ~LEAN"exact ⟨0, fun _ _ => by unfold Lynx.apply «addition_concatenates_raw_and_tagged_arrays:ensures/2»; exact Erlang.erlang.«=:=/2_self» _⟩"
     )
 
     law(negation_flips_wrapped_float_sign(value),
@@ -229,36 +247,50 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact finite_negation_law value requires"
     )
 
-    law(negation_exchanges_infinities_and_keeps_nan(),
+    law(negation_exchanges_infinities_and_keeps_nan(special),
+      requires: special in [:nan, :negative_infinity, :positive_infinity],
       ensures:
-        {Number.negate({:number, :negative_infinity}),
-         Number.negate({:number, :positive_infinity}), Number.negate({:number, :nan})} ===
-          {{:number, :positive_infinity}, {:number, :negative_infinity}, {:number, :nan}},
+        Number.negate({:number, special}) ===
+          case special do
+            :nan -> {:number, :nan}
+            :negative_infinity -> {:number, :positive_infinity}
+            :positive_infinity -> {:number, :negative_infinity}
+          end,
       proof: ~LEAN"""
-      simp [«negation_exchanges_infinities_and_keeps_nan:ensures/0», Elixir.BeamJQ.Number.«negate/1»,
-        Elixir.BeamJQ.Number.«double/1».eq_def, Elixir.BeamJQ.Number.«opposite/1»]
+      have choices : special = .atom "nan" ∨ special = .atom "negative_infinity" ∨ special = .atom "positive_infinity" := by
+        simp [«negation_exchanges_infinities_and_keeps_nan:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl <;>
+        simp [«negation_exchanges_infinities_and_keeps_nan:ensures/1», Elixir.BeamJQ.Number.«negate/1»,
+          Elixir.BeamJQ.Number.«double/1».eq_def, Elixir.BeamJQ.Number.«opposite/1»]
       """
     )
 
-    law(infinity_arithmetic(),
+    law(infinity_arithmetic(sign),
+      requires: sign in [:positive_infinity, :negative_infinity],
       ensures:
         Number.binary(:add, {:number, :positive_infinity}, {:number, :negative_infinity}) ===
           {:ok, {:number, :nan}} and
           Number.binary(:add, {:number, :negative_infinity}, {:number, :negative_infinity}) ===
             {:ok, {:number, :negative_infinity}} and
-          Number.binary(:subtract, {:number, :positive_infinity}, {:number, :positive_infinity}) ===
+          Number.binary(:subtract, {:number, sign}, {:number, sign}) ===
             {:ok, {:number, :nan}} and
-          Number.binary(:multiply, {:number, :positive_infinity}, {:number, -0.0}) ===
+          Number.binary(:multiply, {:number, sign}, {:number, -0.0}) ===
             {:ok, {:number, :nan}} and
           Number.binary(:multiply, {:number, :negative_infinity}, {:number, -2.0}) ===
             {:ok, {:number, :positive_infinity}} and
-          Number.binary(:divide, {:number, :negative_infinity}, {:number, :positive_infinity}) ===
+          Number.binary(:divide, {:number, :negative_infinity}, {:number, sign}) ===
             {:ok, {:number, :nan}} and
           Number.binary(:divide, {:number, :positive_infinity}, {:number, -2.0}) ===
             {:ok, {:number, :negative_infinity}} and
           Number.binary(:divide, {:number, -2.0}, {:number, :positive_infinity}) ===
             {:ok, {:number, -0.0}},
-      proof: ~LEAN"exact infinity_arithmetic_law"
+      proof: ~LEAN"""
+      have choices : sign = .atom "positive_infinity" ∨ sign = .atom "negative_infinity" := by
+        simp [«infinity_arithmetic:requires/1», Lynx.Term.true] at requires
+        grind
+      exact infinity_arithmetic_law sign choices
+      """
     )
 
     law(dividing_by_either_zero(value),
@@ -276,16 +308,22 @@ defmodule BeamJQ.ArithmeticLawsTest do
       proof: ~LEAN"exact remainder_rejects_truncated_zero_law left right requires"
     )
 
-    law(remainder_with_nonfinite_values(),
+    law(remainder_with_nonfinite_values(sign),
+      requires: sign in [:positive_infinity, :negative_infinity],
       ensures:
         Number.binary(:remainder, {:number, :positive_infinity}, {:number, 3.0}) ===
           {:ok, {:number, 1.0}} and
           Number.binary(:remainder, {:number, :negative_infinity}, {:number, 3.0}) ===
             {:ok, {:number, -2.0}} and
-          Number.binary(:remainder, {:number, 5.0}, {:number, :positive_infinity}) ===
+          Number.binary(:remainder, {:number, 5.0}, {:number, sign}) ===
             {:ok, {:number, 5.0}} and
           Number.binary(:remainder, {:number, :nan}, {:number, 0.0}) === {:ok, {:number, :nan}},
-      proof: ~LEAN"exact remainder_with_nonfinite_values_law"
+      proof: ~LEAN"""
+      have choices : sign = .atom "positive_infinity" ∨ sign = .atom "negative_infinity" := by
+        simp [«remainder_with_nonfinite_values:requires/1», Lynx.Term.true] at requires
+        grind
+      exact remainder_with_nonfinite_values_law sign choices
+      """
     )
   end
 

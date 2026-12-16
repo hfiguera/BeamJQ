@@ -21,14 +21,15 @@ defmodule BeamJQ.DecimalComparisonLawsTest do
       proof: ~LEAN"exact normalized_order_law left right"
     )
 
-    law(arithmetic_coefficient_uses_half_even_rounding(),
+    law(arithmetic_coefficient_uses_half_even_rounding(kept),
+      requires: is_integer(kept) and kept >= 0,
       ensures:
-        {Decimal.round_arithmetic_coefficient(24, ?4, "99"),
-         Decimal.round_arithmetic_coefficient(24, ?5, "000"),
-         Decimal.round_arithmetic_coefficient(25, ?5, "000"),
-         Decimal.round_arithmetic_coefficient(24, ?5, "001"),
-         Decimal.round_arithmetic_coefficient(24, ?6, "000")} === {24, 24, 26, 25, 25},
-      proof: ~LEAN"exact half_even_rounding_law"
+        {Decimal.round_arithmetic_coefficient(kept, ?4, "99"),
+         Decimal.round_arithmetic_coefficient(kept, ?5, "000"),
+         Decimal.round_arithmetic_coefficient(kept, ?5, "001"),
+         Decimal.round_arithmetic_coefficient(kept, ?6, "000")} ===
+          {kept, kept + rem(kept, 2), kept + 1, kept + 1},
+      proof: ~LEAN"exact half_even_rounding_law kept requires"
     )
 
     law(rounded_decimal_overflow_preserves_the_sign(exponent, cache),

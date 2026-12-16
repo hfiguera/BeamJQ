@@ -30,11 +30,31 @@ defmodule BeamJQ.RegexEngineLawsTest do
       proof: ~LEAN"exact single_offset_law subject start length requires"
     )
 
-    law(word_properties_translate_both_polarities(),
+    law(word_properties_translate_both_polarities(kind),
+      requires: kind in [112, 80, 119, 87],
       ensures:
-        {RegexEngine.translate_escape("\\p{Word}"), RegexEngine.translate_escape("\\P{Word}"),
-         RegexEngine.translate_escape("\\w")} === {"\\p{Xwd}", "\\P{Xwd}", "\\w"},
-      proof: ~LEAN"cbv"
+        (
+          input =
+            case kind do
+              ?p -> "\\p{Word}"
+              ?P -> "\\P{Word}"
+              ?w -> "\\w"
+              ?W -> "\\W"
+            end
+
+          RegexEngine.translate_escape(input) ===
+            case kind do
+              ?p -> "\\p{Xwd}"
+              ?P -> "\\P{Xwd}"
+              _ -> input
+            end
+        ),
+      proof: ~LEAN"""
+      have choices : kind = .integer 112 ∨ kind = .integer 80 ∨ kind = .integer 119 ∨ kind = .integer 87 := by
+        simp [«word_properties_translate_both_polarities:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl | rfl | rfl <;> cbv
+      """
     )
   end
 end

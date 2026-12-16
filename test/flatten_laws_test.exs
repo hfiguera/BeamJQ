@@ -9,13 +9,12 @@ defmodule BeamJQ.FlattenLawsTest do
     termination_suffix(&FlattenWorklist.collect/3, ~LEAN"partial_fixpoint")
     termination_suffix(&FlattenWorklist.descend/3, ~LEAN"partial_fixpoint")
 
-    law(unbounded_visits_nested_values_in_order(),
+    law(unbounded_visits_nested_values_in_order(number),
+      requires: is_integer(number),
       ensures:
-        FlattenWorklist.run([{:array, [[], {:array, [1, true]}]}, nil], :unbounded, &stop/1) ===
-          {:ok, {:array, [1, true, nil]}},
-      proof: ~LEAN"""
-      exact ⟨0, fun depth _ => unbounded_order_law depth⟩
-      """
+        FlattenWorklist.run([{:array, [[], {:array, [number, true]}]}, nil], :unbounded, &stop/1) ===
+          {:ok, {:array, [number, true, nil]}},
+      proof: ~LEAN"exact ⟨0, fun depth _ => unbounded_order_law depth number requires⟩"
     )
 
     law(depth_stop_keeps_the_nested_array(value),

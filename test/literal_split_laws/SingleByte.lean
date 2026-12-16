@@ -70,19 +70,26 @@ theorem split_reconstructs_subject (subject : List UInt8) (separator : UInt8) (n
     clean
   rwa [joins] at recovers
 
-theorem literal_split_law :
-    «literal_split_keeps_empty_fields:ensures/0» = .ok Term.true := by
+theorem literal_split_law (separator : Term)
+    (typed : «literal_split_keeps_empty_fields:requires/1» separator = .ok Term.true) :
+    «literal_split_keeps_empty_fields:ensures/1» separator = .ok Term.true := by
   let fields : List (List UInt8) := [[], [195, 169], [], []]
   let subject := List.intercalate [58] fields
   have recovered := split_joined_fields 58 fields (by decide) (by decide) (by
     intro field member
     simp [fields] at member
     rcases member with rfl | rfl | rfl <;> decide)
-  have empty := split_empty_subject 58
-  unfold «literal_split_keeps_empty_fields:ensures/0»
+  have empty : «split/2» (bytesTerm []) separator = .ok (splitArray []) := by
+    cases separator <;> simp [«literal_split_keeps_empty_fields:requires/1», Erlang.erlang.«is_binary/1», Term.true, Term.false] at typed
+    rename_i bytes bits valid
+    by_cases aligned : bits = 0
+    case neg => simp [aligned] at typed
+    subst bits
+    rfl
+  unfold «literal_split_keeps_empty_fields:ensures/1»
   change («split/2» (bytesTerm subject) (bytesTerm [58]) >>= _) = _
   rw [recovered, Lynx.Except.ok_bind]
-  change («split/2» (bytesTerm []) (bytesTerm [58]) >>= _) = _
+  change («split/2» (bytesTerm []) separator >>= _) = _
   rw [empty]
   rfl
 

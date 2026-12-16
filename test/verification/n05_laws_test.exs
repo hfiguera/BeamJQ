@@ -79,27 +79,59 @@ defmodule BeamJQ.Verification.N05LawsTest do
       proof: ~LEAN"exact special_span_law size requires"
     )
 
-    law(access_uses_clipped_and_default_bounds_on_utf8_strings(),
+    law(access_uses_clipped_and_default_bounds_on_utf8_strings(empty),
+      requires: is_boolean(empty),
       ensures:
-        {Path.access("Aé\u0301🙂Z", Path.slice_key(nil, {:number, :positive_infinity})),
-         Path.access("Aé\u0301🙂Z", Path.slice_key({:number, :positive_infinity}, nil))} ===
-          {{:ok, "Aé\u0301🙂Z"}, {:ok, ""}},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+        (
+          text = if empty, do: "", else: "Aé\u0301🙂Z"
+
+          {Path.access(text, Path.slice_key(nil, {:number, :positive_infinity})),
+           Path.access(text, Path.slice_key({:number, :positive_infinity}, nil))} ===
+            {{:ok, text}, {:ok, ""}}
+        ),
+      proof: ~LEAN"""
+      have choices : empty = Lynx.Term.true ∨ empty = Lynx.Term.false := by
+        unfold «access_uses_clipped_and_default_bounds_on_utf8_strings:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
-    law(access_rounds_fractional_bounds_at_utf8_scalar_boundaries(),
+    law(access_rounds_fractional_bounds_at_utf8_scalar_boundaries(fractional),
+      requires: is_boolean(fractional),
       ensures:
-        Path.access("Aé\u0301🙂Z", Path.slice_key({:number, 1.5}, {:number, 3.5})) ===
-          {:ok, "é\u0301🙂"},
-      proof: ~LEAN"set_option maxRecDepth 4096 in cbv"
+        (
+          {start, stop} = if fractional, do: {1.5, 3.5}, else: {1.0, 4.0}
+
+          Path.access("Aé\u0301🙂Z", Path.slice_key({:number, start}, {:number, stop})) ===
+            {:ok, "é\u0301🙂"}
+        ),
+      proof: ~LEAN"""
+      have choices : fractional = Lynx.Term.true ∨ fractional = Lynx.Term.false := by
+        unfold «access_rounds_fractional_bounds_at_utf8_scalar_boundaries:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl <;> (set_option maxRecDepth 4096 in cbv)
+      """
     )
 
-    law(parsed_half_slices_the_first_utf8_scalar(),
+    law(parsed_half_slices_the_first_utf8_scalar(ascii),
+      requires: is_boolean(ascii),
       ensures:
         case Decimal.parse("0.5") do
-          {:ok, bound} -> Path.access("é🙂A", Path.slice_key(bound, bound)) === {:ok, "é"}
+          {:ok, bound} ->
+            text = if ascii, do: "A🙂é", else: "é🙂A"
+
+            Path.access(text, Path.slice_key(bound, bound)) ===
+              {:ok, if(ascii, do: "A", else: "é")}
         end,
-      proof: ~LEAN"exact half_source_selects_the_first_scalar"
+      proof: ~LEAN"""
+      have choices : ascii = Lynx.Term.true ∨ ascii = Lynx.Term.false := by
+        unfold «parsed_half_slices_the_first_utf8_scalar:requires/1» Erlang.erlang.«is_boolean/1» at requires
+        split at requires <;> simp_all [Lynx.Term.true, Lynx.Term.false]
+      rcases choices with rfl | rfl
+      · exact half_source_selects_the_first_scalar true
+      · exact half_source_selects_the_first_scalar false
+      """
     )
 
     law(decimal_endpoints_use_their_cached_binary64_value(size),

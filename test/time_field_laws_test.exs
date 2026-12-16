@@ -13,11 +13,17 @@ defmodule BeamJQ.TimeFieldLawsTest do
       proof: ~LEAN"exact field_clamp_law value requires"
     )
 
-    law(infinite_calendar_fields_saturate_to_the_signed_endpoints(),
+    law(infinite_calendar_fields_saturate_to_the_signed_endpoints(infinity),
+      requires: infinity in [:negative_infinity, :positive_infinity],
       ensures:
-        {Time.integer_field(:negative_infinity), Time.integer_field(:positive_infinity)} ===
-          {-2_147_483_648, 2_147_483_647},
-      proof: ~LEAN"rfl"
+        Time.integer_field(infinity) ===
+          if(infinity == :negative_infinity, do: -2_147_483_648, else: 2_147_483_647),
+      proof: ~LEAN"""
+      have choices : infinity = .atom "negative_infinity" ∨ infinity = .atom "positive_infinity" := by
+        simp [«infinite_calendar_fields_saturate_to_the_signed_endpoints:requires/1», Lynx.Term.true] at requires
+        grind
+      rcases choices with rfl | rfl <;> cbv
+      """
     )
   end
 
