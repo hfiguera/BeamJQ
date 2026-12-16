@@ -1,5 +1,6 @@
 module
 
+public import IntegerComparison
 public import Elixir.BeamJQ.ObjectComparisonLawsTest
 public import Elixir.BeamJQ.Comparison
 
@@ -252,26 +253,14 @@ theorem compares_keys_first_law (left right : Term) :
     object_members_skip_values_when_keys_differ (one_key_order keyOrder) (by simp [eqOrder])]
   rfl
 
-private def integerOrder (a b : Int) : Term :=
-  .atom (if a < b then "lt" else if a > b then "gt" else "eq")
+open Elixir.BeamJQ.IntegerComparison
 
 private theorem integer_value_order (a b : Int) :
     «compare/4» (.integer a) (.integer b) (.integer 1) orderMode = .ok (integerOrder a b) := by
   rw [«compare/4».eq_def]
   change «same_type/5» (.integer 3) (.integer a) (.integer b) (.integer 1) orderMode = _
   rw [«same_type/5».eq_def]
-  unfold Elixir.BeamJQ.Number.«compare/2»
-  simp [«is_integer/1», Term.true]
-  unfold Elixir.BeamJQ.Number.«order/2»
-  by_cases lower : a < b
-  · have apart : a ≠ b := by omega
-    simp [«==/2_integers», apart, «</2_integers», lower, integerOrder, Term.true, Term.false]
-  · by_cases greater : a > b
-    · have apart : a ≠ b := by omega
-      simp [«==/2_integers», apart, «</2_integers», lower, greater, integerOrder, Term.false]
-    · have same : a = b := by omega
-      subst b
-      simp [integerOrder]
+  exact compare_integers a b
 
 private theorem as_integer (value : Term) (required : «is_integer/1» value = .ok Term.true) :
     ∃ integer, value = .integer integer := by
