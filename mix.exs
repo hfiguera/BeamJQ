@@ -3,7 +3,7 @@ defmodule BeamJQ.MixProject do
 
   alias BeamJQ.Test.OTPLists
 
-  @version "0.2.1"
+  @version "0.2.2"
   @source_url "https://github.com/hfiguera/BeamJQ"
 
   def project do

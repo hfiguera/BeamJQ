@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.2 — 2026-12-16
+
+This maintenance release expands formal verification with Lynx 0.4.0.
+The public API and runtime requirements are unchanged. BeamJQ still has
+no runtime dependencies.
+
+- Verify that the optimized `sort_by(.key)` and `group_by(.key)` paths
+  preserve input order on ties and `unique_by(.key)` keeps the first row
+  for each distinct key. The proofs cover arrays of any finite length
+  with null, boolean, integer or string keys. Missing fields count as null.
+- Verify that array subtraction keeps every surviving occurrence in its
+  original order for arrays of nulls, booleans, integers and strings.
+- Check that object comparison sorts field names independently of insertion
+  order. Extend `bsearch` proofs to cover duplicate matches, insertion
+  points and comparison depth errors.
+
 ## 0.2.1 — 2026-12-12
 
 - Fix `strptime` ignoring week numbers and weekdays in `%W` and `%U` dates.

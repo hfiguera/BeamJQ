@@ -35,11 +35,11 @@ BeamJQ supports Elixir 1.18 or later in the 1.x series with Erlang/OTP 27
 or later. It uses Elixir's built-in JSON module. For development, the
 [pinned versions](.tool-versions) reproduce the proof and benchmark runs.
 
-For [BeamJQ 0.2.1 on Hex](https://hex.pm/packages/beamjq/0.2.1), add this entry
+For [BeamJQ 0.2.2 on Hex](https://hex.pm/packages/beamjq/0.2.2), add this entry
 to `deps/0` in your application's `mix.exs` and run `mix deps.get`.
 
 ```elixir
-{:beamjq, "~> 0.2.1"}
+{:beamjq, "~> 0.2.2"}
 ```
 
 To try the examples directly from a checkout, run these commands in the BeamJQ directory.
@@ -203,7 +203,9 @@ and their defaults. In IEx, type `h BeamJQ.compile/2` or `h BeamJQ.stream/3`.
 - [Writing jq filters](docs/filters.md) covers selection, updates, grouping,
   recursion, formatting, and more with runnable Elixir examples.
 - [Testing and verification](docs/verification.md) explains how to run the
-  tests and what the [Lean proofs](docs/verification-checklist.md) cover.
+  tests and Lean proofs. The [verification checklist](docs/verification-checklist.md)
+  shows which inputs each proof covers, including when `unique_by(.key)`
+  keeps the first row for each distinct key.
 - The [benchmark guide](bench/README.md) explains how to measure speed, memory use,
   and time to first output.
 
