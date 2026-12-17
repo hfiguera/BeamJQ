@@ -230,21 +230,27 @@ def items (tagged : Bool) (pairs : List Entry) : Term :=
   let rows := Term.list (pairs.map Prod.snd)
   if tagged then .tuple #[.atom "array", rows] else rows
 
-def mode (group : Bool) : Term := if group then .atom "group" else .atom "sort"
+inductive Mode where
+  | sort | group | unique
 
-private theorem project_entries (depth : Nat) (bytes : ByteArray) (tagged : Bool)
-    (pairs : List Entry) (reads : ∀ p ∈ pairs, Reads (binary bytes) p) (group : Bool) :
-    «project/3» (dispatch depth) (mode group) (items tagged pairs) (selector (binary bytes)) =
-      «direct_entries/2» (dispatch depth) (mode group) (entriesTerm (encoded pairs)) := by
+def mode : Mode → Term
+  | .sort => .atom "sort"
+  | .group => .atom "group"
+  | .unique => .atom "unique"
+
+theorem project_entries (depth : Nat) (bytes : ByteArray) (tagged : Bool)
+    (pairs : List Entry) (reads : ∀ p ∈ pairs, Reads (binary bytes) p) (op : Mode) :
+    «project/3» (dispatch depth) (mode op) (items tagged pairs) (selector (binary bytes)) =
+      «direct_entries/2» (dispatch depth) (mode op) (entriesTerm (encoded pairs)) := by
   have extracted : «field_entries/4» (items false pairs) (binary bytes) .nil (.atom "direct") =
       .ok (.tuple #[kind (needsEncoding pairs), entriesTerm pairs]) := by
     simpa [items, entriesTerm, kind] using field_entries (binary bytes) pairs [] false reads
   have mapped := encode_entries depth pairs (fun p hp => (reads p hp).1)
-  have raw : «project/3» (dispatch depth) (mode group) (items false pairs) (selector (binary bytes)) =
-      «direct_entries/2» (dispatch depth) (mode group) (entriesTerm (encoded pairs)) := by
+  have raw : «project/3» (dispatch depth) (mode op) (items false pairs) (selector (binary bytes)) =
+      «direct_entries/2» (dispatch depth) (mode op) (entriesTerm (encoded pairs)) := by
     unfold encoded
     cases tags : needsEncoding pairs <;> rw [tags] at extracted <;>
-      cases pairs <;> cases group <;>
+      cases pairs <;> cases op <;>
       change («field_entries/4» _ _ _ _ >>= _) = _ <;>
       rw [extracted, Lynx.Except.ok_bind] <;> first
       | rfl
@@ -264,8 +270,8 @@ theorem field_sort (depth : Nat) (bytes : ByteArray) (tagged : Bool)
     (pairs : List Entry) (reads : ∀ p ∈ pairs, Reads (binary bytes) p) :
     «project/3» (dispatch depth) (.atom "sort") (items tagged pairs) (selector (binary bytes)) =
       .ok (result ((sorted (encoded pairs)).map Prod.snd)) := by
-  rw [show Term.atom "sort" = mode false from rfl, project_entries _ _ _ _ reads]
-  simp only [mode, Bool.false_eq_true, ↓reduceIte, «direct_entries/2», keysort,
+  rw [show Term.atom "sort" = mode .sort from rfl, project_entries _ _ _ _ reads]
+  simp only [mode, «direct_entries/2», keysort,
     Lynx.Except.ok_bind, values]
   rfl
 
@@ -280,8 +286,8 @@ theorem field_group (depth : Nat) (bytes : ByteArray) (tagged : Bool)
   have collected : Elixir.BeamJQ.Evaluator.OrderRuns.«collect/3» (dispatch depth) (.atom "group")
       (entriesTerm (sorted (encoded pairs))) equal = .ok (.list (groups.map (runValue true))) :=
     collects_runs_in_order _ _ _ _ runs true []
-  rw [show Term.atom "group" = mode true from rfl, project_entries _ _ _ _ reads]
-  simp only [mode, ↓reduceIte, «direct_entries/2», keysort, Lynx.Except.ok_bind]
+  rw [show Term.atom "group" = mode .group from rfl, project_entries _ _ _ _ reads]
+  simp only [mode, «direct_entries/2», keysort, Lynx.Except.ok_bind]
   unfold equal at collected
   rw [collected]
   rfl
