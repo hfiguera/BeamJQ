@@ -18,6 +18,12 @@ defmodule BeamJQ.DecimalInputLawsTest do
       proof: ~LEAN"exact short_cache_from_source_law cache"
     )
 
+    law(literal_parser_matches_decimal_parser(source),
+      requires: is_binary(source),
+      ensures: Decimal.parse_literal(source) === Decimal.parse(source),
+      proof: ~LEAN"exact literal_parser_law source requires"
+    )
+
     law(scanner_acceptance_gives_a_decimal(source),
       requires: is_binary(source) and Decimal.decimal_source?(source),
       ensures:

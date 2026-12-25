@@ -98,13 +98,9 @@ private theorem has_wrapped_selector (items : List Term) (value : Term)
       «tuple_size/1», «element/2», «==/2», Term.true, Term.false] <;>
     rfl
 
-theorem finite_array_presence (items : List Term) (key : Term.FiniteFloat) :
-    «has/2» (array items) (number (.float key)) =
+theorem converted_float_presence (items : List Term) (key : Term.FiniteFloat) :
+    hasConvertedIndex (Term.list items) (.float key) =
       .ok (present (decide (indexWithinBounds key ∧ truncatedFloat key < (items.length : Int)))) := by
-  have converted : «double/1» (number (.float key)) = .ok (.float key) := by
-    unfold «double/1» number
-    rfl
-  rw [has_wrapped_selector items _ converted]
   by_cases lower : -1 < key.toRat <;> by_cases upper : key.toRat < 2147483648
   · unfold hasConvertedIndex
     simp only [lower_index_bound, upper_index_bound, lower, upper, decide_true, flag]
@@ -114,6 +110,15 @@ theorem finite_array_presence (items : List Term) (key : Term.FiniteFloat) :
   all_goals
     simp [hasConvertedIndex, lower_index_bound, upper_index_bound, «is_number/1»,
       indexWithinBounds, flag, lower, upper, Term.true, Term.false]
+
+theorem finite_array_presence (items : List Term) (key : Term.FiniteFloat) :
+    «has/2» (array items) (number (.float key)) =
+      .ok (present (decide (indexWithinBounds key ∧ truncatedFloat key < (items.length : Int)))) := by
+  have converted : «double/1» (number (.float key)) = .ok (.float key) := by
+    unfold «double/1» number
+    rfl
+  rw [has_wrapped_selector items _ converted]
+  exact converted_float_presence items key
 
 private theorem length_means_finite_list (items : Term) (count : Int)
     (counted : Erlang.erlang.«length/1» items = .ok (.integer count)) :
@@ -130,7 +135,7 @@ private theorem length_means_finite_list (items : Term) (count : Int)
       exact ⟨first :: tail, rfl⟩
 termination_by sizeOf items
 
-private theorem finite_list_of_length_requirement (items : Term)
+theorem finite_list_of_length_requirement (items : Term)
     (required : (Erlang.erlang.«length/1» items >>= «is_integer/1») = .ok Term.true) :
     ∃ values : List Term, items = Term.list values := by
   obtain ⟨result, measured, integer⟩ := (Lynx.Except.bind_eq_ok _ _ _).mp required
