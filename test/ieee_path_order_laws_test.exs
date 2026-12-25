@@ -20,6 +20,12 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
   laws "IEEE fallback path sorting" do
     postlude("ieee_path_order_laws")
 
+    # Extrema read parallel key and value lists. The field order laws cover
+    # the separate entry-building path for sort, group and unique.
+    cutoff(&Ordering.direct_entries/2)
+    cutoff(&Ordering.field_entries/4)
+    cutoff(&Enumerable.reduce/3)
+
     # These batches use scalar comparisons, array traversal, and the planning fallback.
     cutoff(&Comparison.compare_objects/4)
     cutoff(&Decimal.compare/2)
@@ -37,9 +43,11 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     cutoff(&RuntimeError.invalid_path_update/2)
     cutoff(&RuntimeError.invalid_path_delete/2)
     cutoff(&RuntimeError.invalid_deletion_path/1)
+    cutoff(&RuntimeError.invalid_order/1)
     cutoff(&RuntimeError.invalid_order/2)
     cutoff(&RuntimeError.invalid_extremum/2)
 
+    termination_suffix(&Ordering.field_keys/3, ~LEAN"partial_fixpoint")
     termination_suffix(&PathOrder.ordered_values?/1, ~LEAN"partial_fixpoint", recur: true)
     termination_suffix(&PathOrder.singletons/1, ~LEAN"partial_fixpoint")
     termination_suffix(&PathOrder.merge_runs/1, ~LEAN"partial_fixpoint")
@@ -76,6 +84,33 @@ defmodule BeamJQ.IEEEPathOrderLawsTest do
     termination_suffix(&ArrayDeletion.mark/3, ~LEAN"partial_fixpoint")
     termination_suffix(&ArrayDeletion.discard/3, ~LEAN"partial_fixpoint")
     termination_suffix(&__MODULE__.without_at/2, ~LEAN"partial_fixpoint")
+
+    # FieldExtrema proves the tie rules for arbitrary input lengths and keys.
+    # These examples pin the static field and identity selector shapes.
+    law(field_extrema_preserve_ties(first, last),
+      ensures:
+        (
+          a = %{"v" => first}
+          b = %{"k" => nil, "v" => last}
+          sel = {:array, {:pipe, :iterate, {:array, {:access, "k"}}}}
+
+          {Ordering.project(:min, [a, b], sel), Ordering.project(:max, {:array, [a, b]}, sel)} ===
+            {{:ok, a}, {:ok, b}}
+        ),
+      proof: ~LEAN"exact field_extrema_law first last"
+    )
+
+    law(identity_extrema(value),
+      requires: is_integer(value),
+      ensures:
+        (
+          sel = {:array, {:pipe, :iterate, {:array, :identity}}}
+
+          {Ordering.order(:min, [value]), Ordering.project(:max, [value], sel)} ===
+            {{:ok, value}, {:ok, value}}
+        ),
+      proof: ~LEAN"exact identity_extrema_law value requires"
+    )
 
     law(nested_comparison_reaches_first_differing_scalar(left, right),
       requires: is_integer(left) and is_integer(right),

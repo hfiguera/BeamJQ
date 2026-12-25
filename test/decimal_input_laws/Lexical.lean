@@ -98,6 +98,37 @@ private theorem valid_digits_exclude {bytes : List UInt8} (valid : DecimalDigits
     byte ∉ bytes :=
   fun member => outside (valid byte member)
 
+-- The integer shortcut skips both splits and the exponent parser.
+theorem integer_literal_parts (bytes : List UInt8)
+    (nonempty : unsignedBytes bytes ≠ [])
+    (digits : (unsignedBytes bytes).dropWhile asciiDigit = []) :
+    decimalSyntax bytes = true ∧
+    «parts/1» (decimalBinary bytes) =
+      .ok (decimalComponents (unsignedBytes bytes) 0 (negativeSign bytes)) := by
+  have valid : DecimalDigits (unsignedBytes bytes) := by
+    have partition : (unsignedBytes bytes).takeWhile asciiDigit ++
+        (unsignedBytes bytes).dropWhile asciiDigit = unsignedBytes bytes := List.takeWhile_append_dropWhile
+    rw [digits, List.append_nil] at partition
+    exact partition ▸ take_ascii_digits (unsignedBytes bytes)
+  constructor
+  · unfold decimalSyntax
+    generalize unsignedBytes bytes = unsigned at *
+    cases unsigned with
+    | nil => contradiction
+    | cons first rest =>
+      have digit : asciiDigit first = true := by
+        simpa [asciiDigit, UInt8.le_iff_toNat_le] using valid first (by simp)
+      have dot := valid_digits_exclude valid 46 (by decide)
+      simp only [List.mem_cons, not_or] at dot
+      simp [digit] at digits
+      simp [mantissaSuffix, Ne.symm dot.1, nonemptyDigitTail, digit, digits, powerSyntax]
+  · have splitPower := split_preserves_an_exponentless_mantissa (unsignedBytes bytes)
+      (valid_digits_exclude valid 101 (by decide)) (valid_digits_exclude valid 69 (by decide))
+    have splitPoint := Erlang.binary.split_absent 46 (unsignedBytes bytes)
+      (valid_digits_exclude valid 46 (by decide))
+    simpa using parts_combine_coefficient_scale_and_sign bytes (unsignedBytes bytes)
+      (unsignedBytes bytes) none none 0 splitPower splitPoint (by cbv)
+
 private theorem mantissa_excludes_marker (whole : List UInt8) (fraction : Option (List UInt8))
     (wholeValid : DecimalDigits whole) (fractionValid : DecimalDigits (fraction.getD []))
     (byte : UInt8) (outside : ¬ (48 ≤ byte ∧ byte ≤ 57)) (point : byte ≠ 46) :
@@ -215,19 +246,21 @@ theorem scanner_accepted_decimals_build_their_modeled_cache (bytes : List UInt8)
   rw [decimal_grammar_matches_the_byte_scanner] at accepted
   cases scanned : decimalSyntax bytes <;> simp_all [Term.true, Term.false]
 
+theorem binary_as_decimal_bytes (source : Term) (binary : «is_binary/1» source = .ok Term.true) :
+    ∃ bytes : List UInt8, source = decimalBinary bytes := by
+  cases source <;> simp [«is_binary/1», Term.true] at binary
+  rename_i bytes bits valid
+  obtain ⟨bits, bound⟩ := bits
+  cases bits with
+  | zero => exact ⟨bytes.data.toList, by simp [decimalBinary]⟩
+  | succ bits => simp at binary
+
 theorem scanner_accepted_binary_builds_cache (source : Term)
     (binary : «is_binary/1» source = .ok Term.true)
     (accepted : «decimal_source?/1» source = .ok Term.true) :
     ∃ spelling : DecimalSpelling, source = decimalBinary spelling.bytes ∧
       «parse/1» source = .ok (parsedValue spelling.result) := by
-  have representation : ∃ bytes : List UInt8, source = decimalBinary bytes := by
-    cases source <;> simp [«is_binary/1», Term.true] at binary
-    rename_i bytes bits valid
-    obtain ⟨bits, bound⟩ := bits
-    cases bits with
-    | zero => exact ⟨bytes.data.toList, by simp [decimalBinary]⟩
-    | succ bits => simp at binary
-  obtain ⟨bytes, rfl⟩ := representation
+  obtain ⟨bytes, rfl⟩ := binary_as_decimal_bytes source binary
   obtain ⟨spelling, equal, parsed⟩ := scanner_accepted_decimals_build_their_modeled_cache bytes accepted
   exact ⟨spelling, congrArg decimalBinary equal.symm, parsed⟩
 

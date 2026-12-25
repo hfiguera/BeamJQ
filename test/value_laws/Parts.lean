@@ -1,0 +1,1 @@
+../decimal_input_laws/Parts.lean

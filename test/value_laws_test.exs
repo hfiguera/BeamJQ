@@ -11,8 +11,12 @@ defmodule BeamJQ.ValueLawsTest do
     cutoff(&RuntimeError.invalid_has/2)
     cutoff(&RuntimeError.invalid_length/1)
     cutoff(&RuntimeError.invalid_codepoint/1)
-    cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&JSON.encode/1)
+    termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.drop_leading_zeros/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.digit_tail/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.ascii_prefix/2, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.parsed_decimal/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.trim_left/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Value.trailing_whitespace/2, ~LEAN"partial_fixpoint")
@@ -270,6 +274,20 @@ defmodule BeamJQ.ValueLawsTest do
       requires: is_map(fields) and not is_map_key(fields, :__struct__) and is_binary(key),
       ensures: Value.has(fields, key) === {:ok, is_map_key(fields, key)},
       proof: ~LEAN"exact plain_object_has_law fields key requires"
+    )
+
+    # NumericPresence proves the conversion and index rules for arbitrary
+    # numeric selectors. These fractions exercise both sides of zero.
+    law(array_presence_uses_decimal_conversion(items),
+      requires: is_integer(length(items)),
+      ensures:
+        (
+          {:ok, key} = Decimal.parse("0.5")
+
+          {Value.has(items, key), Value.has({:array, items}, -0.5)} ===
+            {{:ok, items !== []}, {:ok, items !== []}}
+        ),
+      proof: ~LEAN"exact decimal_presence_law items requires"
     )
 
     law(array_presence_checks_the_truncated_index(items, index),
