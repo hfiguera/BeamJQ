@@ -175,7 +175,7 @@ def lastLevel : List ByteArray → List ByteArray → Term
   | _ :: _, [] => .atom "gt"
   | _ :: _, _ :: _ => .atom "too_deep"
 
-private theorem past_limit (x y : Term) (depth : Int) (deep : 10000 < depth) :
+theorem past_limit (x y : Term) (depth : Int) (deep : 10000 < depth) :
     «compare/4» x y (.integer depth) orderMode = .ok (.atom "too_deep") := by
   rw [«compare/4».eq_def]
   have bounded : Erlang.erlang.«/=/2» orderMode (.atom "unbounded") = .ok Term.true := rfl

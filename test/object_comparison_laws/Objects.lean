@@ -84,7 +84,7 @@ private theorem sort_single_key (key : Term) :
   unfold Erlang.lists.«sort/1»
   rfl
 
-private theorem comparison_dispatch (left right : Term) (rank depth : Int)
+theorem comparison_dispatch (left right : Term) (rank depth : Int)
     (rankLeft : «rank/1» left = .ok (.integer rank))
     (rankRight : «rank/1» right = .ok (.integer rank)) (fits : ¬10000 < depth) :
     «compare/4» left right (.integer depth) orderMode =
@@ -113,7 +113,7 @@ def keyListOrder : List ByteArray → List ByteArray → Ordering
     | .eq => keyListOrder left right
     | result => result
 
-private theorem binary_key_compare (left right : ByteArray) (depth : Int) (fits : ¬10000 < depth) :
+theorem binary_key_compare (left right : ByteArray) (depth : Int) (fits : ¬10000 < depth) :
     «compare/4» (binaryKey left) (binaryKey right) (.integer depth) orderMode =
       .ok (orderAtom (binaryKeyOrder left right)) := by
   rw [comparison_dispatch _ _ 4 _ (by rfl) (by rfl) fits, «same_type/5».eq_def]
