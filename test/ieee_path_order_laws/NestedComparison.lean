@@ -1,5 +1,6 @@
 module
 
+public import NumberOrder
 public import Elixir.BeamJQ.IEEEPathOrderLawsTest
 public import IntegerPathOrder
 public import Erlang.program
@@ -53,13 +54,6 @@ def scalarBinaryOrder (left right : ByteArray) : Ordering :=
 def comparisonTerm : Option Ordering → Term
   | none => .atom "too_deep"
   | some result => orderTerm result
-
-structure NumericOrder (Numeric : Type) where
-  encode : Numeric → Term
-  compare : Numeric → Numeric → Ordering
-  rank : ∀ value, «rank/1» (encode value) = .ok (.integer 3)
-  compares : ∀ left right, Elixir.BeamJQ.Number.«compare/2» (encode left) (encode right) =
-    .ok (orderTerm (compare left right))
 
 mutual
   def referenceCompare (compareNumber : Numeric → Numeric → Ordering) (left right : ArrayScalar Numeric) (depth : Nat) : Option Ordering :=
@@ -190,47 +184,6 @@ theorem callback_matches (depth : Nat) (model : NumericOrder Numeric)
   unfold comparisonDispatch comparisonCallback
   rw [Erlang.program.«Elixir.BeamJQ.Comparison:compare_bounded/2».pure]
   exact nested_comparison_matches model left right 0
-
-def integerOrder : NumericOrder Int where
-  encode := Term.integer
-  compare := compare
-  rank := fun _ => rfl
-  compares := number_order
-
-def wrappedFloat (value : Term.FiniteFloat) : Term :=
-  .tuple #[.atom "number", .float value]
-
-def floatOrder (left right : Term.FiniteFloat) : Ordering :=
-  compareOfLessAndEq left.toRat right.toRat
-
-theorem wrapped_float_double (value : Term.FiniteFloat) :
-    Elixir.BeamJQ.Number.«double/1» (wrappedFloat value) = .ok (.float value) := by
-  unfold Elixir.BeamJQ.Number.«double/1» wrappedFloat
-  rfl
-
-theorem finite_float_values_order (left right : Term.FiniteFloat) :
-    Elixir.BeamJQ.Number.«order/2» (.float left) (.float right) =
-      .ok (orderTerm (floatOrder left right)) := by
-  unfold Elixir.BeamJQ.Number.«order/2»
-  cases ordered : floatOrder left right <;>
-    simp [«==/2», «</2», Term.compare_floats, ← show floatOrder left right =
-      compareOfLessAndEq left.toRat right.toRat from rfl, ordered, orderTerm, Term.true, Term.false]
-
-theorem wrapped_floats_compare (left right : Term.FiniteFloat) :
-    Elixir.BeamJQ.Number.«compare/2» (wrappedFloat left) (wrappedFloat right) =
-      .ok (orderTerm (floatOrder left right)) := by
-  unfold Elixir.BeamJQ.Number.«compare/2»
-  change (Elixir.BeamJQ.Number.«double/1» (wrappedFloat left) >>= fun a =>
-    Elixir.BeamJQ.Number.«double/1» (wrappedFloat right) >>= fun b =>
-      Elixir.BeamJQ.Number.«order/2» a b) = _
-  rw [wrapped_float_double, Lynx.Except.ok_bind, wrapped_float_double, Lynx.Except.ok_bind]
-  exact finite_float_values_order left right
-
-def wrappedFloatOrder : NumericOrder Term.FiniteFloat where
-  encode := wrappedFloat
-  compare := floatOrder
-  rank := fun _ => rfl
-  compares := wrapped_floats_compare
 
 theorem nested_comparison_law (left right : Term)
     (required : «nested_comparison_reaches_first_differing_scalar:requires/2» left right = .ok Term.true) :

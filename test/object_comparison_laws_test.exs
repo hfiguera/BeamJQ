@@ -6,12 +6,27 @@ defmodule BeamJQ.ObjectComparisonLawsTest do
 
   laws "object comparison" do
     postlude("object_comparison_laws")
-    cutoff(&Decimal.compare/2)
+    cutoff(&Decimal.new/2)
+    cutoff(&Decimal.from_float/1)
+    termination_suffix(&Decimal.ordering_key/1, ~LEAN"partial_fixpoint")
+    termination_suffix(&Decimal.trim_coefficient_zeros/1, ~LEAN"partial_fixpoint")
     cutoff(&Decimal.rounded_arithmetic_value/3)
     cutoff(&:erts_debug.same/2)
     cutoff(&Enum.sort/2)
     termination_suffix(&Number.double/1, ~LEAN"partial_fixpoint")
     termination_suffix(&Comparison.compare/4, ~LEAN"partial_fixpoint", recur: true)
+
+    law(nested_field_order(left, right),
+      requires: is_integer(left) and is_integer(right),
+      ensures:
+        Comparison.compare_bounded([%{"k" => {:array, [left]}}], {:array, [%{"k" => [right]}]}) ===
+          cond do
+            left < right -> :lt
+            left > right -> :gt
+            true -> :eq
+          end,
+      proof: ~LEAN"exact nested_field_law left right requires"
+    )
 
     law(object_keys_take_precedence_over_values(left, right),
       ensures:
